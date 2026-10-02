@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Локальная база и картинки мероприятий — не в репозиторий
+/dev.db
+/dev.db-journal
+/uploads
+/backups/
+*.db

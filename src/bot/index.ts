@@ -1,0 +1,94 @@
+import { sendActionVideo } from "../lib/video-notes";
+import { prisma } from "../lib/prisma";
+import { Telegraf } from "telegraf";
+import { Agent } from "https";
+import { registerClub } from "./club";
+import { registerSales } from "./sales";
+import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
+import type { BotConfig, BotRuntime } from "./types";
+
+/**
+ * Сборка бота из его настроек.
+ *
+ * Раньше бот был один и создавался прямо при импорте этого модуля, а токен брался
+ * из окружения — поэтому больше одного бота в процессе быть не могло. Теперь всё
+ * приходит параметром, и реестр (см. registry.ts) поднимает столько ботов,
+ * сколько заведено в панели.
+ *
+ * Обработчики живут в модулях: боту подключается только то, что ему разрешено.
+ */
+export function createBot(cfg: BotConfig): Telegraf {
+  // Агент свой у каждого бота: maxSockets 2 — один сокет держит long-polling
+  // (25 секунд), второй свободен под отправку. Общий агент на всех означал бы
+  // очередь: пока один бот висит на опросе, другой не может ответить.
+  const agent = new Agent({ keepAlive: true, maxSockets: 2, keepAliveMsecs: 60000 });
+  const bot = new Telegraf(cfg.token, { telegram: { agent } });
+
+  const rt: BotRuntime = {
+    bot,
+    cfg,
+    notifyManager: (text, file, keyboard) => notifyManager(bot, cfg, text, file, keyboard),
+  };
+
+  // Перед клубной авторизацией: /start с приглашением и новый посетитель тоже получают приветствие.
+  bot.use(async (ctx, next) => {
+    const text = ctx.message && "text" in ctx.message ? ctx.message.text : "";
+    const command = /^\/start(?:@([A-Za-z0-9_]+))?(?:\s|$)/i.exec(text);
+    if (ctx.chat?.type === "private" && command && (!command[1] || command[1].toLowerCase() === ctx.botInfo.username.toLowerCase())) {
+      const user = await prisma.user.findUnique({ where: { telegramId: String(ctx.from!.id) }, select: { status: true } });
+      if (user?.status !== "blocked") await sendActionVideo(ctx, cfg.id, "start");
+    }
+    return next();
+  });
+
+  if (cfg.modules.includes("club")) registerClub(rt);
+  if (cfg.modules.includes("sales")) registerSales(rt);
+
+  return bot;
+}
+
+/**
+ * Уведомление менеджеру. Единственная точка отправки: адресат берётся из
+ * настроек этого бота в момент отправки, при сбое пробуем ещё раз и записываем
+ * причину — панель показывает её в карточке бота.
+ */
+export async function notifyManager(
+  bot: Telegraf,
+  cfg: BotConfig,
+  text: string,
+  file?: { fileId: string; kind: "photo" | "document"; caption?: string },
+  keyboard?: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }
+): Promise<boolean> {
+  const chatId = await getManagerChatId(cfg.id);
+  if (!chatId) {
+    const error = "Telegram ID менеджера не указан в настройках — уведомления отправлять некому.";
+    console.error(`[notify][${cfg.displayName}] ${error}`);
+    await recordNotifyResult(cfg.id, { ok: false, error });
+    return false;
+  }
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await bot.telegram.sendMessage(chatId, text, {
+        parse_mode: "HTML",
+        ...(keyboard ? { reply_markup: keyboard } : {}),
+      });
+      if (file) {
+        const opts = file.caption ? { caption: file.caption } : {};
+        if (file.kind === "photo") await bot.telegram.sendPhoto(chatId, file.fileId, opts);
+        else await bot.telegram.sendDocument(chatId, file.fileId, opts);
+      }
+      await recordNotifyResult(cfg.id, { ok: true, chatId });
+      return true;
+    } catch (err) {
+      const raw = (err as Error).message || String(err);
+      console.error(`[notify][${cfg.displayName}] попытка ${attempt} для ${chatId} не прошла: ${raw}`);
+      if (attempt === 2) {
+        await recordNotifyResult(cfg.id, { ok: false, error: explainTelegramError(raw), chatId });
+        return false;
+      }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  return false;
+}

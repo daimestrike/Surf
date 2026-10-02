@@ -1,26 +1,147 @@
 @import "tailwindcss";
 
+
+* { box-sizing: border-box; }
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 56px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f0f0f2;
+  color: #111;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
 }
+
+h1,h2,h3,h4,h5,h6,.font-heading {
+  font-family: "Buthick", -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+}
+
+.font-playfair {
+  font-family: var(--font-playfair), Georgia, serif;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(0,0,0,.12); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,.22); }
+
+/* Появление модального окна. Плагина tailwindcss-animate в проекте нет,
+   поэтому пара кадров своими руками — резкий скачок окна выглядит дёшево. */
+@keyframes modal-overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes modal-content-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.97); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.modal-overlay[data-state="open"] { animation: modal-overlay-in .14s ease-out; }
+.modal-content[data-state="open"] { animation: modal-content-in .16s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay[data-state="open"],
+  .modal-content[data-state="open"] { animation: none; }
+}
+
+/* Появление окна справки. Раньше здесь стояли классы animate-in из плагина
+   tailwindcss-animate, которого в проекте нет, — окно возникало рывком. */
+@keyframes help-panel-in {
+  from { opacity: 0; transform: scale(.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.help-panel { animation: help-panel-in .16s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .help-panel { animation: none; }
+}
+
+/* ─── Единая палитра панели ──────────────────────────────────────────────────
+   Раньше в панели жили две параллельные серые шкалы: обычная (#111, #999, #888,
+   #bbb) и «эпловская» (#1d1d1f, #6e6e73, #8e8e93, #aeaeb2). Один и тот же смысл
+   записывался двумя разными значениями, из-за чего разделы выглядели чужими
+   друг другу. Здесь одна шкала на всю панель. */
+:root {
+  --ink:        #1d1d1f;  /* основной текст, заголовки */
+  --ink-soft:   #3a3a3c;  /* текст внутри плашек */
+  --muted:      #6e6e73;  /* пояснения, мета */
+  --subtle:     #8e8e93;  /* подписи, второстепенное */
+  --faint:      #aeaeb2;  /* иконки в покое, плейсхолдеры */
+  --ghost:      #c7c7cc;  /* самое тихое: рамки-намёки, пустые состояния */
+
+  --surface:      rgba(255, 255, 255, .75);
+  --surface-line: rgba(255, 255, 255, .8);
+  --hairline:     rgba(0, 0, 0, .06);
+}
+
+/* Одна поверхность для всех карточек панели: раньше их было три разных —
+   стеклянная 2xl, плоская xl с серой рамкой и ещё одна стеклянная */
+.surface {
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--surface-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+}
+
+/* Шапка секции внутри карточки */
+.surface-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* ─── Тема оформления ────────────────────────────────────────────────────────
+   Фон панели раньше был вшит инлайновым стилем в макет. Теперь это переменная:
+   её ставит скрипт в разметке (до первой отрисовки, чтобы не моргало) и меняет
+   переключатель тем. Значение по умолчанию — прежний фон панели. */
+:root {
+  --app-bg: url('https://s3.twcstorage.ru/5e559db6-b49dc67b-2ab0-4413-9567-c6e34e6a5bd4/adad.png');
+  --app-bg-veil: linear-gradient(transparent, transparent);
+  --nav-surface: rgba(255, 255, 255, .6);
+  --mobile-nav-surface: rgba(255, 255, 255, .9);
+}
+
+/* У живописи намного сильнее перепады света и цвета, чем у штатного фона.
+   Светлая вуаль сохраняет картину, но возвращает интерфейсу стабильный контраст;
+   карточки и навигация становятся плотнее только для художественных тем. */
+:root[data-app-theme="island"] {
+  --app-bg-veil: linear-gradient(125deg, rgba(241, 243, 245, .82), rgba(235, 237, 240, .65) 48%, rgba(240, 242, 244, .78));
+  --surface: rgba(255, 255, 255, .92);
+  --surface-line: rgba(255, 255, 255, .96);
+  --nav-surface: rgba(250, 250, 251, .9);
+  --mobile-nav-surface: rgba(250, 250, 251, .96);
+}
+
+:root[data-app-theme="hampton"] {
+  --app-bg-veil: linear-gradient(125deg, rgba(245, 243, 237, .78), rgba(242, 240, 234, .61) 48%, rgba(245, 243, 237, .74));
+  --surface: rgba(255, 255, 255, .9);
+  --surface-line: rgba(255, 255, 255, .95);
+  --nav-surface: rgba(252, 251, 248, .88);
+  --mobile-nav-surface: rgba(252, 251, 248, .96);
+}
+
+:root[data-app-theme="brittany"] {
+  --app-bg-veil: linear-gradient(125deg, rgba(242, 245, 246, .77), rgba(238, 242, 244, .6) 48%, rgba(242, 244, 245, .72));
+  --surface: rgba(255, 255, 255, .9);
+  --surface-line: rgba(255, 255, 255, .95);
+  --nav-surface: rgba(249, 251, 251, .89);
+  --mobile-nav-surface: rgba(249, 251, 251, .96);
+}
+
+.app-bg {
+  background-color: #f0f0f2;
+  background-image: var(--app-bg-veil), var(--app-bg);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+.app-sidebar { background: var(--nav-surface); }
+.app-mobile-nav { background: var(--mobile-nav-surface); }

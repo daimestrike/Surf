@@ -1,0 +1,1207 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  name        String
+  role        String   @default("assistant")
+  /// Чья это карточка сотрудника (User.isStaff). Ассистент видит задачи,
+  /// назначенные на этого сотрудника; супер-админу привязка не нужна
+  staffUserId String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dialogs Dialog[]
+  staff   User?    @relation("AdminStaff", fields: [staffUserId], references: [id])
+}
+
+model User {
+  id                   String    @id @default(cuid())
+  // Пусто, пока резидент не коснулся бота: менеджер заводит карточку по имени и
+  // телефону, а настоящий ID подставляется сам по ссылке-приглашению или по
+  // номеру телефона. Найти ID по имени или телефону через Bot API нельзя
+  telegramId           String?   @unique
+  // Персональный код приглашения: t.me/<бот>?start=<код>
+  inviteCode           String?   @unique
+  invitedAt            DateTime?
+  username             String?
+  firstName            String
+  lastName             String?
+  phone                String?
+  // Телефон в виде одних цифр: по нему ищем карточку, когда резидент делится
+  // номером в боте. «+7 900 …» и «8 900 …» должны сходиться
+  phoneDigits          String?
+  status               String    @default("active")
+  // Источник добавления: "manual" | "excel" | "bot_group" | "bot_start"
+  source               String    @default("manual")
+  // Группы в которых состоит резидент
+  groupIds             String    @default("[]")
+  /// Сотрудник клуба, а не резидент: ботом пользуется так же, но членство
+  /// с него не спрашивают и в подборки для резидентов он не идёт
+  isStaff              Boolean   @default(false)
+  // Флаг дубля
+  isDuplicate          Boolean   @default(false)
+  duplicateOfId        String?
+  notes                String?
+  /// Анкета резидента — основа для умного подбора пар в Quantum Coffee.
+  /// Первые три поля открытые: их можно показывать другим резидентам.
+  bizField             String?
+  bizDescription       String?
+  about                String?
+  /// Группа мастермайнда. Люди из одной группы и так видятся каждую неделю —
+  /// для кофе ценнее свести их с кем-то из другой
+  mmGroup              String?
+  /// Внутренняя пометка о резиденте (например «возможный партнёр по коворкингу»).
+  /// Видит только менеджер. Резидентам не показывается никогда и в тексты
+  /// знакомств не попадает — они собираются отдельно, без этого поля
+  internalNote         String?
+  // Какое мероприятие ждёт чек от резидента. Раньше это жило в памяти бота
+  // и терялось при каждом перезапуске — присланный чек уходил «в никуда»
+  awaitingProofEventId String?
+  /// Не присылать этому резиденту напоминания о мероприятиях, на которые он
+  /// записан. Ставит менеджер — например, по просьбе самого человека
+  eventRemindersOff    Boolean   @default(false)
+  /// До какого момента оплачено членство в клубе. Пусто — членство не заводили:
+  /// у карточек, заведённых до появления сроков, и у гостей это нормально.
+  /// Хранится концом дня по МСК — членство действует весь последний день
+  paidUntil            DateTime?
+  /// По какому тарифу человек в клубе. Проставляется при подтверждении оплаты
+  /// в продажах и вручную при продлении
+  tariffId             String?
+
+  // ─── CRM: этап жизни в клубе ────────────────────────────────────────────
+  /// Где человек сейчас: onboarding (две недели внедрения) | active | left.
+  /// «Истекает» и «просрочено» не хранятся — они считаются из paidUntil.
+  /// Единая шкала с Lead.status: см. lib/pipeline.ts
+  stage            String    @default("active")
+  stageChangedAt   DateTime?
+  /// Кто ведёт резидента — сотрудник клуба (User с isStaff). Пусто — общий менеджер
+  assigneeId       String?
+  /// Конец периода внедрения. Когда прошёл — планировщик переводит в active
+  onboardingUntil  DateTime?
+  /// Юрлицо для договора: копируется из заявки при входе, дальше правится здесь
+  legalType        String? // "ip" | "ooo" | "self_employed" | "none"
+  legalName        String?
+  inn              String?
+  requisites       String    @default("")
+  /// Выписка ЕГРЮЛ/ЕГРИП по ИНН (JSON CompanyCheck из lib/company-check). Копируется из заявки
+  companyCheck     String?
+  companyCheckedAt DateTime?
+  /// Договор и счёт резидента: при входе копируются из заявки, дальше живут здесь —
+  /// продление, допсоглашение, новый счёт. Файлы в uploads/documents
+  contractFile     String?
+  contractSentAt   DateTime?
+  invoiceFile      String?
+  invoiceSentAt    DateTime?
+  /// Когда человек стал резидентом. Отдельно от createdAt: карточку могли
+  /// завести импортом спустя годы — у всех импортированных createdAt один день
+  joinedAt         DateTime?
+  /// Выход из клуба: когда и почему. Причина — код из ReasonOption(scope=leave)
+  leftAt           DateTime?
+  leftReason       String?
+  leftNote         String    @default("")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tariff              Tariff?              @relation(fields: [tariffId], references: [id])
+  assignee            User?                @relation("UserAssignee", fields: [assigneeId], references: [id])
+  assignedUsers       User[]               @relation("UserAssignee")
+  assignedLeads       Lead[]               @relation("LeadAssignee")
+  assignedTasks       Task[]               @relation("TaskAssignee")
+  curatedGroups       ClubGroup[]          @relation("GroupCurator")
+  memberships         GroupMembership[]
+  stageLogs           StageLog[]
+  tasks               Task[]               @relation("TaskUser")
+  membershipLogs      MembershipLog[]
+  documents           Document[]
+  registrations       EventRegistration[]
+  mastermindRegistrations MastermindRegistration[]
+  payments            Payment[]
+  invoices            Invoice[]
+  dialogs             Dialog[]
+  networkingProfile   NetworkingProfile?
+  broadcastRecipients BroadcastRecipient[]
+  // Заявка из бота продаж, по которой человек попал в клуб
+  leads               Lead[]               @relation("LeadUser")
+  coffeeAsA           CoffeeMatch[]        @relation("CoffeeA")
+  coffeeAsB           CoffeeMatch[]        @relation("CoffeeB")
+  adminAccount        Admin?               @relation("AdminStaff")
+}
+
+// Телеграм-группы/каналы привязанные к клубу
+model TelegramGroup {
+  id          String   @id @default(cuid())
+  chatId      String   @unique
+  title       String
+  type        String   @default("group") // "group" | "supergroup" | "channel"
+  memberCount Int      @default(0)
+  isActive    Boolean  @default(true)
+  addedAt     DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Участники групп (снапшоты)
+// Заявка от человека, который написал боту, но которого нет в базе.
+// Раньше он получал «Доступ закрыт» и свой ID, который надо было переслать
+// администратору руками.
+model JoinRequest {
+  id         String   @id @default(cuid())
+  telegramId String   @unique
+  username   String?
+  firstName  String
+  lastName   String?
+  phone      String?
+  status     String   @default("new") // "new" | "approved" | "rejected"
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model GroupMember {
+  id         String   @id @default(cuid())
+  chatId     String
+  telegramId String
+  username   String?
+  firstName  String
+  lastName   String?
+  isBot      Boolean  @default(false)
+  status     String   @default("member") // "member" | "admin" | "creator" | "left"
+  userId     String? // Linked to User if registered
+  seenAt     DateTime @default(now())
+
+  @@unique([chatId, telegramId])
+}
+
+model EventCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  events Event[]
+}
+
+model Event {
+  id              String   @id @default(cuid())
+  categoryId      String
+  title           String
+  description     String
+  date            DateTime
+  location        String?
+  // 0 — без ограничения по местам
+  maxParticipants Int      @default(0)
+  /// Участие бесплатное. Раньше «бесплатным» считалось всё, у чего просто не
+  /// заполнили реквизиты, — и такие заявки всё равно ждали подтверждения
+  /// менеджера. Теперь это осознанный признак: запись проходит сразу.
+  isFree          Boolean  @default(false)
+  /// Стоимость участия в рублях. Отдельным полем, а не строкой в описании:
+  /// иначе ни бот, ни ассистент не могли назвать цену — её приходилось
+  /// вычитывать из текста. 0 — сумма не указана.
+  price           Int      @default(0)
+  /// Обложка мероприятия: ссылка или загруженный нами файл. Бот показывает её
+  /// в карточке и в анонсе — с картинкой мероприятие читается совсем иначе
+  imageUrl        String?
+  /// QR-код или реквизиты картинкой — второй способ оплаты рядом со ссылкой
+  paymentImage    String?
+  paymentLink     String?
+  calendarLink    String?
+  /// Встреча конкретной группы клуба: напоминание уходит только её составу
+  groupId         String?
+  isThisWeek      Boolean  @default(false)
+  isThisMonth     Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  showInBot       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  category      EventCategory       @relation(fields: [categoryId], references: [id])
+  group         ClubGroup?          @relation(fields: [groupId], references: [id])
+  registrations EventRegistration[]
+  guests        EventGuest[]
+  photos        EventPhoto[]
+  notes         EventNote[]
+}
+
+/// Заметка сотрудника об участнике мероприятия.
+///
+/// Отметка «был / не пришёл» говорит только факт; почему человек не дошёл, о чём
+/// договорились на встрече и кого он привёл — это текст, и он нужен следующему
+/// менеджеру. Привязка либо к записи резидента, либо к гостю: лента у них одна.
+model EventNote {
+  id             String   @id @default(cuid())
+  eventId        String
+  registrationId String?
+  guestId        String?
+  /// Имя сотрудника на момент записи: он может уволиться, заметка остаётся
+  adminName      String   @default("")
+  text           String
+  createdAt      DateTime @default(now())
+
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registration EventRegistration? @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  guest        EventGuest?        @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@index([registrationId])
+  @@index([guestId])
+}
+
+/// Гость мероприятия — человек, которого нет ни в боте, ни в списке резидентов:
+/// друг резидента, партнёр, приглашённый спикер.
+///
+/// Держим отдельно от резидентов намеренно, как и заявки из продаж: гость — не
+/// член клуба, и в рассылках, подборе пар и счётчиках дашборда ему не место.
+/// Место на мероприятии он при этом занимает наравне со всеми, поэтому в
+/// подсчёте мест участвует (см. lib/seats.ts).
+model EventGuest {
+  id          String   @id @default(cuid())
+  eventId     String
+  firstName   String
+  lastName    String?
+  phone       String?
+  /// Одни цифры номера: по ним ловим гостя, который на самом деле резидент
+  phoneDigits String?
+  /// Кто пригласил и что важно помнить — свободный текст для менеджера
+  note        String   @default("")
+  /// "paid" — в списке участников, "pending" — ждёт оплаты
+  status      String   @default("paid")
+  /// Пришёл ли — как у резидентов
+  attended    Boolean?
+  /// Фактическая оплата, ₽ — как у резидентов. Пусто — цена мероприятия
+  paidAmount  Int?
+  /// Имя администратора, который записал гостя
+  addedBy     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  notes EventNote[]
+
+  @@index([eventId])
+}
+
+model EventRegistration {
+  id          String   @id @default(cuid())
+  userId      String
+  eventId     String
+  status      String   @default("pending")
+  /// Пришёл ли на мероприятие. null — не отмечали, true — был, false — не пришёл.
+  /// Без этого аналитика посещаемости считала бы записи, а не людей в зале
+  attended    Boolean?
+  /// Сколько человек фактически заплатил, ₽. Пусто — цена мероприятия. Нужно для
+  /// скидок, оплаты частями и исправления ошибок в выручке
+  paidAmount  Int?
+  proofFileId String?
+  // Имя файла чека на диске. Скачиваем его сразу при получении: file_id живёт
+  // только пока не сменили токен бота, а чек нужен и через полгода
+  proofFile   String?
+  proofType   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id])
+  event Event @relation(fields: [eventId], references: [id])
+  notes EventNote[]
+
+  @@unique([userId, eventId])
+}
+
+model Payment {
+  id         String   @id @default(cuid())
+  userId     String
+  eventId    String?
+  amount     Float
+  status     String   @default("pending")
+  externalId String?  @unique
+  provider   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+/// Суммы интеграции хранятся в копейках. Архив и состояние оплаты независимы.
+model Invoice {
+  id                   String    @id @default(cuid())
+  number               String    @unique
+  userId               String?
+  description          String
+  amountMinor          Int
+  currency             String    @default("RUB")
+  issuedAt             DateTime  @default(now())
+  dueAt                DateTime?
+  status               String    @default("unpaid")
+  paidMinor            Int       @default(0)
+  bankPaidMinor        Int       @default(0)
+  /// Полная сумма оплат по счету в 1С: зеркало банковских оплат, не добавка к ним.
+  oneCPaidMinor        Int?
+  oneCRefundedMinor    Int       @default(0)
+  oneCId               String?   @unique
+  oneCNumber           String?
+  oneCUpdatedAt        DateTime?
+  oneCSyncedAt         DateTime?
+  oneCExportedAt       DateTime?
+  syncError            String?
+  archived             Boolean   @default(false)
+  archiveReason        String?
+  /// Снимок плательщика: изменение карточки не переписывает старый счет.
+  payerName            String
+  payerInn             String?
+  payerRequisites      String    @default("")
+  tariffId             String?
+  membershipMonths     Int       @default(0)
+  autoExtendMembership Boolean   @default(false)
+  membershipAppliedAt  DateTime?
+  createdBy            String    @default("")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user        User?               @relation(fields: [userId], references: [id])
+  allocations InvoiceAllocation[]
+
+  @@index([userId, issuedAt])
+  @@index([archived, status])
+}
+
+/// Входящие рублевые операции из выписки. Несопоставленные хранятся для сверки.
+model BankTransaction {
+  id            String   @id @default(cuid())
+  externalId    String
+  accountNumber String
+  amountMinor   Int
+  currency      String   @default("RUB")
+  bookedAt      DateTime
+  payerName     String
+  payerInn      String?
+  purpose       String
+  matchNote     String?
+  ignored       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  allocations InvoiceAllocation[]
+
+  @@unique([accountNumber, externalId])
+  @@index([bookedAt])
+}
+
+/// Одно поступление можно распределить на несколько счетов одного резидента.
+model InvoiceAllocation {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  transactionId String
+  amountMinor   Int
+  matchedBy     String
+  createdAt     DateTime @default(now())
+
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id])
+  transaction BankTransaction @relation(fields: [transactionId], references: [id])
+
+  @@unique([invoiceId, transactionId])
+  @@index([transactionId])
+}
+
+model FinanceConnection {
+  id            String    @id
+  enabled       Boolean   @default(false)
+  cursor        String?
+  tokenCipher   String?
+  tokenExpiresAt DateTime?
+  lastSuccessAt DateTime?
+  lastError     String?
+  lastErrorAt   DateTime?
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Межпроцессная блокировка: веб, CLI и планировщик используют одну аренду.
+model FinanceLease {
+  id        String   @id
+  owner     String
+  expiresAt DateTime
+}
+
+model FinanceSyncRun {
+  id         String    @id @default(cuid())
+  provider   String
+  status     String    @default("running")
+  processed  Int       @default(0)
+  matched    Int       @default(0)
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([provider, startedAt])
+}
+
+model FinanceAudit {
+  id        String   @id @default(cuid())
+  entityId  String
+  action    String
+  actor     String
+  details   String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([entityId, createdAt])
+}
+
+model KnowledgeCategory {
+  id        String   @id @default(cuid())
+  name      String
+  order     Int      @default(0)
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   KnowledgeCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children KnowledgeCategory[] @relation("CategoryTree")
+  articles KnowledgeArticle[]
+}
+
+model KnowledgeArticle {
+  id         String   @id @default(cuid())
+  categoryId String
+  title      String
+  content    String
+  fileUrl    String?
+  linkUrl    String?
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category KnowledgeCategory @relation(fields: [categoryId], references: [id])
+}
+
+model EventPhoto {
+  id        String   @id @default(cuid())
+  eventId   String
+  albumUrl  String
+  // Обложка альбома: файл у нас на диске или внешняя ссылка. Пусто — в панели
+  // рисуется запасная плашка, бот при этом шлёт альбом как раньше, ссылкой
+  coverUrl  String?
+  showInBot Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id])
+}
+
+model Dialog {
+  id        String   @id @default(cuid())
+  userId    String
+  adminId   String?
+  status    String   @default("bot")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User            @relation(fields: [userId], references: [id])
+  admin    Admin?          @relation(fields: [adminId], references: [id])
+  messages DialogMessage[]
+}
+
+model DialogMessage {
+  botId       String   @default("")
+  videoNoteId String?
+  id          String   @id @default(cuid())
+  dialogId    String
+  fromBot     Boolean  @default(false)
+  fromAdmin   Boolean  @default(false)
+  text        String
+  fileId      String?
+  // Копия файла у нас на диске: file_id перестаёт работать при смене токена бота
+  file        String?
+  fileType    String?
+  createdAt   DateTime @default(now())
+
+  dialog Dialog @relation(fields: [dialogId], references: [id])
+}
+
+model NetworkingProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  wantsMatch  Boolean  @default(false)
+  description String?
+  /// Что резидент ищет прямо сейчас — он пишет это сам в боте. Самый ценный
+  /// сигнал для подбора: анкета описывает, кто человек, а это — что ему нужно
+  interest    String?
+  matchedWith String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+/// Пара, которую предложил ИИ для Quantum Coffee.
+///
+/// Знакомство отправляется только после подтверждения менеджера: свести не тех
+/// людей — ошибка, которую уже не отозвать.
+model CoffeeMatch {
+  id           String    @id @default(cuid())
+  aUserId      String
+  bUserId      String
+  /// Почему ИИ свёл этих двоих. Текст для менеджера — может опираться в том
+  /// числе на внутренние пометки о резидентах
+  reason       String    @default("")
+  /// Тексты, которые увидят сами резиденты. Собираются отдельным запросом и
+  /// только по открытым полям анкет — так внутренние пометки не утекут даже
+  /// при ошибке модели
+  introA       String    @default("")
+  introB       String    @default("")
+  /// proposed — ждёт менеджера, introduced — знакомство отправлено, declined — отклонена
+  status       String    @default("proposed")
+  /// Оценка пары менеджером, 1-5. Ставится после знакомства и попадает в промт
+  /// следующего подбора: без неё качество моделью никак не корректировалось
+  rating       Int?
+  /// Чем пара удалась или не удалась — свободный текст менеджера
+  ratingNote   String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  introducedAt DateTime?
+
+  a User @relation("CoffeeA", fields: [aUserId], references: [id])
+  b User @relation("CoffeeB", fields: [bUserId], references: [id])
+
+  @@index([status])
+}
+
+// ─── Рассылки ─────────────────────────────────────────────────────────────────
+
+model Broadcast {
+  botId         String    @default("")
+  videoNoteId   String?
+  id            String    @id @default(cuid())
+  name          String
+  message       String
+  /// all | selected | custom | group | event — «event» = записавшиеся на eventId
+  recipientType String    @default("all")
+  groupChatId   String    @default("")
+  /// Мероприятие, о котором рассылка: получатели при recipientType = "event"
+  /// и данные для AI-текста. Само по себе получателей не ограничивает
+  eventId       String?
+  status        String    @default("draft")
+  scheduleType  String    @default("immediate")
+  scheduledAt   DateTime?
+  recurringCron String?
+  recurringDesc String?
+  triggerType   String?
+  nextRunAt     DateTime?
+  lastRunAt     DateTime?
+  totalSent     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  recipients BroadcastRecipient[]
+  logs       BroadcastLog[]
+}
+
+model BroadcastRecipient {
+  id               String  @id @default(cuid())
+  broadcastId      String
+  userId           String?
+  customTelegramId String?
+
+  broadcast Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+}
+
+model BroadcastLog {
+  id          String   @id @default(cuid())
+  broadcastId String
+  telegramId  String
+  firstName   String?
+  status      String   @default("sent")
+  error       String?
+  sentAt      DateTime @default(now())
+
+  broadcast Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+}
+
+// ─── Продажи ──────────────────────────────────────────────────────────────────
+
+/// Тариф — то, что бот продаж предлагает купить: вход в клуб на срок или разово.
+model Tariff {
+  id           String   @id @default(cuid())
+  title        String
+  description  String   @default("")
+  /// Цена в рублях. Целое число: копейки в клубных тарифах не встречаются
+  price        Int      @default(0)
+  /// Подпись к цене: «в месяц», «за год», «разово» — просто текст рядом с суммой
+  period       String   @default("")
+  /// Куда платить: ссылка, картинка с QR или реквизиты текстом. Любой из трёх
+  paymentLink  String?
+  paymentImage String?
+  paymentInfo  String   @default("")
+  /// На сколько месяцев тариф продлевает членство. 0 — разовая покупка,
+  /// срок членства она не двигает: `period` рядом — это просто подпись к цене,
+  /// по ней дату не посчитать
+  months       Int      @default(0)
+  isActive     Boolean  @default(true)
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  leads          Lead[]
+  users          User[]
+  membershipLogs MembershipLog[]
+}
+
+/// Запись о продлении членства.
+///
+/// Без неё в карточке видна только текущая дата «оплачено до», и на вопрос
+/// «когда он последний раз платил и кто это провёл» ответить нечем.
+/// Документ в архиве карточки: договор, счёт, акт, допсоглашение, что угодно.
+///
+/// Раньше у резидента было два слота — «договор» и «счёт», по одному файлу:
+/// новый счёт затирал старый, а положить акт или допсоглашение было некуда.
+/// Теперь это архив: сколько угодно файлов, у каждого вид и название, отправка
+/// человеку в Telegram — по желанию, а не единственный смысл загрузки.
+///
+/// Привязка к заявке и/или резиденту: документы заявки при входе в клуб
+/// получают userId и остаются в карточке резидента.
+model Document {
+  id           String    @id @default(cuid())
+  userId       String?
+  leadId       String?
+  /// contract | invoice | act | addendum | other
+  kind         String    @default("other")
+  title        String
+  /// Имя файла на диске, uploads/documents
+  file         String
+  /// Как файл назывался у менеджера — его и показываем, и отдаём при скачивании
+  originalName String    @default("")
+  size         Int       @default(0)
+  note         String    @default("")
+  /// Когда отправили человеку в Telegram. Пусто — просто хранится
+  sentAt       DateTime?
+  uploadedBy   String    @default("")
+  createdAt    DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([leadId])
+}
+
+model MembershipLog {
+  id        String    @id @default(cuid())
+  userId    String
+  /// Дата, до которой членство действовало перед этой операцией
+  from      DateTime?
+  /// Дата, до которой действует после
+  until     DateTime?
+  /// На сколько месяцев продлили. 0 — дату поставили руками
+  months    Int       @default(0)
+  amount    Int       @default(0)
+  tariffId  String?
+  /// Откуда операция: "manual" — менеджер в панели, "sales" — подтверждение оплаты заявки
+  source    String    @default("manual")
+  /// Имя администратора на момент операции: он может уволиться, а история остаётся
+  adminName String    @default("")
+  note      String    @default("")
+  createdAt DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tariff Tariff? @relation(fields: [tariffId], references: [id])
+
+  @@index([userId])
+}
+
+/// Человек, который пришёл в бота продаж.
+///
+/// Держим отдельно от резидентов намеренно: лид — ещё не член клуба, и в списке
+/// резидентов, рассылках и счётчиках дашборда ему не место. Когда оплата
+/// подтверждена, заводится карточка User, и здесь остаётся ссылка на неё.
+model Lead {
+  id          String    @id @default(cuid())
+  /// Каким ботом приведён
+  botId       String
+  telegramId  String
+  username    String?
+  firstName   String
+  lastName    String?
+  phone       String?
+  /// Одни цифры номера: по ним сверяем со списком резидентов
+  phoneDigits String?
+  tariffId    String?
+  /// Стадия воронки: new | contacted | awaiting_payment | proof_sent | paid | rejected
+  status      String    @default("new")
+  /// Кто человек: owner | top. Спрашиваем на входе, до любых цифр про бизнес
+  role        String?
+  /// Город основного бизнеса: krd | other
+  city        String?
+  /// Что человеку сейчас актуально: decisions | ceiling | people | focus.
+  /// По этому запросу менеджер начинает разговор не вслепую
+  request     String?
+  /// Метка из ссылки-приглашения (?start=...) — источник и рекламная кампания
+  source      String?
+  /// До какого экрана воронки дошёл. Видно, где человек отвалился
+  step        String?
+  /// Когда нажал «Получить приглашение». Пусто — до финального шага не дошёл
+  invitedAt   DateTime?
+  /// Присланный чек. Файл скачиваем сразу: file_id живёт только при текущем токене
+  proofFileId String?
+  proofFile   String?
+  proofType   String?
+  /// Карточка резидента, заведённая после подтверждения оплаты
+  userId      String?
+  notes       String    @default("")
+
+  // ─── CRM: стадии после одобрения ────────────────────────────────────────
+  stageChangedAt   DateTime?
+  /// Кто ведёт заявку — сотрудник клуба (User с isStaff). Меняется кнопкой «Передать» — с уведомлением
+  assigneeId       String?
+  /// Встреча с основателями
+  meetingAt        DateTime?
+  meetingNote      String    @default("")
+  /// Верификация: тип лица, ИНН, реквизиты, вердикт
+  legalType        String? // "ip" | "ooo" | "self_employed" | "none"
+  legalName        String?
+  inn              String?
+  requisites       String    @default("")
+  verified         String    @default("pending") // "pending" | "ok" | "not_ok"
+  verifiedNote     String    @default("")
+  /// Выписка ЕГРЮЛ/ЕГРИП по ИНН — JSON CompanyCheck из lib/company-check, тянется кнопкой в карточке
+  companyCheck     String?
+  companyCheckedAt DateTime?
+  /// Договор и счёт: файлы у нас на диске и когда отправлены лиду
+  contractFile     String?
+  contractSentAt   DateTime?
+  invoiceFile      String?
+  invoiceSentAt    DateTime?
+  /// Причина отказа — код из ReasonOption(scope=reject)
+  rejectReason     String?
+  /// В какую группу планируем добавить после входа
+  targetGroupId    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tariff      Tariff?    @relation(fields: [tariffId], references: [id])
+  user        User?      @relation("LeadUser", fields: [userId], references: [id])
+  assignee    User?      @relation("LeadAssignee", fields: [assigneeId], references: [id])
+  targetGroup ClubGroup? @relation(fields: [targetGroupId], references: [id])
+  stageLogs   StageLog[]
+  tasks       Task[]
+  documents   Document[]
+
+  /// Один человек — один лид у одного бота. Повторный /start продолжает старую заявку
+  @@unique([botId, telegramId])
+}
+
+/// Телеграм-бот. Раньше бот был один, и его настройки лежали в единственной
+/// строке BotSettings. Теперь ботов может быть несколько: у каждого свой токен,
+/// свой набор возможностей и свои настройки. Все боты живут в одном процессе —
+/// см. src/bot/registry.ts.
+model Bot {
+  id          String  @id @default(cuid())
+  /// Токен из BotFather. Пусто у первого бота — тогда берётся BOT_TOKEN из окружения
+  token       String  @default("")
+  /// @username: Telegram сообщает его сам при запуске, из него собираются ссылки-приглашения
+  username    String  @default("")
+  displayName String  @default("")
+  enabled     Boolean @default(true)
+  /// Что боту разрешено делать: JSON-массив ключей модулей, например ["club"] или ["sales"]
+  modules     String  @default("[]")
+  /// Клубный бот — тот, в который ведут приглашения. Ровно один среди всех
+  isPrimary   Boolean @default(false)
+  order       Int     @default(0)
+
+  /// Настройки, которые раньше были общими на весь клуб, а теперь свои у каждого бота
+  aiModel           String @default("openai/gpt-5.4-nano")
+  aiPromptExtra     String @default("")
+  managerTelegramId String @default("")
+  /// Промт для подбора пар в Quantum Coffee. Пусто — берётся встроенный
+  coffeePrompt      String @default("")
+  /// Кнопки главного меню: JSON [{key,label,enabled}]
+  botMenu           String @default("")
+  /// Общий код самозаписи для этого бота
+  joinCode          String @default("")
+
+  /// Доходят ли уведомления менеджеру: результат проверки при запуске
+  notifyOkAt    DateTime?
+  notifyError   String    @default("")
+  notifyErrorAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Настройки приложения, общие для всех ботов.
+///
+/// Всё, что относится к конкретному боту — токен, имя, кнопки, промт, получатель
+/// уведомлений, код самозаписи — живёт в модели Bot: этих настроек теперь по
+/// комплекту на каждого бота.
+model BotSettings {
+  id                          String   @id @default("singleton")
+  googleCalendarIcsUrl        String   @default("")
+  /// Писать ли самим резидентам о конце членства. Выключено намеренно:
+  /// это решение владельца клуба, а не побочный эффект появления сроков
+  remindResidentsAboutPayment Boolean  @default(false)
+  /// За сколько дней напоминать: JSON-массив, например [7,3,1]
+  paymentReminderDays         String   @default("[7,3,1]")
+  /// Напоминать составу группы о её встрече за день
+  remindGroupMeetings         Boolean  @default(true)
+  /// Напоминать записавшимся о мероприятии: накануне вечером и за два часа.
+  /// Отдельным резидентам можно выключить — User.eventRemindersOff
+  remindEventParticipants     Boolean  @default(true)
+  /// Сколько дней длится внедрение нового резидента
+  onboardingDays              Int      @default(14)
+  /// Реквизиты клуба для договора и счёта — текстом
+  clubRequisites              String   @default("")
+  updatedAt                   DateTime @updatedAt
+}
+
+/// Загруженный кружок принадлежит одному боту. Исходник переживает смену токена.
+model VideoNote {
+  id        String   @id @default(cuid())
+  botId     String
+  name      String
+  file      String
+  duration  Int
+  length    Int
+  createdAt DateTime @default(now())
+
+  @@index([botId])
+}
+
+model BotVideoAction {
+  id          String @id @default(cuid())
+  botId       String
+  action      String
+  videoNoteId String
+  lastError   String @default("")
+
+  @@unique([botId, action])
+}
+
+/// Резидент, которого показываем в блоке «Люди» на входе в клуб.
+///
+/// Держим отдельно от карточки резидента намеренно: здесь витрина для холодной
+/// аудитории, с фотографией и формулировками, которые человек согласился
+/// показывать посторонним. В карточке резидента таких полей нет и быть не должно —
+/// там внутренние заметки менеджера.
+model PresalePerson {
+  id         String   @id @default(cuid())
+  botId      String
+  name       String
+  /// Сфера или компания — короткой строкой под именем
+  field      String   @default("")
+  role       String   @default("")
+  /// Масштаб бизнеса или команды. Пусто — если показывать не готовы
+  scale      String   @default("")
+  /// Сильная компетенция
+  competence String   @default("")
+  /// Чем может быть полезен другим предпринимателям
+  useful     String   @default("")
+  photoUrl   String?
+  order      Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([botId])
+}
+
+/// Текст одного экрана воронки.
+///
+/// Тексты вынесены из кода, потому что их утверждает Артур и они будут меняться:
+/// иначе каждая правка формулировки означала бы выкатку. Нет строки — берём
+/// значение по умолчанию из lib/presale-content.ts.
+/// Экран воронки знакомства — один блок сценария.
+///
+/// Раньше последовательность экранов была зашита в код, а в панели правились
+/// только формулировки: добавить блок или поменять их местами означало выкатку.
+/// Теперь сценарий — это строки в таблице, и бот просто идёт по ним по порядку.
+model PresaleScreen {
+  id          String   @id @default(cuid())
+  botId       String
+  /// Ключ шага. Он же попадает в Lead.step — по нему видно, где человек встал
+  key         String
+  /// Название блока в панели: в боте не показывается
+  title       String
+  /// Что экран делает:
+  /// "message" — рассказ с кнопкой «дальше», таких блоков может быть сколько угодно
+  /// "role" | "city" | "request" — вопрос, ответ пишется в заявку
+  /// "people" — карточки резидентов
+  /// "phone" — просьба телефона, "done" — прощание и лид менеджеру
+  /// Всё, кроме "message", существует в воронке максимум в одном экземпляре
+  kind        String   @default("message")
+  text        String   @default("")
+  /// Подпись кнопки «дальше». Пусто — экран ведёт дальше сам (вопрос, телефон).
+  /// Используется, пока у блока не задан свой набор кнопок в `buttons`
+  buttonLabel String   @default("")
+  /// Кнопки под блоком: JSON-массив {text, action, target}. Пусто — одна
+  /// кнопка «дальше» с подписью из buttonLabel. См. lib/presale-shared.ts
+  buttons     String   @default("[]")
+  /// Картинка над текстом: загруженный файл или внешняя ссылка
+  imageUrl    String?
+  /// Видеокружок перед текстом — тот же механизм, что и в остальных сценариях
+  videoNoteId String?
+  /// Ответы на вопрос о запросе: JSON вида {"decisions": "текст", …}.
+  /// Только для kind = "request". Устаревает в пользу `options`
+  answers     String   @default("{}")
+  /// Варианты ответа вопроса: JSON [{key, label, answer?}]. Пусто — встроенные
+  /// варианты этого типа блока. См. lib/presale-shared.ts
+  options     String   @default("[]")
+  order       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([botId, key])
+  @@index([botId])
+}
+
+model PresaleText {
+  id        String   @id @default(cuid())
+  botId     String
+  key       String
+  text      String
+  updatedAt DateTime @updatedAt
+
+  @@unique([botId, key])
+}
+
+// ─── CRM ──────────────────────────────────────────────────────────────────────
+
+/// Группа клуба: мастермайнд, городская, специальная.
+///
+/// Раньше группа была строкой `User.mmGroup` — нельзя было ни посмотреть
+/// состав, ни узнать, когда человека перевели. Telegram-чаты (TelegramGroup)
+/// остаются отдельной сущностью: группа может иметь чат, а может и не иметь.
+model ClubGroup {
+  id             String   @id @default(cuid())
+  name           String
+  /// "mastermind" | "city" | "special"
+  kind           String   @default("mastermind")
+  city           String   @default("")
+  description    String   @default("")
+  curatorId      String?
+  /// Чат группы в Telegram, если есть
+  telegramChatId String?
+  /// Слово в названии события внешнего календаря, по которому событие
+  /// считается встречей этой группы
+  calendarTag    String   @default("")
+  isActive       Boolean  @default(true)
+  order          Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  curator     User?             @relation("GroupCurator", fields: [curatorId], references: [id])
+  memberships GroupMembership[]
+  events      Event[]
+  mastermindMeetings MastermindMeeting[]
+  leads       Lead[]
+}
+
+/// Отдельная платная встреча существующей группы; не продлевает членство клуба.
+model MastermindMeeting {
+  id          String   @id @default(cuid())
+  groupId     String
+  title       String
+  description String   @default("")
+  date        DateTime
+  location    String   @default("")
+  priceMinor  Int      @default(0)
+  isActive    Boolean  @default(true)
+  previousId  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  group         ClubGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  previous      MastermindMeeting? @relation("NextMastermind", fields: [previousId], references: [id], onDelete: SetNull)
+  nextMeetings  MastermindMeeting[] @relation("NextMastermind")
+  registrations MastermindRegistration[]
+
+  @@index([groupId, date])
+}
+
+model MastermindRegistration {
+  id        String   @id @default(cuid())
+  meetingId String
+  userId    String
+  cancelled Boolean  @default(false)
+  attended  Boolean?
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  meeting MastermindMeeting @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  user    User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  invoice MastermindInvoice?
+
+  @@unique([meetingId, userId])
+  @@index([userId])
+}
+
+/// Ручной учёт счетов мастермайнда, отдельно от интеграции банка и 1С.
+model MastermindInvoice {
+  id              String   @id @default(cuid())
+  registrationId  String   @unique
+  number          String   @unique
+  description     String
+  amountMinor     Int
+  paidMinor       Int      @default(0)
+  issuedAt        DateTime @default(now())
+  dueAt           DateTime?
+  payerName       String
+  payerInn        String?
+  payerRequisites String   @default("")
+  createdBy       String
+
+  registration MastermindRegistration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  payments     MastermindPayment[]
+}
+
+/// Неизменяемая история поступлений (+) и возвратов (-), суммы в копейках.
+model MastermindPayment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  requestId   String   @unique
+  amountMinor Int
+  paidAt      DateTime
+  method      String
+  note        String   @default("")
+  adminName   String
+  createdAt   DateTime @default(now())
+
+  invoice MastermindInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([paidAt])
+}
+
+/// Состав группы с историей: `to` пустое — состоит сейчас
+model GroupMembership {
+  id      String    @id @default(cuid())
+  userId  String
+  groupId String
+  from    DateTime  @default(now())
+  to      DateTime?
+  note    String    @default("")
+
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group ClubGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([groupId])
+}
+
+/// Журнал переходов по стадиям: и заявки, и резидента
+model StageLog {
+  id        String   @id @default(cuid())
+  leadId    String?
+  userId    String?
+  from      String
+  to        String
+  adminName String   @default("")
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([userId])
+}
+
+/// Справочник причин: отказа в воронке (scope=reject) и выхода из клуба (scope=leave)
+model ReasonOption {
+  id       String  @id @default(cuid())
+  scope    String
+  label    String
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+}
+
+/// Шаблон шага внедрения. По нему при входе резидента генерируются задачи
+model OnboardingStep {
+  id        String  @id @default(cuid())
+  title     String
+  /// На какой день после входа (0 — в день входа)
+  dayOffset Int     @default(0)
+  /// "manager" — задача сотруднику, "resident" — сообщение резиденту в бота
+  forWhom   String  @default("manager")
+  /// Текст сообщения резиденту (для forWhom = resident)
+  message   String  @default("")
+  order     Int     @default(0)
+  isActive  Boolean @default(true)
+}
+
+/// Задача по заявке или резиденту. Сотруднику — в панели и утренним дайджестом,
+/// резиденту — сообщением в клубного бота в назначенный день
+model Task {
+  id         String    @id @default(cuid())
+  userId     String?
+  leadId     String?
+  assigneeId String?
+  /// "onboarding" | "coffee_offer" | "event_offer" | "payment_reminder" | "custom"
+  kind       String    @default("custom")
+  /// Кому адресована: "manager" | "resident"
+  forWhom    String    @default("manager")
+  title      String
+  message    String    @default("")
+  dueAt      DateTime?
+  doneAt     DateTime?
+  /// Когда сообщение резиденту ушло (для forWhom = resident)
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  user     User? @relation("TaskUser", fields: [userId], references: [id], onDelete: Cascade)
+  lead     Lead? @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id])
+
+  @@index([userId])
+  @@index([leadId])
+  @@index([dueAt])
+}
+
+/// Настройки колонки воронки: имя и кого оповещать при попадании в неё.
+///
+/// Сами колонки заданы в коде (lib/pipeline.ts) — их набор и порядок часть
+/// логики. Здесь только то, что менеджер вправе менять: как колонка называется
+/// и пишет ли бот резиденту, а сотруднику — уведомление. Нет строки — значения
+/// по умолчанию из кода.
+model PipelineColumn {
+  key            String   @id
+  label          String
+  /// Бот пишет человеку, что он перешёл на эту стадию. Для внутренних этапов
+  /// вроде встречи с основателями — выключено: это кухня, а не событие для него
+  notifyResident Boolean  @default(false)
+  /// Уведомить ответственного сотрудника (или общего менеджера)
+  notifyStaff    Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+}
+
+/// Поведение знакомства с клубом; независимо для каждого бота продаж.
+model PresaleSettings {
+  botId             String  @id
+  replacePrevious   Boolean @default(true)
+  peopleCarousel    Boolean @default(true)
+  /// Дожим брошенной воронки: человек ушёл с экрана и не вернулся — через
+  /// followupHours бот один раз напоминает и предлагает продолжить с того же места.
+  /// По умолчанию выключено: писать первым без спроса — решение владельца
+  followupEnabled   Boolean @default(false)
+  followupHours     Int     @default(24)
+  /// Текст напоминания в Telegram-HTML. Пусто — стандартный из lib/presale-followup.ts.
+  /// Подстановка {имя}
+  followupText      String  @default("")
+  /// Тёплое ожидание: телефон оставлен, менеджер ещё не связался — через
+  /// waitingHours бот один раз пишет и показывает несколько резидентов из блока «Люди»
+  waitingEnabled    Boolean @default(false)
+  waitingHours      Int     @default(3)
+  waitingText       String  @default("")
+  waitingShowPeople Boolean @default(true)
+}
+
+/// Только сообщения сценария presale. Переживает перезапуск бота.
+model PresaleChatState {
+  botId      String
+  chatId     String
+  messageIds String @default("[]")
+
+  @@id([botId, chatId])
+}

@@ -1,0 +1,361 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CardLink } from "@/components/admin/pipeline/card-provider";
+import { BarChart3, Loader2 } from "lucide-react";
+import { PageHelp } from "@/components/ui/page-help";
+import { Stat, Bars, HBars, Funnel, Panel, SERIES } from "@/components/admin/charts";
+import { cn } from "@/lib/utils";
+import { RevenueTab } from "@/components/admin/revenue-tab";
+
+interface P { label: string; value: number }
+interface Data {
+  months: number;
+  residents: {
+    total: number; onboarding: number; active: number; expiring: number; expired: number; noMembership: number; left: number;
+    leftInPeriod: number; joinedInPeriod: number; joinedByMonth: P[]; leftByMonth: P[]; inClubByMonth: P[];
+    byTariff: P[]; bySource: P[]; byField: P[]; leaveReasons: P[];
+    atRisk: Array<{ id: string; name: string; paidUntil: string | null; state: string }>;
+  };
+  retention: Array<{ label: string; cohort: number; kept: number; pct: number }>;
+  funnel: {
+    total: number; paid: number; rejected: number; inProgress: number; conversion: number; avgDaysToPaid: number | null;
+    steps: P[]; byStage: P[]; leadsByMonth: P[]; paidByMonth: P[];
+    bySource: Array<P & { paid: number }>; byRequest: P[]; byRole: P[]; byCity: P[]; rejectReasons: P[]; dropOffStep: P[];
+  };
+  events: {
+    count: number; upcoming: number; registrations: number; avgPerEvent: number; attendance: number | null; markedShare: number; revenue: number; engaged: number;
+    byMonth: Array<{ label: string; events: number; participants: number; came: number }>;
+    byCategory: Array<P & { participants: number; attendance: number | null }>;
+    rows: Array<{ id: string; title: string; date: string; category: string; registered: number; guests: number; seats: number; fill: number | null; marked: number; came: number; attendance: number | null; revenue: number }>;
+    topResidents: Array<{ id: string; name: string; events: number; came: number }>;
+  };
+  groups: { list: Array<{ id: string; name: string; kind: string; members: number; onboarding: number; expiring: number; eventsPerMember: number; attendance: number | null; groupEvents: number }>; ungrouped: number };
+  coffee: { total: number; introduced: number; declined: number; proposed: number; avgRating: number | null; byMonth: P[]; residentsWithCoffee: number };
+  tasks: { open: number; overdue: number; done: number; byAssignee: P[] };
+  money: {
+    total: number;
+    membership: number; membershipByMonth: P[];
+    events: number; eventsByMonth: P[];
+    mastermind: number; mastermindByMonth: P[];
+    invoices: number; invoicesByMonth: P[];
+    receivables: { mastermind: { debt: number; unpaidCount: number }; invoices: { debt: number; unpaidCount: number } };
+  };
+}
+
+const TABS = [
+  { key: "overview", label: "Обзор" },
+  { key: "revenue", label: "Выручка" },
+  { key: "funnel", label: "Воронка" },
+  { key: "events", label: "Мероприятия" },
+  { key: "residents", label: "Резиденты и группы" },
+] as const;
+
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "Europe/Moscow" });
+const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
+
+/**
+ * Аналитика клуба. Четыре вкладки: обзор, воронка продаж, мероприятия
+ * с посещаемостью, резиденты с группами и удержанием. Период — переключатель
+ * сверху, влияет на всё, что «за период»; текущие состояния (сколько в клубе)
+ * от периода не зависят.
+ */
+export default function AnalyticsPage() {
+  const [months, setMonths] = useState(6);
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("overview");
+  const [d, setD] = useState<Data | null>(null);
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/analytics?months=${months}`);
+    if (r.ok) setD(await r.json());
+  }, [months]);
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2.5 mr-auto">
+          <BarChart3 className="h-5 w-5 text-[#111]" />
+          <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Аналитика</h1>
+          <PageHelp title="Аналитика" description="Цифры по клубу: воронка, мероприятия, посещаемость, резиденты и группы." sections={HELP} />
+        </div>
+        <div className="flex rounded-lg border border-black/10 bg-white/70 p-0.5">
+          {[3, 6, 12, 24].map(m => (
+            <button key={m} onClick={() => setMonths(m)} className={cn("px-2.5 h-7 rounded-md text-[12px] transition-colors", months === m ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>{m} мес.</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-black/[0.06]">
+        {TABS.map(t => (
+          <button key={t.key} onClick={() => setTab(t.key)} className={cn("px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors", tab === t.key ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#8e8e93] hover:text-[#111]")}>{t.label}</button>
+        ))}
+      </div>
+
+      {!d ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div> : (
+        <>
+          {tab === "overview" && <Overview d={d} onRevenue={() => setTab("revenue")} />}
+          {tab === "revenue" && <RevenueTab months={months} />}
+          {tab === "funnel" && <FunnelTab d={d} />}
+          {tab === "events" && <EventsTab d={d} />}
+          {tab === "residents" && <ResidentsTab d={d} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
+  const r = d.residents;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="В клубе" value={r.total} hint={`${r.onboarding} на внедрении`} />
+        <Stat label="Истекает / просрочено" value={r.expiring + r.expired} tone={r.expired > 0 ? "bad" : r.expiring > 0 ? "warn" : undefined} hint={`${r.expired} уже просрочено`} />
+        <Stat label="Вошли за период" value={r.joinedInPeriod} tone="good" hint={`вышли: ${r.leftInPeriod}`} />
+        <Stat label="Конверсия заявок" value={d.funnel.conversion} suffix="%" hint={`${d.funnel.paid} из ${d.funnel.total} заявок`} />
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="Мероприятий" value={d.events.count} hint={`впереди ещё ${d.events.upcoming}`} />
+        <Stat label="Посещаемость" value={d.events.attendance} suffix="%" hint={d.events.markedShare < 100 ? `отмечено ${d.events.markedShare}% участников` : "по отметкам «был»"} />
+        <Stat label="Вовлечённость" value={d.events.engaged} suffix="%" hint="резидентов были хотя бы на одном" />
+        {/* Сумма всех источников — та же, что во вкладке «Выручка»; клик ведёт туда */}
+        <button onClick={onRevenue} className="text-left" title="Развернуть выручку">
+          <Stat
+            label="Выручка за период"
+            value={rub(d.money.total)}
+            hint={[
+              d.money.membership && `членство ${rub(d.money.membership)}`,
+              d.money.events && `события ${rub(d.money.events)}`,
+              d.money.mastermind && `мастермайнды ${rub(d.money.mastermind)}`,
+              d.money.invoices && `счета ${rub(d.money.invoices)}`,
+            ].filter(Boolean).join(" · ") || "поступлений нет"}
+          />
+        </button>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Panel title="Движение резидентов" hint="Вошли и вышли по месяцам">
+          <Bars series={[{ name: "Вошли", data: r.joinedByMonth }, { name: "Вышли", data: r.leftByMonth, color: SERIES[1] }]} />
+        </Panel>
+        <Panel title="Заявки и оплаты" hint="Новые заявки в боте продаж и подтверждённые оплаты">
+          <Bars series={[{ name: "Заявки", data: d.funnel.leadsByMonth }, { name: "Оплатили", data: d.funnel.paidByMonth, color: SERIES[2] }]} />
+        </Panel>
+        <Panel title="Мероприятия и участники" hint="Подтверждённые участники и отмеченные «был»">
+          <Bars series={[
+            { name: "Участников", data: d.events.byMonth.map(m => ({ label: m.label, value: m.participants })) },
+            { name: "Пришли", data: d.events.byMonth.map(m => ({ label: m.label, value: m.came })), color: SERIES[2] },
+          ]} />
+        </Panel>
+        <Panel
+          title="Деньги"
+          hint={`Все поступления, ₽${d.money.receivables.invoices.debt + d.money.receivables.mastermind.debt > 0 ? ` · долг по счетам ${rub(d.money.receivables.invoices.debt + d.money.receivables.mastermind.debt)}` : ""}`}
+          right={<button onClick={onRevenue} className="text-[11.5px] text-[#6e6e73] hover:text-[#111]">развернуть →</button>}
+        >
+          <Bars series={[
+            { name: "Членство", data: d.money.membershipByMonth },
+            { name: "Мероприятия", data: d.money.eventsByMonth, color: SERIES[3] },
+            { name: "Мастермайнды", data: d.money.mastermindByMonth, color: SERIES[2] },
+            { name: "Прочие счета", data: d.money.invoicesByMonth, color: SERIES[1] },
+          ]} unit=" ₽" />
+        </Panel>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        <Panel title="Задачи сотрудников" hint="Открытые по ответственным">
+          <div className="flex gap-4 mb-2 text-[12px]"><span>Открыто <b>{d.tasks.open}</b></span><span className={d.tasks.overdue ? "text-red-600" : ""}>Просрочено <b>{d.tasks.overdue}</b></span><span className="text-[#8e8e93]">Закрыто {d.tasks.done}</span></div>
+          <HBars data={d.tasks.byAssignee} />
+        </Panel>
+        <Panel title="Квантум Кофе" hint="Знакомства за всё время">
+          <div className="grid grid-cols-3 gap-2 text-center mb-2">
+            <div><p className="text-[18px] font-semibold">{d.coffee.introduced}</p><p className="text-[10.5px] text-[#8e8e93]">отправлено</p></div>
+            <div><p className="text-[18px] font-semibold">{d.coffee.avgRating ?? "—"}</p><p className="text-[10.5px] text-[#8e8e93]">средняя оценка</p></div>
+            <div><p className="text-[18px] font-semibold">{d.coffee.residentsWithCoffee}%</p><p className="text-[10.5px] text-[#8e8e93]">резидентов знакомили</p></div>
+          </div>
+          <Bars series={[{ name: "Знакомств", data: d.coffee.byMonth, color: SERIES[2] }]} height={100} />
+        </Panel>
+        <Panel title="Риск оттока" hint="Не были на мероприятиях 90 дней и не писали боту 60 дней">
+          {r.atRisk.length === 0 ? <p className="text-[12px] text-[#c7c7cc]">Таких нет</p> : (
+            <ul className="space-y-1 max-h-[220px] overflow-y-auto">
+              {r.atRisk.map(u => (
+                <li key={u.id} className="flex justify-between gap-2 text-[12px]">
+                  <CardLink kind="user" id={u.id} className="text-[#1d1d1f] hover:underline truncate">{u.name}</CardLink>
+                  <span className={cn("shrink-0", u.state === "expired" ? "text-red-600" : u.state === "expiring" ? "text-amber-700" : "text-[#aeaeb2]")}>{u.paidUntil ? `до ${fmtDate(u.paidUntil)}` : "без срока"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function FunnelTab({ d }: { d: Data }) {
+  const f = d.funnel;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="Заявок за период" value={f.total} hint={`в работе ${f.inProgress}`} />
+        <Stat label="Оплатили" value={f.paid} tone="good" />
+        <Stat label="Конверсия" value={f.conversion} suffix="%" />
+        <Stat label="Дней до оплаты" value={f.avgDaysToPaid} hint="в среднем от первого касания" />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Panel title="Воронка по шагам" hint="Сколько заявок дошли хотя бы до шага">
+          <Funnel steps={f.steps} />
+        </Panel>
+        <Panel title="Сейчас на стадиях" hint="Все незакрытые заявки, вне периода">
+          <HBars data={f.byStage} />
+        </Panel>
+        <Panel title="Источники" hint="Метка из ссылки-приглашения → сколько оплатили">
+          <HBars data={f.bySource} extra={p => `оплатили ${(p as P & { paid: number }).paid}`} />
+        </Panel>
+        <Panel title="Причины отказа">
+          <HBars data={f.rejectReasons} color={SERIES[1]} />
+        </Panel>
+        <Panel title="Кто приходит" hint="Ответы в воронке знакомства">
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div><p className="text-[11px] text-[#8e8e93] mb-1.5">Запрос</p><HBars data={f.byRequest} /></div>
+            <div><p className="text-[11px] text-[#8e8e93] mb-1.5">Роль</p><HBars data={f.byRole} /></div>
+            <div><p className="text-[11px] text-[#8e8e93] mb-1.5">Город</p><HBars data={f.byCity} /></div>
+          </div>
+        </Panel>
+        <Panel title="Где отваливаются" hint="Заявки, застрявшие на экране сценария и не пошедшие дальше">
+          <HBars data={f.dropOffStep} color={SERIES[1]} />
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function EventsTab({ d }: { d: Data }) {
+  const e = d.events;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="Прошло за период" value={e.count} />
+        <Stat label="Участников всего" value={e.registrations} hint={`в среднем ${e.avgPerEvent} на событие`} />
+        <Stat label="Посещаемость" value={e.attendance} suffix="%" hint={`отмечено ${e.markedShare}% участников`} tone={e.attendance !== null && e.attendance < 70 ? "warn" : undefined} />
+        <Stat label="Выручка" value={rub(e.revenue)} hint="цена × подтверждённые участники" />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Panel title="По месяцам" hint="Число событий, участников и пришедших">
+          <Bars series={[
+            { name: "Событий", data: e.byMonth.map(m => ({ label: m.label, value: m.events })), color: SERIES[3] },
+            { name: "Участников", data: e.byMonth.map(m => ({ label: m.label, value: m.participants })) },
+            { name: "Пришли", data: e.byMonth.map(m => ({ label: m.label, value: m.came })), color: SERIES[2] },
+          ]} />
+        </Panel>
+        <Panel title="По категориям" hint="Событий · участников · посещаемость">
+          <HBars data={e.byCategory} extra={p => { const c = p as Data["events"]["byCategory"][number]; return `${c.participants} чел.${c.attendance !== null ? ` · ${c.attendance}%` : ""}`; }} />
+        </Panel>
+        <Panel title="Самые активные резиденты" hint="Подтверждённых участий за период">
+          <HBars data={e.topResidents.map(t => ({ label: t.name, value: t.events }))} color={SERIES[2]} extra={p => { const t = e.topResidents.find(x => x.name === p.label); return t && t.came ? `был ${t.came}` : ""; }} />
+        </Panel>
+        <Panel title="Вовлечённость" hint="Доля резидентов клуба, кто был хотя бы на одном мероприятии за период">
+          <div className="flex items-end gap-3">
+            <p className="font-heading text-[40px] font-semibold leading-none">{e.engaged}%</p>
+            <div className="flex-1 h-3 rounded-full bg-black/[0.05] overflow-hidden mb-2"><div className="h-full rounded-full" style={{ width: `${e.engaged}%`, background: SERIES[0] }} /></div>
+          </div>
+          <p className="text-[11.5px] text-[#8e8e93] mt-2">Остальные — кандидаты для личного приглашения или Квантум Кофе. Список тех, кто давно не появлялся, — на вкладке «Обзор».</p>
+        </Panel>
+      </div>
+      <Panel title="Все мероприятия за период" hint="Посещаемость считается по отметкам «был / не пришёл» в карточке мероприятия">
+        <div className="overflow-x-auto -mx-4 px-4">
+          <table className="w-full text-[12px] min-w-[640px]">
+            <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] text-left">
+              <th className="py-1.5 font-medium">Дата</th><th className="font-medium">Мероприятие</th><th className="font-medium">Категория</th>
+              <th className="font-medium text-right">Записались</th><th className="font-medium text-right">Гости</th><th className="font-medium text-right">Мест</th>
+              <th className="font-medium text-right">Пришли</th><th className="font-medium text-right">Посещ.</th><th className="font-medium text-right">Выручка</th>
+            </tr></thead>
+            <tbody>
+              {e.rows.map(r => (
+                <tr key={r.id} className="border-t border-black/[0.05]">
+                  <td className="py-1.5 text-[#8e8e93] whitespace-nowrap">{fmtDate(r.date)}</td>
+                  <td className="text-[#1d1d1f] max-w-[260px] truncate">{r.title}</td>
+                  <td className="text-[#6e6e73]">{r.category}</td>
+                  <td className="text-right tabular-nums">{r.registered}</td>
+                  <td className="text-right tabular-nums text-[#8e8e93]">{r.guests || ""}</td>
+                  <td className="text-right tabular-nums text-[#8e8e93]">{r.seats ? `${r.fill}%` : "—"}</td>
+                  <td className="text-right tabular-nums">{r.marked ? `${r.came}/${r.marked}` : <span className="text-[#c7c7cc]">не отм.</span>}</td>
+                  <td className={cn("text-right tabular-nums", r.attendance !== null && r.attendance < 70 ? "text-amber-700" : "")}>{r.attendance !== null ? `${r.attendance}%` : "—"}</td>
+                  <td className="text-right tabular-nums text-[#6e6e73]">{r.revenue ? rub(r.revenue) : ""}</td>
+                </tr>
+              ))}
+              {e.rows.length === 0 && <tr><td colSpan={9} className="py-4 text-center text-[#c7c7cc]">За период мероприятий не было</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function ResidentsTab({ d }: { d: Data }) {
+  const r = d.residents;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <Stat label="В клубе" value={r.total} />
+        <Stat label="Внедрение" value={r.onboarding} />
+        <Stat label="Действующее членство" value={r.active} tone="good" />
+        <Stat label="Истекает" value={r.expiring} tone={r.expiring ? "warn" : undefined} />
+        <Stat label="Просрочено" value={r.expired} tone={r.expired ? "bad" : undefined} hint={`${r.noMembership} без срока`} />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Panel title="Численность клуба" hint="Резидентов в клубе на конец месяца">
+          <Bars series={[{ name: "В клубе", data: r.inClubByMonth, color: SERIES[2] }]} />
+        </Panel>
+        <Panel title="Удержание по когортам" hint="Из вошедших в месяц — сколько всё ещё в клубе">
+          <div className="space-y-1.5">
+            {d.retention.map(c => (
+              <div key={c.label} className="grid grid-cols-[72px_minmax(0,1fr)_96px] gap-3 items-center text-[12px]">
+                <span className="text-[#8e8e93]">{c.label}</span>
+                <div className="h-2 rounded-full bg-black/[0.05] overflow-hidden"><div className="h-full rounded-full" style={{ width: `${c.pct}%`, background: c.pct >= 80 ? SERIES[2] : c.pct >= 50 ? SERIES[3] : SERIES[1] }} /></div>
+                <span className="text-right tabular-nums">{c.cohort ? `${c.kept}/${c.cohort} · ${c.pct}%` : <span className="text-[#c7c7cc]">—</span>}</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+        <Panel title="Причины выхода" hint={`Всего вышли: ${r.left}`}>
+          <HBars data={r.leaveReasons} color={SERIES[1]} />
+        </Panel>
+        <Panel title="По тарифам"><HBars data={r.byTariff} /></Panel>
+        <Panel title="Откуда пришли" hint="Источник карточки"><HBars data={r.bySource} /></Panel>
+        <Panel title="Направления бизнеса" hint="Из анкеты, топ-12"><HBars data={r.byField} color={SERIES[2]} /></Panel>
+        <Panel title="Группы" hint={`Вне групп: ${d.groups.ungrouped}`}>
+          <div className="overflow-x-auto -mx-4 px-4">
+            <table className="w-full text-[12px] min-w-[520px]">
+              <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] text-left">
+                <th className="py-1.5 font-medium">Группа</th><th className="font-medium text-right">Состав</th><th className="font-medium text-right">Внедрение</th>
+                <th className="font-medium text-right">Истекает</th><th className="font-medium text-right">Событий / чел.</th><th className="font-medium text-right">Посещ.</th><th className="font-medium text-right">Встреч группы</th>
+              </tr></thead>
+              <tbody>
+                {d.groups.list.map(g => (
+                  <tr key={g.id} className="border-t border-black/[0.05]">
+                    <td className="py-1.5 text-[#1d1d1f]">{g.name}</td>
+                    <td className="text-right tabular-nums">{g.members}</td>
+                    <td className="text-right tabular-nums text-[#8e8e93]">{g.onboarding || ""}</td>
+                    <td className={cn("text-right tabular-nums", g.expiring ? "text-amber-700" : "text-[#8e8e93]")}>{g.expiring || ""}</td>
+                    <td className="text-right tabular-nums">{g.eventsPerMember}</td>
+                    <td className="text-right tabular-nums">{g.attendance !== null ? `${g.attendance}%` : "—"}</td>
+                    <td className="text-right tabular-nums text-[#8e8e93]">{g.groupEvents || ""}</td>
+                  </tr>
+                ))}
+                {d.groups.list.length === 0 && <tr><td colSpan={7} className="py-4 text-center text-[#c7c7cc]">Групп нет</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+const HELP = [
+  { icon: "📅", title: "Период", body: "Переключатель сверху задаёт окно для всего, что «за период»: заявки, вошедшие, мероприятия, деньги. Текущие состояния — сколько в клубе, у кого истекает — от периода не зависят." },
+  { icon: "✅", title: "Посещаемость", body: "Считается по отметкам «был / не пришёл», которые ставятся в карточке прошедшего мероприятия в разделе «Мероприятия». Пока отметок нет — показывается прочерк, а не ноль." },
+  { icon: "🧭", title: "Воронка", body: "Шаги считаются по журналу переходов: заявка, дошедшая до договора, засчитывается и на всех шагах до него. Конверсия — доля оплативших среди заявок, созданных за период." },
+  { icon: "📉", title: "Удержание и риск", body: "Когорта — все, кто вошёл в месяц; удержание — доля тех, кто не вышел. В риске оттока — те, кто 90 дней не был на мероприятиях и 60 дней не писал боту." },
+];

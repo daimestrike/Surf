@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WBSurf — Инструкция для ассистента</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --accent: #1d1d1f;
+      --blue: #007AFF;
+      --green: #34C759;
+      --red: #FF3B30;
+      --orange: #FF9500;
+      --purple: #AF52DE;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --border: rgba(0,0,0,0.08);
+      --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 8px 32px rgba(0,0,0,0.06);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(255,255,255,0.82);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      display: flex; align-items: center; gap: 8px; height: 52px;
+    }
+    nav .logo { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; margin-right: 20px; }
+    nav a {
+      font-size: 13px; color: var(--muted); text-decoration: none;
+      padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav a:hover { background: rgba(0,0,0,0.06); color: var(--text); }
+
+    /* ── HERO ── */
+    .hero {
+      background: linear-gradient(135deg, #1d1d1f 0%, #2d2d2f 40%, #0a84ff22 100%);
+      padding: 72px 32px 64px;
+      text-align: center; color: white;
+    }
+    .hero-eyebrow {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; color: rgba(255,255,255,0.5);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 100px; padding: 4px 14px; margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(32px, 5vw, 52px); font-weight: 700;
+      letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 16px;
+    }
+    .hero h1 span { color: #0a84ff; }
+    .hero p { font-size: 17px; color: rgba(255,255,255,0.6); max-width: 540px; margin: 0 auto 32px; }
+    .hero-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .chip {
+      font-size: 12px; font-weight: 500;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.85); border-radius: 100px; padding: 5px 14px;
+    }
+
+    /* ── LAYOUT ── */
+    .container { max-width: 900px; margin: 0 auto; padding: 48px 24px; }
+    .section { margin-bottom: 56px; }
+    .section-header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+    }
+    .section-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0;
+    }
+    .section-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .section-sub { font-size: 14px; color: var(--muted); margin-top: 2px; }
+
+    /* ── CARDS ── */
+    .card {
+      background: var(--card);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .card-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card-header h3 { font-size: 15px; font-weight: 600; }
+    .card-body { padding: 18px 20px; }
+
+    /* ── STEPS ── */
+    .steps { display: flex; flex-direction: column; gap: 0; }
+    .step {
+      display: flex; gap: 16px; position: relative;
+      padding: 14px 0;
+    }
+    .step:not(:last-child)::after {
+      content: ""; position: absolute;
+      left: 18px; top: 44px; bottom: 0;
+      width: 1px; background: var(--border);
+    }
+    .step-num {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--accent); color: white;
+      font-size: 14px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-content { flex: 1; padding-top: 6px; }
+    .step-content strong { display: block; font-size: 15px; margin-bottom: 4px; }
+    .step-content p { font-size: 14px; color: var(--muted); }
+
+    /* ── TIP ── */
+    .tip {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: #f0f9ff; border: 1px solid #bae0fd;
+      border-radius: 12px; padding: 13px 16px; margin-top: 12px;
+      font-size: 13px; color: #0369a1;
+    }
+    .tip-icon { flex-shrink: 0; font-size: 16px; }
+    .warn {
+      background: #fffbeb; border-color: #fcd34d; color: #92400e;
+    }
+    .success-tip {
+      background: #f0fdf4; border-color: #86efac; color: #166534;
+    }
+
+    /* ── TABLE ── */
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th {
+      text-align: left; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--muted); padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 11px 14px; border-bottom: 1px solid rgba(0,0,0,0.04); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(0,0,0,0.015); }
+
+    /* ── BADGES ── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 600; border-radius: 6px;
+      padding: 3px 8px;
+    }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .badge-green { background: #dcfce7; color: #15803d; }
+    .badge-red { background: #fee2e2; color: #b91c1c; }
+    .badge-blue { background: #dbeafe; color: #1d4ed8; }
+    .badge-orange { background: #ffedd5; color: #c2410c; }
+    .badge-gray { background: #f3f4f6; color: #6b7280; }
+    .badge-purple { background: #f3e8ff; color: #7e22ce; }
+
+    /* ── SHORTCUTS ── */
+    .shortcuts { display: flex; flex-direction: column; gap: 2px; }
+    .shortcut {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; border-radius: 10px; font-size: 14px;
+      transition: background 0.1s;
+    }
+    .shortcut:hover { background: rgba(0,0,0,0.03); }
+    .key {
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 11px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 2px 8px; color: var(--muted);
+    }
+
+    /* ── GRID ── */
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media(max-width: 600px) { .grid2 { grid-template-columns: 1fr; } nav a:nth-child(n+5) { display: none; } }
+
+    /* ── QUICK-CARD ── */
+    .qcard {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+    .qcard-icon { font-size: 28px; margin-bottom: 10px; }
+    .qcard h4 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .qcard p { font-size: 13px; color: var(--muted); }
+
+    /* ── SIDEBAR NAV (anchor pills) ── */
+    .toc {
+      position: fixed; right: 24px; top: 72px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .toc a {
+      font-size: 11px; color: var(--muted); text-decoration: none;
+      padding: 4px 10px; border-radius: 6px;
+      transition: background 0.1s, color 0.1s;
+    }
+    .toc a:hover { background: white; color: var(--text); }
+    @media(max-width: 1140px) { .toc { display: none; } }
+
+    /* ── BOT FLOW ── */
+    .flow {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 16px 20px;
+    }
+    .flow-step {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 14px;
+      font-size: 13px; font-weight: 500;
+    }
+    .flow-arrow { color: var(--muted); font-size: 16px; }
+
+    /* ── FOOTER ── */
+    footer {
+      text-align: center; padding: 40px 20px;
+      font-size: 13px; color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
+    .highlight { background: #fff3cd; padding: 1px 4px; border-radius: 4px; }
+    .mono { font-family: "SF Mono", "Fira Code", monospace; font-size: 12px; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">🏄 WBSurf</div>
+  <a href="#dashboard">Дашборд</a>
+  <a href="#users">Резиденты</a>
+  <a href="#events">Мероприятия</a>
+  <a href="#broadcasts">Рассылки</a>
+  <a href="#dialogs">Диалоги</a>
+  <a href="#knowledge">База знаний</a>
+  <a href="#groups">Группы</a>
+  <a href="#settings">Настройки</a>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">📘 Руководство пользователя</div>
+  <h1>WBSurf —<br/><span>система управления</span><br/>бизнес-клубом</h1>
+  <p>Полное руководство для бизнес-ассистента. Всё, что нужно знать о работе с платформой.</p>
+  <div class="hero-chips">
+    <span class="chip">👥 Резиденты</span>
+    <span class="chip">📅 Мероприятия</span>
+    <span class="chip">📣 Рассылки</span>
+    <span class="chip">💬 Диалоги</span>
+    <span class="chip">📚 База знаний</span>
+    <span class="chip">🤖 Telegram-бот</span>
+  </div>
+</div>
+
+<!-- TOC (sidebar) -->
+<aside class="toc">
+  <a href="#start">Начало работы</a>
+  <a href="#dashboard">Дашборд</a>
+  <a href="#users">Резиденты</a>
+  <a href="#events">Мероприятия</a>
+  <a href="#broadcasts">Рассылки</a>
+  <a href="#dialogs">Диалоги</a>
+  <a href="#knowledge">База знаний</a>
+  <a href="#groups">Группы</a>
+  <a href="#bot">Бот для клуба</a>
+  <a href="#settings">Настройки</a>
+  <a href="#faq">FAQ</a>
+</aside>
+
+<div class="container">
+
+  <!-- ══════════════════════════════════════════
+       НАЧАЛО РАБОТЫ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="start">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f0f9ff">🚀</div>
+      <div>
+        <div class="section-title">Начало работы</div>
+        <div class="section-sub">Вход в систему и первое знакомство</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span style="font-size:18px">🔐</span>
+        <h3>Вход в систему</h3>
+      </div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content">
+              <strong>Откройте браузер и перейдите на адрес сайта</strong>
+              <p>Обычно это <span class="mono">https://ваш-домен.ru</span> — уточните у администратора. Вас автоматически перенаправит на страницу входа.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content">
+              <strong>Введите email и пароль</strong>
+              <p>Логин и пароль выдаёт администратор системы. Нажмите кнопку <strong>«Войти»</strong>.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content">
+              <strong>Вы попали на Дашборд</strong>
+              <p>Главный экран с краткой статистикой по клубу. Слева — боковое меню для навигации.</p>
+            </div>
+          </div>
+        </div>
+        <div class="tip warn">
+          <span class="tip-icon">⚠️</span>
+          <div>Если вы видите «Сессия истекла» — просто войдите снова. Сессия живёт 7 дней.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span style="font-size:18px">🗺️</span>
+        <h3>Структура интерфейса</h3>
+      </div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Раздел</th><th>Что здесь делается</th></tr></thead>
+          <tbody>
+            <tr><td>📊 <strong>Дашборд</strong></td><td>Сводная статистика, ближайшие мероприятия, последние заявки и диалоги</td></tr>
+            <tr><td>👥 <strong>Резиденты</strong></td><td>База всех участников клуба — добавление, редактирование, импорт/экспорт</td></tr>
+            <tr><td>📅 <strong>Мероприятия</strong></td><td>Создание событий, управление регистрациями и подтверждение оплат</td></tr>
+            <tr><td>📣 <strong>Рассылки</strong></td><td>Массовые сообщения в Telegram — разовые, отложенные или по расписанию</td></tr>
+            <tr><td>💬 <strong>Диалоги</strong></td><td>Переписка с резидентами через бота — можно подключиться и ответить лично</td></tr>
+            <tr><td>📚 <strong>База знаний</strong></td><td>Статьи и категории, которые резиденты видят в боте</td></tr>
+            <tr><td>🏘️ <strong>Группы</strong></td><td>Управление Telegram-группами и каналами клуба</td></tr>
+            <tr><td>🖼️ <strong>Медиа</strong></td><td>Фотоальбомы мероприятий</td></tr>
+            <tr><td>⚙️ <strong>Настройки</strong></td><td>Параметры бота, AI-модель, токен</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       ДАШБОРД
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="dashboard">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fff3e0">📊</div>
+      <div>
+        <div class="section-title">Дашборд</div>
+        <div class="section-sub">Главный экран — обзор состояния клуба</div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="qcard">
+        <div class="qcard-icon">👥</div>
+        <h4>Резиденты</h4>
+        <p>Общее число участников в базе и количество активных.</p>
+      </div>
+      <div class="qcard">
+        <div class="qcard-icon">🔴</div>
+        <h4>Диалоги без ответа</h4>
+        <p>Красный счётчик — сколько резидентов ждут ответа менеджера.</p>
+      </div>
+      <div class="qcard">
+        <div class="qcard-icon">📅</div>
+        <h4>Ближайшие события</h4>
+        <p>Список предстоящих мероприятий с заполненностью мест.</p>
+      </div>
+      <div class="qcard">
+        <div class="qcard-icon">📣</div>
+        <h4>Активные рассылки</h4>
+        <p>Запланированные и повторяющиеся рассылки со статусом.</p>
+      </div>
+    </div>
+
+    <div class="tip">
+      <span class="tip-icon">💡</span>
+      <div>Дашборд <strong>обновляется автоматически каждые 30 секунд</strong> — не нужно нажимать F5. На фоне играет музыка — плеер в правом нижнем углу дашборда.</div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       РЕЗИДЕНТЫ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="users">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f0fdf4">👥</div>
+      <div>
+        <div class="section-title">Резиденты</div>
+        <div class="section-sub">База участников бизнес-клуба</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">➕</span><h3>Добавить резидента вручную</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Нажмите кнопку «+ Добавить»</strong> <p>В правом верхнем углу страницы Резиденты.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Заполните поля формы</strong><p><strong>Имя</strong> — обязательно. <strong>Telegram ID</strong> — числовой идентификатор (не @username). Телефон и фамилия — по желанию.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Нажмите «Сохранить»</strong><p>Резидент появится в списке.</p></div>
+          </div>
+        </div>
+        <div class="tip">
+          <span class="tip-icon">💡</span>
+          <div>Telegram ID — это число, которое можно узнать через бота <span class="mono">@userinfobot</span> в Telegram. Это <strong>не то же самое</strong>, что @username.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📥</span><h3>Импорт из Excel</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Подготовьте файл Excel (.xlsx)</strong><p>Колонки: <span class="mono">Имя</span>, <span class="mono">Фамилия</span>, <span class="mono">Телефон</span>, <span class="mono">Telegram ID</span>. Первая строка — заголовки.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Нажмите кнопку «Excel»</strong><p>Откроется диалог выбора файла. Выберите подготовленный файл.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Дождитесь результата</strong><p>Система покажет: «Добавлено N, пропущено M» — дубли пропускаются автоматически.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📤</span><h3>Экспорт базы</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted)">Нажмите иконку <strong>↓ (скачать)</strong> в правом верхнем углу — скачается Excel-файл с текущей базой резидентов.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">✏️</span><h3>Редактирование и просмотр резидента</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;margin-bottom:12px;color:var(--muted)">Кликните на строку резидента — справа откроется его карточка с историей регистраций и оплат. Нажмите иконку карандаша для редактирования или корзины для удаления.</p>
+        <table>
+          <thead><tr><th>Статус</th><th>Значение</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-green"><span class="badge-dot" style="background:#15803d"></span>active</span></td><td>Активный участник клуба</td></tr>
+            <tr><td><span class="badge badge-gray"><span class="badge-dot" style="background:#6b7280"></span>inactive</span></td><td>Неактивный, временно приостановлен</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🔍</span><h3>Поиск</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted)">Строка поиска вверху страницы — ищет по <strong>имени</strong>, <strong>фамилии</strong>, <strong>@username</strong> и <strong>телефону</strong>. Поиск мгновенный — достаточно начать вводить.</p>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       МЕРОПРИЯТИЯ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="events">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fff0f0">📅</div>
+      <div>
+        <div class="section-title">Мероприятия</div>
+        <div class="section-sub">Создание событий и управление регистрациями</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🎉</span><h3>Создать мероприятие</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Нажмите «+ Добавить»</strong><p>Откроется форма создания события.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content">
+              <strong>Заполните поля</strong>
+              <p></p>
+              <table style="margin-top:8px">
+                <thead><tr><th>Поле</th><th>Описание</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Название</strong></td><td>Заголовок мероприятия</td></tr>
+                  <tr><td><strong>Категория</strong></td><td>Тип события (нетворкинг, мастермайнд и т.д.)</td></tr>
+                  <tr><td><strong>Описание</strong></td><td>Подробности — покажется в боте</td></tr>
+                  <tr><td><strong>Дата и время</strong></td><td>Когда состоится</td></tr>
+                  <tr><td><strong>Место</strong></td><td>Адрес или онлайн-ссылка</td></tr>
+                  <tr><td><strong>Мест максимум</strong></td><td>Лимит участников</td></tr>
+                  <tr><td><strong>Ссылка на оплату</strong></td><td>Внешняя ссылка для оплаты (необязательно)</td></tr>
+                  <tr><td><strong>На этой неделе / месяце</strong></td><td>Флаги для показа в боте в соответствующих блоках</td></tr>
+                  <tr><td><strong>Показывать в боте</strong></td><td>Если выключено — скрыто от резидентов</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Нажмите «Сохранить»</strong><p>Событие появится в списке и станет доступно резидентам в боте.</p></div>
+          </div>
+        </div>
+        <div class="tip">
+          <span class="tip-icon">✨</span>
+          <div><strong>AI-генерация описания</strong> — нажмите кнопку со звёздочкой (✦ Сгенерировать) рядом с полем описания. Система сама напишет красивый текст на основе названия и категории.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📢</span><h3>Анонс в Telegram-группе</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Откройте карточку мероприятия</strong><p>Нажмите на мероприятие в списке.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Нажмите «📢 Анонс»</strong><p>Кнопка в нижней части карточки.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Выберите группу и отправьте</strong><p>Бот отправит красиво оформленный анонс в выбранный Telegram-чат.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">✅</span><h3>Подтверждение регистраций и оплат</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted);margin-bottom:16px">Резиденты регистрируются через бота и могут прислать скриншот оплаты. Вверху страницы Мероприятий появляется блок <strong>«Ожидают подтверждения»</strong>.</p>
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Просмотрите чек</strong><p>Нажмите на миниатюру чека — он откроется в полном размере.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Нажмите ✓ или ✗</strong><p>Зелёная галочка — подтвердить оплату. Красный крест — отклонить. Резидент получит уведомление в боте.</p></div>
+          </div>
+        </div>
+        <div class="tip success-tip">
+          <span class="tip-icon">✅</span>
+          <div>После подтверждения статус регистрации меняется на <strong>«confirmed»</strong> и резидент получает уведомление в Telegram.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">👤</span><h3>Список участников мероприятия</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted)">Кликните на мероприятие → в карточке видны все зарегистрированные с их статусами. Нажмите «Скачать» — получите Excel со списком.</p>
+        <table style="margin-top:12px">
+          <thead><tr><th>Статус</th><th>Значение</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-orange">pending</span></td><td>Зарегистрировался, ждёт подтверждения оплаты</td></tr>
+            <tr><td><span class="badge badge-green">confirmed</span></td><td>Оплата подтверждена</td></tr>
+            <tr><td><span class="badge badge-red">rejected</span></td><td>Оплата отклонена</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       РАССЫЛКИ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="broadcasts">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fdf4ff">📣</div>
+      <div>
+        <div class="section-title">Рассылки</div>
+        <div class="section-sub">Массовые сообщения резидентам через Telegram</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📬</span><h3>Типы рассылок</h3></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Тип</th><th>Когда использовать</th><th>Пример</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-blue">→ Немедленно</span></td>
+              <td>Отправить прямо сейчас</td>
+              <td>«Напоминаем: завтра встреча»</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-orange">🕐 Отложенная</span></td>
+              <td>Отправить в конкретный день и время</td>
+              <td>«Приглашение на мероприятие в пятницу»</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-purple">🔁 Повторяющаяся</span></td>
+              <td>Каждый день/неделю/месяц</td>
+              <td>«Еженедельный дайджест клуба»</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-gray">⚡ Триггер</span></td>
+              <td>По событию в системе (задаётся разработчиком)</td>
+              <td>«Добро пожаловать» новому участнику</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">✉️</span><h3>Создать рассылку</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Нажмите «+ Создать»</strong><p>Откроется форма новой рассылки.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content">
+              <strong>Напишите текст сообщения</strong>
+              <p>Поддерживается <strong>Telegram-разметка</strong>: <span class="mono">*жирный*</span>, <span class="mono">_курсив_</span>, ссылки. Также можно добавить эмодзи.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content">
+              <strong>Выберите получателей</strong>
+              <p>
+                <strong>Все резиденты</strong> — вся база.<br/>
+                <strong>Группа</strong> — конкретный Telegram-чат.<br/>
+                <strong>Вручную</strong> — выберите конкретных людей из списка.
+              </p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">4</div>
+            <div class="step-content"><strong>Выберите тип расписания</strong><p>Немедленно, отложенная (выберите дату/время), повторяющаяся (ежедневно/еженедельно/ежемесячно).</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">5</div>
+            <div class="step-content"><strong>Нажмите «Отправить» или «Сохранить»</strong><p>Черновик можно сохранить и запустить позже кнопкой ▶ «Запустить».</p></div>
+          </div>
+        </div>
+        <div class="tip warn">
+          <span class="tip-icon">⚠️</span>
+          <div>Перед массовой рассылкой проверьте текст — исправить уже отправленное нельзя. Используйте предпросмотр или сначала отправьте себе.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📊</span><h3>Статусы рассылки</h3></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Статус</th><th>Значение</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-gray">Черновик</span></td><td>Сохранена, не отправляется</td></tr>
+            <tr><td><span class="badge badge-orange">Запланировано</span></td><td>Ждёт нужного времени</td></tr>
+            <tr><td><span class="badge badge-blue">Отправляется</span></td><td>Рассылка идёт прямо сейчас</td></tr>
+            <tr><td><span class="badge badge-green">Завершено</span></td><td>Успешно отправлена</td></tr>
+            <tr><td><span class="badge badge-red">Пауза</span></td><td>Приостановлена</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       ДИАЛОГИ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="dialogs">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f0f9ff">💬</div>
+      <div>
+        <div class="section-title">Диалоги</div>
+        <div class="section-sub">Переписка с резидентами через Telegram-бота</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🤖</span><h3>Как устроена система диалогов</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted);margin-bottom:16px">Когда резидент пишет в бота — сначала отвечает <strong>AI-ассистент</strong>. Если вопрос сложный, резидент нажимает «Позвать менеджера» — диалог переходит к вам.</p>
+        <div class="flow">
+          <div class="flow-step">🙋 Резидент пишет</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">🤖 AI отвечает</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">«Позвать менеджера»</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">🔴 Ждёт ответа</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">✍️ Менеджер отвечает</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🔴</span><h3>Ответить резиденту</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Откройте раздел «Диалоги»</strong><p>Диалоги, ожидающие ответа, отмечены красным индикатором. Фильтр <strong>«Ждёт ответа»</strong> — показывает только срочные.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Кликните на диалог в списке слева</strong><p>Справа откроется история переписки.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Напишите ответ внизу и нажмите «Отправить»</strong><p>Сообщение придёт резиденту прямо в Telegram от имени бота, но резидент видит, что с ним общается человек.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">4</div>
+            <div class="step-content"><strong>Закройте диалог после решения вопроса</strong><p>Нажмите кнопку <strong>«✓ Закрыть»</strong> — статус сменится, диалог уйдёт из очереди.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🏷️</span><h3>Статусы диалогов</h3></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Статус</th><th>Значение</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-green">🟢 AI бот</span></td>
+              <td>Отвечает автоматически, участие не требуется</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-red">🔴 Ждёт ответа</span></td>
+              <td><strong>Нужно ответить!</strong> Резидент позвал менеджера</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-blue">🔵 Менеджер</span></td>
+              <td>Вы уже ведёте этот диалог</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-gray">⚫ Закрыт</span></td>
+              <td>Вопрос решён, диалог завершён</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="tip">
+          <span class="tip-icon">💡</span>
+          <div>Кнопка <strong>«🔄 Вернуть боту»</strong> передаёт диалог обратно AI — если вопрос стандартный и бот справится сам.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       БАЗА ЗНАНИЙ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="knowledge">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f0fdf4">📚</div>
+      <div>
+        <div class="section-title">База знаний</div>
+        <div class="section-sub">Статьи и информация, доступные резидентам через бота</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🗂️</span><h3>Структура базы знаний</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted);margin-bottom:12px">База знаний организована как дерево: <strong>Категории → Подкатегории → Статьи</strong>.</p>
+        <div class="flow">
+          <div class="flow-step">📁 Категория</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">📂 Подкатегория</div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">📄 Статья</div>
+        </div>
+        <p style="font-size:13px;color:var(--muted);margin-top:12px">Пример: <em>«Полезное»</em> → <em>«Контакты»</em> → <em>«Телефон юриста клуба»</em></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">➕</span><h3>Добавить категорию</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Нажмите «+ Категория»</strong><p>Кнопка в правом верхнем углу страницы.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Введите название</strong><p>Например: «Документы», «Контакты», «Правила клуба».</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Выберите родительскую категорию (необязательно)</strong><p>Если не выбрать — будет создана категория верхнего уровня.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">📝</span><h3>Добавить статью</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Разверните нужную категорию</strong><p>Кликните на стрелку → рядом с названием категории.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Нажмите «+ Статья» рядом с категорией</strong></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Заполните заголовок и текст</strong><p>Можно добавить внешнюю ссылку (например, на Google Doc или сайт).</p></div>
+          </div>
+        </div>
+        <div class="tip">
+          <span class="tip-icon">💡</span>
+          <div>Статья сразу становится видна резидентам в боте в разделе «База знаний». Изменения применяются моментально.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       ГРУППЫ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="groups">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fff3e0">🏘️</div>
+      <div>
+        <div class="section-title">Группы</div>
+        <div class="section-sub">Telegram-группы и каналы, связанные с клубом</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">➕</span><h3>Добавить Telegram-группу</h3></div>
+      <div class="card-body">
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div class="step-content"><strong>Добавьте бота в Telegram-группу как администратора</strong><p>Без этого бот не сможет видеть участников группы.</p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div class="step-content"><strong>Узнайте Chat ID группы</strong><p>Используйте бота <span class="mono">@getidsbot</span> или перешлите сообщение из группы. Chat ID обычно начинается с <span class="mono">-100...</span></p></div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div class="step-content"><strong>Нажмите «+ Добавить группу»</strong><p>Введите Chat ID и нажмите «Добавить».</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">🔄</span><h3>Синхронизация участников</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted);margin-bottom:12px">Нажмите <strong>«🔄 Синхронизировать»</strong> напротив группы — система загрузит актуальный список участников из Telegram.</p>
+        <div class="tip">
+          <span class="tip-icon">💡</span>
+          <div>Участников из группы можно <strong>сразу добавить в базу резидентов</strong> — кнопка «+ Добавить как резидента» напротив каждого участника.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span style="font-size:18px">👥</span><h3>Поиск дублей резидентов</h3></div>
+      <div class="card-body">
+        <p style="font-size:14px;color:var(--muted)">Внизу страницы Групп — блок <strong>«Дубли»</strong>. Система автоматически находит резидентов с одинаковым Telegram, добавленных несколько раз. Выберите основную запись и нажмите «Объединить».</p>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       БОТ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="bot">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f5f3ff">🤖</div>
+      <div>
+        <div class="section-title">Telegram-бот для резидентов</div>
+        <div class="section-sub">Что умеет бот со стороны резидентов клуба</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body" style="padding-top:18px">
+        <p style="font-size:14px;color:var(--muted);margin-bottom:16px">Резиденты взаимодействуют с клубом через Telegram-бота. Вот что они могут делать:</p>
+        <table>
+          <thead><tr><th>Функция</th><th>Как это работает</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>📋 <strong>Мои данные</strong></td>
+              <td>Просмотр своего профиля в клубе</td>
+            </tr>
+            <tr>
+              <td>📅 <strong>Мероприятия</strong></td>
+              <td>Список предстоящих событий, запись, загрузка чека оплаты</td>
+            </tr>
+            <tr>
+              <td>📚 <strong>База знаний</strong></td>
+              <td>Полезные материалы клуба — документы, контакты, правила</td>
+            </tr>
+            <tr>
+              <td>🤝 <strong>Нетворкинг</strong></td>
+              <td>Создание профиля для знакомств с другими участниками</td>
+            </tr>
+            <tr>
+              <td>💬 <strong>Поддержка</strong></td>
+              <td>AI-ассистент или живой менеджер (вы) — по кнопке «Позвать менеджера»</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="tip success-tip">
+          <span class="tip-icon">✅</span>
+          <div>Все изменения в системе (новые мероприятия, ответы менеджера) мгновенно отражаются в боте для резидентов.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       НАСТРОЙКИ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="settings">
+    <div class="section-header">
+      <div class="section-icon" style="background:#f8fafc">⚙️</div>
+      <div>
+        <div class="section-title">Настройки</div>
+        <div class="section-sub">Параметры бота и AI-ассистента</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <table>
+          <thead><tr><th>Параметр</th><th>Что это</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>AI-модель</strong></td>
+              <td>Какой AI отвечает резидентам (GPT и др.). Не меняйте без согласования с разработчиком.</td>
+            </tr>
+            <tr>
+              <td><strong>Дополнительный промпт</strong></td>
+              <td>Текст с инструкциями для AI — можно добавить специфику клуба, правила общения, запрещённые темы.</td>
+            </tr>
+            <tr>
+              <td><strong>Telegram менеджера</strong></td>
+              <td>Ваш личный Telegram ID — используется для уведомлений о новых диалогах.</td>
+            </tr>
+            <tr>
+              <td><strong>Токен бота</strong></td>
+              <td>Секретный ключ от Telegram-бота. Изменяется только при смене бота.</td>
+            </tr>
+            <tr>
+              <td><strong>Имя бота</strong></td>
+              <td>Как бот представляется резидентам в начале диалога.</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="tip warn">
+          <span class="tip-icon">⚠️</span>
+          <div>После изменения токена бота потребуется <strong>перезапуск бота</strong> — система покажет соответствующее предупреждение. Обратитесь к разработчику.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ══════════════════════════════════════════
+       FAQ
+  ═══════════════════════════════════════════ -->
+  <section class="section" id="faq">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fefce8">❓</div>
+      <div>
+        <div class="section-title">Частые вопросы</div>
+        <div class="section-sub">Ответы на типичные ситуации</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div class="shortcuts">
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">🙋 Резидент написал боту, но ответа нет</strong>
+            <p style="font-size:13px;color:var(--muted)">Зайдите в Диалоги → фильтр «Ждёт ответа». Если диалог есть — ответьте. Если нет — возможно, бот не запущен (уточните у разработчика).</p>
+          </div>
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">📥 Не могу импортировать Excel</strong>
+            <p style="font-size:13px;color:var(--muted)">Убедитесь, что файл в формате .xlsx, колонки называются правильно (Имя, Фамилия, Телефон, Telegram ID) и нет пустых строк в начале.</p>
+          </div>
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">❌ Рассылка не отправилась</strong>
+            <p style="font-size:13px;color:var(--muted)">Проверьте статус: если «Черновик» — нажмите ▶ «Запустить». Если статус «Завершено» с 0 отправок — возможно, у получателей нет доступа к боту (они не писали боту первыми).</p>
+          </div>
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">🔍 Не нахожу резидента в поиске</strong>
+            <p style="font-size:13px;color:var(--muted)">Поиск ищет по имени, фамилии, username и телефону. Попробуйте другое поле. Telegram ID в поиске не используется.</p>
+          </div>
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">🔐 Забыл пароль от системы</strong>
+            <p style="font-size:13px;color:var(--muted)">Обратитесь к администратору системы (супер-админу) — он может сбросить пароль через базу данных.</p>
+          </div>
+          <div class="shortcut" style="flex-direction:column;align-items:flex-start;padding:16px 14px;gap:6px">
+            <strong style="font-size:14px">📅 Мероприятие не видно в боте</strong>
+            <p style="font-size:13px;color:var(--muted)">Откройте мероприятие и убедитесь что переключатель <strong>«Показывать в боте»</strong> включён. Также проверьте, что дата ещё не прошла.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       БЫСТРАЯ ШПАРГАЛКА
+  ═══════════════════════════════════════════ -->
+  <section class="section">
+    <div class="section-header">
+      <div class="section-icon" style="background:#fff0f0">⚡</div>
+      <div>
+        <div class="section-title">Ежедневный чек-лист</div>
+        <div class="section-sub">Что проверять каждый день</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div class="shortcuts">
+          <div class="shortcut">
+            <span>🔴 Диалоги «Ждёт ответа»</span>
+            <span style="font-size:13px;color:var(--muted)">Ответить всем</span>
+          </div>
+          <div class="shortcut">
+            <span>✅ Регистрации «Ожидают подтверждения»</span>
+            <span style="font-size:13px;color:var(--muted)">Проверить чеки</span>
+          </div>
+          <div class="shortcut">
+            <span>📅 Ближайшие мероприятия</span>
+            <span style="font-size:13px;color:var(--muted)">Актуальны ли данные</span>
+          </div>
+          <div class="shortcut">
+            <span>📣 Запланированные рассылки</span>
+            <span style="font-size:13px;color:var(--muted)">Статус и корректность</span>
+          </div>
+          <div class="shortcut">
+            <span>👥 Новые резиденты из бота</span>
+            <span style="font-size:13px;color:var(--muted)">Проверить через фильтр «bot_start»</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <p>WBSurf — Система управления бизнес-клубом &nbsp;·&nbsp; Инструкция для ассистента</p>
+  <p style="margin-top:6px;font-size:11px">Версия 1.0 · Июнь 2025</p>
+</footer>
+
+</body>
+</html>

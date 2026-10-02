@@ -1,0 +1,125 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSession } from "@/lib/auth";
+import { withEventSeats, ensureEventSeats, RegistrationError } from "@/lib/event-registration";
+import { formatMsk } from "@/lib/msk";
+import { sendToTelegram } from "@/lib/tg-send";
+
+/**
+ * Ручная запись резидентов на мероприятие.
+ *
+ * До этого участник мог появиться только сам, через бота. Но половина записей
+ * случается не в боте: человек сказал на встрече, написал в личку, оплатил
+ * наличными. Менеджеру оставалось либо просить резидента «нажмите в боте», либо
+ * вести список участников где-то ещё — и тогда счётчик мест в панели врал.
+ *
+ * Пишем сразу пачкой: добавлять по одному десяток человек после общего сбора —
+ * это десять кругов «найти → выбрать → сохранить».
+ */
+
+/** Экранируем всё, что попадёт в HTML-сообщение Telegram */
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+const STATUSES = ["paid", "pending"] as const;
+type Status = (typeof STATUSES)[number];
+
+export async function POST(req: NextRequest) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const body = await req.json().catch(() => ({}));
+  const eventId = String(body.eventId ?? "").trim();
+  const userIds: string[] = Array.isArray(body.userIds)
+    ? [...new Set<string>(body.userIds.map((v: unknown) => String(v)))]
+    : [];
+  const status: Status = STATUSES.includes(body.status) ? body.status : "paid";
+  const notify = body.notify !== false;
+
+  if (!eventId) return NextResponse.json({ error: "Не указано мероприятие" }, { status: 400 });
+  if (userIds.length === 0) return NextResponse.json({ error: "Не выбрано ни одного резидента" }, { status: 400 });
+
+  const name = (u: { firstName: string; lastName: string | null }) => `${u.firstName} ${u.lastName ?? ""}`.trim();
+  let result;
+  try {
+    result = await withEventSeats(eventId, async (tx, event) => {
+      const users = await tx.user.findMany({ where: { id: { in: userIds } } });
+      if (users.length === 0) throw new RegistrationError("Резиденты не найдены", 404);
+
+      const existing = await tx.eventRegistration.findMany({
+        where: { eventId, userId: { in: users.map((u) => u.id) } },
+      });
+      const byUser = new Map(existing.map((r) => [r.userId, r]));
+
+      const skipped: Array<{ name: string; reason: string }> = [];
+      const willChange = users.filter((u) => {
+        if (u.status === "blocked") {
+          skipped.push({ name: name(u), reason: "карточка заблокирована" });
+          return false;
+        }
+        const reg = byUser.get(u.id);
+        if (reg && reg.status === status) {
+          skipped.push({ name: name(u), reason: status === "paid" ? "уже в списке участников" : "уже ждёт подтверждения" });
+          return false;
+        }
+        return true;
+      });
+
+      if (status === "paid") {
+        const adding = willChange.filter(u => byUser.get(u.id)?.status !== "paid").length;
+        await ensureEventSeats(tx, event, adding);
+      }
+
+      const added: string[] = [];
+      const updated: string[] = [];
+
+      for (const user of willChange) {
+        const reg = byUser.get(user.id);
+        if (reg) {
+          // Заявка уже была — например, человек нажал в боте и ждал подтверждения.
+          // Второй записи быть не может: пара «резидент + мероприятие» уникальна
+          await tx.eventRegistration.update({ where: { id: reg.id }, data: { status } });
+          updated.push(name(user));
+        } else {
+          await tx.eventRegistration.create({ data: { userId: user.id, eventId, status } });
+          added.push(name(user));
+        }
+      }
+
+      return { event, willChange, skipped, added, updated };
+    });
+  } catch (error) {
+    if (!(error instanceof RegistrationError)) throw error;
+    return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  const { event, willChange, skipped, added, updated } = result;
+
+  // Уведомление резидентам — по галочке менеджера, а не само собой: записывают
+  // и «задним числом», когда мероприятие уже прошло
+  let notified = 0;
+  const notifyErrors: string[] = [];
+
+  if (notify) {
+    const date = formatMsk(event.date, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const where = event.location ? `\n📍 ${esc(event.location)}` : "";
+    const text =
+      status === "paid"
+        ? `✅ <b>Вы записаны</b>\n\n📌 ${esc(event.title)}\n🗓 ${date}${where}\n\n` +
+          `Менеджер добавил вас в список участников. До встречи!`
+        : `📝 <b>Вас записали на мероприятие</b>\n\n📌 ${esc(event.title)}\n🗓 ${date}${where}\n\n` +
+          `Участие подтвердится после оплаты — менеджер свяжется с вами.`;
+
+    for (const user of willChange) {
+      // Резидент без Telegram ID ещё не подтвердил себя в боте — писать некуда
+      if (!user.telegramId) {
+        notifyErrors.push(`${name(user)} — ещё не подтвердил себя в боте`);
+        continue;
+      }
+      const res = await sendToTelegram(user.telegramId, text);
+      if (res.ok) notified += 1;
+      else notifyErrors.push(`${name(user)} — ${res.error ?? "Telegram не принял сообщение"}`);
+    }
+  }
+
+  return NextResponse.json({ added, updated, skipped, notified, notifyErrors });
+}

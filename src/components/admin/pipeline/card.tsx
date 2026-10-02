@@ -1,0 +1,120 @@
+"use client";
+
+import { Calendar, FileText, ShieldCheck, ShieldAlert, ListChecks, Clock, Users } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { type BoardCard, ago, fmtDateTime, fmtDate, initials, useNow } from "./types";
+
+/**
+ * Карточка на доске. Показывает ровно то, что важно на текущей стадии:
+ * на встрече — дату, на верификации — вердикт, на оплате — что ушло,
+ * во внедрении — сколько шагов открыто, у активных — когда кончается членство.
+ */
+export function PipelineCard({
+  card, onPointerDown, dragging,
+}: {
+  card: BoardCard;
+  /** Нажатие: без движения — открыть, с движением — перетащить (решает доска) */
+  onPointerDown: (e: React.PointerEvent) => void;
+  dragging: boolean;
+}) {
+  const now = useNow();
+  const overdue = card.tasks?.nextDue && new Date(card.tasks.nextDue).getTime() < now;
+
+  return (
+    <div
+      onPointerDown={onPointerDown}
+      style={{ touchAction: "none" }}
+      className={cn(
+        "surface p-2.5 cursor-grab active:cursor-grabbing select-none transition-all",
+        "hover:shadow-[0_2px_12px_rgba(0,0,0,0.08)] hover:-translate-y-px",
+        dragging && "opacity-40"
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[13px] font-medium text-[#111] leading-tight truncate">{card.name}</p>
+        {card.assignee && (
+          <span title={card.assignee.name} className="shrink-0 w-5 h-5 rounded-full bg-[#111] text-white text-[9px] font-semibold flex items-center justify-center">
+            {initials(card.assignee.name)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-1 flex flex-wrap gap-1">
+        {card.tariff && <Chip>{card.tariff.title}</Chip>}
+        {(card.groups ?? (card.group ? [card.group] : [])).map(g => <Chip key={g.id} icon={<Users className="h-2.5 w-2.5" />}>{g.name}</Chip>)}
+        {card.kind === "user" && card.bizField && <Chip muted>{card.bizField}</Chip>}
+        {card.kind === "lead" && card.city === "other" && <Chip muted>другой город</Chip>}
+      </div>
+
+      <StageFacts card={card} now={now} />
+
+      <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#aaa]">
+        <span className="flex items-center gap-1"><Clock className="h-2.5 w-2.5" />{ago(card.stageChangedAt)}</span>
+        {card.tasks && card.tasks.open > 0 && (
+          <span className={cn("flex items-center gap-1", overdue ? "text-red-600" : "text-[#888]")}>
+            <ListChecks className="h-3 w-3" />{card.tasks.open}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ children, icon, muted }: { children: React.ReactNode; icon?: React.ReactNode; muted?: boolean }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] max-w-full truncate", muted ? "bg-black/[0.03] text-[#999]" : "bg-black/[0.05] text-[#666]")}>
+      {icon}{children}
+    </span>
+  );
+}
+
+function StageFacts({ card, now }: { card: BoardCard; now: number }) {
+  const line = (icon: React.ReactNode, text: string, tone = "text-[#777]") => (
+    <p className={cn("mt-1.5 flex items-center gap-1 text-[11px]", tone)}>{icon}<span className="truncate">{text}</span></p>
+  );
+
+  if (card.kind === "lead") {
+    switch (card.column) {
+      case "meeting":
+        return card.meetingAt
+          ? line(<Calendar className="h-3 w-3" />, fmtDateTime(card.meetingAt), new Date(card.meetingAt).getTime() < now ? "text-[#999]" : "text-violet-700")
+          : line(<Calendar className="h-3 w-3" />, "дата не назначена", "text-amber-700");
+      case "verification":
+        if (card.verified === "ok") return line(<ShieldCheck className="h-3 w-3" />, "проверен: ок", "text-emerald-700");
+        if (card.verified === "not_ok") return line(<ShieldAlert className="h-3 w-3" />, "не прошёл проверку", "text-red-600");
+        return line(<ShieldAlert className="h-3 w-3" />, "ждёт проверки", "text-amber-700");
+      case "contract": {
+        const parts = [card.contractSentAt ? "договор ✓" : "договор —", card.invoiceSentAt ? "счёт ✓" : "счёт —"];
+        return line(<FileText className="h-3 w-3" />, parts.join(" · "), card.contractSentAt && card.invoiceSentAt ? "text-emerald-700" : "text-[#777]");
+      }
+      case "payment":
+        if (card.stage === "proof_sent") return line(<FileText className="h-3 w-3" />, "чек прислан — проверить", "text-violet-700");
+        return line(<Clock className="h-3 w-3" />, card.invoiceSentAt ? `счёт ушёл ${fmtDate(card.invoiceSentAt)}` : "ждём оплату");
+      case "rejected":
+        return card.rejectReason ? line(<span />, card.rejectReason, "text-[#999]") : null;
+      default:
+        return card.request ? line(<span />, requestLabel(card.request), "text-[#999]") : null;
+    }
+  }
+
+  switch (card.column) {
+    case "onboarding": {
+      if (!card.onboardingUntil) return null;
+      const left = Math.ceil((new Date(card.onboardingUntil).getTime() - now) / 86_400_000);
+      return line(<Clock className="h-3 w-3" />, left > 0 ? `внедрение ещё ${left} дн.` : "внедрение завершено", left > 0 ? "text-teal-700" : "text-emerald-700");
+    }
+    case "expiring": {
+      const d = card.daysLeft ?? 0;
+      return line(<Clock className="h-3 w-3" />, d < 0 ? `просрочено ${Math.abs(d)} дн.` : d === 0 ? "истекает сегодня" : `истекает через ${d} дн.`, "text-red-600");
+    }
+    case "active":
+      return card.paidUntil ? line(<Clock className="h-3 w-3" />, `до ${fmtDate(card.paidUntil)}`) : line(<Clock className="h-3 w-3" />, "срок не заведён", "text-[#bbb]");
+    case "left":
+      return card.leftReason ? line(<span />, card.leftReason, "text-[#999]") : null;
+  }
+  return null;
+}
+
+function requestLabel(key: string): string {
+  return ({ decisions: "решения", ceiling: "потолок", people: "люди", focus: "фокус" } as Record<string, string>)[key] ?? key;
+}
