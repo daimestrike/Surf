@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Modal } from "@/components/ui/modal";
 import { InviteLink } from "@/components/ui/invite-link";
 import { MembershipBadge } from "@/components/ui/membership-badge";
+import { ResidentBadge } from "@/components/ui/resident-badge";
+import { residentState, tracksMembership, STATE_INFO } from "@/lib/resident-state";
 import { UserJourney } from "@/components/admin/pipeline/user-journey";
 import { useCards } from "@/components/admin/pipeline/card-provider";
 import { UserForm, userFormValues, reasonOf } from "@/components/admin/user-form";
@@ -64,9 +66,13 @@ interface Card {
   dialog: { id: string; status: string; messages: Array<{ id: string; text: string; fromBot: boolean; fromAdmin: boolean; createdAt: string }> } | null;
 }
 
+// Все стадии воронки: раньше половины не было, и в истории вместо слов
+// появлялось «verification» или «contract»
 const LEAD_STAGES: Record<string, string> = {
-  new: "новая заявка", contacted: "с ним связались", awaiting_payment: "ждёт оплаты",
-  awaiting_proof: "ждёт чек", proof_sent: "прислал чек", paid: "оплачено", rejected: "отказ",
+  new: "новая заявка", contacted: "с ним связались", approved: "одобрена",
+  meeting: "встреча с основателями", verification: "верификация", contract: "договор и счёт",
+  awaiting_payment: "ждёт оплаты", awaiting_proof: "ждёт чек", proof_sent: "прислал чек",
+  paid: "оплачено", rejected: "отказ",
 };
 const LEGAL: Record<string, string> = { ip: "ИП", ooo: "ООО", self_employed: "Самозанятый", none: "Физлицо" };
 
@@ -225,6 +231,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
 
   const name = `${card.firstName} ${card.lastName ?? ""}`.trim();
   const state = membershipState(card.paidUntil);
+  const who = residentState(card);
   const timeline = buildTimeline(card);
   const hasProfile = !!(card.bizField || card.bizDescription || card.about || card.mmGroup);
 
@@ -243,13 +250,11 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-heading font-semibold text-[18px] text-[#111] tracking-[-0.02em]">{name}</h1>
-              {card.status !== "active"
-                ? <Badge variant="destructive">Заблокирован</Badge>
-                : card.telegramId ? <Badge variant="success">Активен</Badge> : <Badge variant="warning">Ждёт подтверждения</Badge>}
-              {/* Сотрудник пользуется ботом наравне с резидентами, но членства у него нет */}
-              {card.isStaff
-                ? <Badge variant="secondary">Сотрудник клуба</Badge>
-                : <MembershipBadge paidUntil={card.paidUntil} />}
+              {/* Одно состояние — те же слова, что в списке. Раньше здесь было
+                  «Активен» / «Заблокирован», а в списке и на доске — другое */}
+              <ResidentBadge user={card} />
+              {/* Срок членства — только у тех, кто в клубе */}
+              {tracksMembership(card) && <MembershipBadge paidUntil={card.paidUntil} />}
             </div>
             <p className="text-[12px] text-[#888] mt-1">
               {[
@@ -269,6 +274,11 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                 <span className="text-[#c0392b]"> · вышел {formatDate(card.leftAt)}</span>
               )}
             </p>
+            {/* Что значит состояние и что с ним делать — без похода в справку.
+                У обычного «В клубе» подсказка не нужна */}
+            {who !== "member" && (
+              <p className="text-[11.5px] text-[#888] mt-1.5">{STATE_INFO[who].hint}.</p>
+            )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
@@ -289,24 +299,35 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
         )}
       </div>
 
-      {/* ── Членство ── */}
-      <div className={`surface p-4 sm:p-5 ${state === "expired" ? "ring-1 ring-red-200" : state === "expiring" ? "ring-1 ring-amber-200" : ""}`}>
+      {/* ── Членство ── У сотрудника его нет — блок только сбивал с толку.
+          У вышедшего срок остаётся для истории, но красным не горит */}
+      {!card.isStaff && (
+      <div className={`surface p-4 sm:p-5 ${!tracksMembership(card) ? "" : state === "expired" ? "ring-1 ring-red-200" : state === "expiring" ? "ring-1 ring-amber-200" : ""}`}>
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <p className="text-[11px] uppercase tracking-wide text-[#bbb] font-medium">Членство</p>
             <p className={`text-[15px] font-semibold mt-1 ${
-              state === "expired" ? "text-red-600" : state === "expiring" ? "text-amber-700" : state === "active" ? "text-[#111]" : "text-[#bbb]"
+              !tracksMembership(card) ? "text-[#888]"
+                : state === "expired" ? "text-red-600" : state === "expiring" ? "text-amber-700" : state === "active" ? "text-[#111]" : "text-[#bbb]"
             }`}>
-              {membershipLabel(card.paidUntil)}
+              {tracksMembership(card)
+                ? membershipLabel(card.paidUntil)
+                : card.paidUntil ? `Было оплачено до ${formatUntil(card.paidUntil)}` : "Членство не заводилось"}
             </p>
             <p className="text-[12px] text-[#888] mt-0.5">
-              {card.paidUntil ? `Оплачено до ${formatUntil(card.paidUntil)}` : "Дата окончания не задана — резидент не попадёт в напоминания о продлении"}
+              {!tracksMembership(card)
+                ? "Человек вышел из клуба — в напоминания о продлении он не попадает"
+                : card.paidUntil ? `Оплачено до ${formatUntil(card.paidUntil)}` : "Дата окончания не задана — резидент не попадёт в напоминания о продлении"}
               {card.tariff ? ` · тариф «${card.tariff.title}»` : ""}
             </p>
           </div>
-          <Button size="sm" onClick={() => setExtendOpen(true)}>
-            <CalendarPlus className="h-3.5 w-3.5" />{card.paidUntil ? "Продлить" : "Завести членство"}
-          </Button>
+          {/* Продлевать вышедшему бессмысленно: он не вернётся в клуб от новой
+              даты. Сначала возврат через этап ниже, потом продление */}
+          {tracksMembership(card) && (
+            <Button size="sm" onClick={() => setExtendOpen(true)}>
+              <CalendarPlus className="h-3.5 w-3.5" />{card.paidUntil ? "Продлить" : "Завести членство"}
+            </Button>
+          )}
           <Link href={`/finance?userId=${card.id}`} className="text-[13px] font-medium underline underline-offset-4">Счета и оплаты резидента</Link>
         </div>
 
@@ -319,6 +340,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
           />
         )}
       </div>
+      )}
 
       {/* ── Путь в клубе: этап, группа, внедрение — то же, что на доске воронки ── */}
       {!card.isStaff && (
