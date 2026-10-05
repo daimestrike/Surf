@@ -331,6 +331,12 @@ export default function UsersPage() {
     });
     setDeciding(null);
     if (!res.ok) { alert(await reasonOf(res)); return; }
+    const data = await res.json().catch(() => null);
+    // Впустили, но сообщение с кнопкой «Запустить бота» не дошло — человек
+    // об этом не узнает, если менеджер не напишет ему сам
+    if (data?.notified === false) {
+      alert(`Доступ открыт, но сообщение человеку не дошло: ${data.notifyError ?? "причина неизвестна"}.\n\nНапишите ему сами, чтобы он открыл бота и нажал /start.`);
+    }
     await load();
   };
 

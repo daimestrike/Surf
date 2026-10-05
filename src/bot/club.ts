@@ -18,7 +18,7 @@ import { photoSource } from "../lib/uploads";
 import { downloadTelegramFile } from "../lib/tg-download";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
 import { handleStartCode, handleSharedPhone, upsertJoinRequest, phoneKeyboard } from "./onboarding";
-import { approveJoinRequest, rejectJoinRequest } from "../lib/join-requests";
+import { approveJoinRequest, rejectJoinRequest, START_BUTTON_DATA } from "../lib/join-requests";
 import { phoneDigits } from "../lib/invite";
 import { proposeMatches } from "../lib/coffee";
 import { searchResidents } from "../lib/resident-search";
@@ -357,7 +357,8 @@ export function registerClub(rt: BotRuntime) {
       return;
     }
 
-    const res = await approveJoinRequest(requestId);
+    // Пишет человеку этот же бот: кнопку «Запустить» должен поймать именно он
+    const res = await approveJoinRequest(requestId, { botId: cfg.id });
     try { await ctx.answerCbQuery(res.ok ? "Впустили" : res.error ?? "Не вышло"); } catch { /* не беда */ }
     if (!res.ok) return;
 
@@ -366,7 +367,7 @@ export function registerClub(rt: BotRuntime) {
       : res.matchedCard
         ? "✅ Впустили — заполнили заведённую карточку"
         : "✅ Впустили — карточка резидента создана";
-    await finish(ctx, note);
+    await finish(ctx, note + (res.notified === false ? `\n⚠️ Сообщение человеку не дошло: ${esc(res.notifyError ?? "")}` : ""));
   });
 
   /**
@@ -951,8 +952,27 @@ export function registerClub(rt: BotRuntime) {
 
   bot.start(async (ctx) => {
     if (!isPrivate(ctx)) return;
+    await welcomeMember(ctx);
+  });
 
+  /**
+   * Кнопка «Запустить бота» из сообщения о допуске. Делает ровно то же, что
+   * /start: человеку не нужно знать про команды, достаточно нажать.
+   */
+  bot.action(START_BUTTON_DATA, async (ctx) => {
+    try { await ctx.answerCbQuery(); } catch { /* «часики» не сняли — не беда */ }
+    if (!isPrivate(ctx)) return;
+    // Убираем кнопку: второе нажатие повторило бы приветствие
+    try { await ctx.editMessageReplyMarkup(undefined); } catch { /* сообщение старое — оставим как есть */ }
+    // Кружок к /start шлёт общий обработчик команды; кнопка — не команда, шлём сами
+    await sendActionVideo(ctx, cfg.id, "start");
+    await welcomeMember(ctx);
+  });
+
+  /** Приветствие резидента с меню — общее для /start и кнопки «Запустить бота» */
+  async function welcomeMember(ctx: Context) {
     const user = (ctx as unknown as BotCtx).dbUser;
+    const from = ctx.from!;
     const name = user.firstName;
     // Проверяем до обновления source: /start могут нажать и повторно
     const isFirstJoin = user.source !== "bot_start";
@@ -961,9 +981,9 @@ export function registerClub(rt: BotRuntime) {
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        firstName: ctx.from.first_name || user.firstName,
-        lastName: ctx.from.last_name ?? user.lastName,
-        username: ctx.from.username ?? null,
+        firstName: from.first_name || user.firstName,
+        lastName: from.last_name ?? user.lastName,
+        username: from.username ?? null,
         source: "bot_start",
       },
     });
@@ -979,7 +999,7 @@ export function registerClub(rt: BotRuntime) {
     if (isFirstJoin) {
       await fireTrigger("on_first_join", { telegramId: user.telegramId, firstName: user.firstName });
     }
-  });
+  }
 
   // ─── Кнопки меню ──────────────────────────────────────────────────────────────
 
