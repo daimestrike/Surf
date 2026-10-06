@@ -121,13 +121,20 @@ export function UserForm({
           и ID подставится сам. Если укажете телефон, резидент найдётся и по номеру.
         </p>
       </div>
+      {/* «Статус» здесь — только доступ к боту, не членство и не этап в клубе.
+          Раньше поле называлось «Статус: Активен / Заблокирован», и его путали
+          с выходом из клуба */}
       <div>
-        <label className="text-[11px] font-medium text-[#888] block mb-1">Статус</label>
+        <label className="text-[11px] font-medium text-[#888] block mb-1">Доступ к боту</label>
         <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}
-          className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] text-[#111] focus:outline-none focus:ring-2 focus:ring-black/12">
-          <option value="active">Активен</option>
-          <option value="blocked">Заблокирован</option>
+          disabled={form.stage === "left"}
+          className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] text-[#111] focus:outline-none focus:ring-2 focus:ring-black/12 disabled:opacity-60">
+          <option value="active">Открыт</option>
+          <option value="blocked">Закрыт</option>
         </select>
+        {form.stage === "left" && (
+          <p className="text-[11px] text-[#aaa] mt-1">Человек вышел из клуба — доступ откроется, когда его вернут кнопкой «Вернуть в клуб» на карточке</p>
+        )}
       </div>
       {/* Сотрудники тоже сидят в боте, но это не резиденты: членство с них
           не спрашивают, и в списках клуба их нужно отличать */}

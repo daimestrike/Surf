@@ -45,6 +45,32 @@ export function parseMskInput(s: string): Date {
 }
 
 /**
+ * День из <input type="date"> ("2026-03-15") → полдень этого дня по МСК.
+ * Полдень, а не полночь: так дата не уползает на сутки ни в одном поясе.
+ * Пусто — null, мусор — false (чтобы отличить «не указали» от «указали криво»).
+ */
+export function parseDayInput(v: unknown): Date | null | false {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = mskToUtc(+m[1], +m[2] - 1, +m[3], 12, 0);
+  // 2026-02-31 Date молча превратит в 3 марта — такую дату не принимаем
+  const p = mskParts(d);
+  return p.year === +m[1] && p.month === +m[2] - 1 && p.day === +m[3] ? d : false;
+}
+
+/** Сегодняшний день по МСК для <input type="date">: значение по умолчанию и верхняя граница */
+export function todayDayInput(now: Date = new Date()): string {
+  return toMskInputValue(now).slice(0, 10);
+}
+
+/** Момент → день для <input type="date"> по МСК */
+export function toDayInput(d: Date | string | null | undefined): string {
+  return d ? toMskInputValue(d).slice(0, 10) : "";
+}
+
+/**
  * Обратное преобразование: момент → строка для <input type="datetime-local">
  * в московском времени ("2026-06-10T12:00").
  */

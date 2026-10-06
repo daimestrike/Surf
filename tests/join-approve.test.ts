@@ -38,7 +38,7 @@ const config: BotConfig = {
 };
 
 let seq = 1;
-function press(fromId: number, data: string): Update {
+function press(fromId: number, data: string, chatId = Number(MANAGER)): Update {
   return {
     update_id: seq++,
     callback_query: {
@@ -47,7 +47,7 @@ function press(fromId: number, data: string): Update {
       data,
       message: {
         message_id: 55, date: 1,
-        chat: { id: Number(MANAGER), type: "private" },
+        chat: { id: chatId, type: "private" },
         text: "🙋 Заявка на доступ\n\n👤 Новичок",
       },
     },
@@ -59,10 +59,10 @@ function press(fromId: number, data: string): Update {
  * lib/tg-send: сначала мост в процессе бота, при неудаче — прямой запрос.
  * Подменяем fetch, иначе тест полез бы в настоящую сеть.
  */
-const sent: Array<{ chatId: string; text: string }> = [];
+const sent: Array<{ chatId: string; text: string; markup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }> = [];
 globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
   const body = JSON.parse(String(init?.body ?? "{}"));
-  sent.push({ chatId: String(body.chatId ?? body.chat_id ?? ""), text: String(body.text ?? "") });
+  sent.push({ chatId: String(body.chatId ?? body.chat_id ?? ""), text: String(body.text ?? ""), markup: body.replyMarkup ?? body.reply_markup });
   return { ok: true, json: async () => ({ ok: true }) };
 }) as unknown as typeof fetch;
 
@@ -106,6 +106,22 @@ test("Заявка на доступ решается кнопкой в Telegram
     const toUser = sent.filter(m => m.chatId === "502");
     assert.equal(toUser.length, 1, "человек не узнал, что его впустили");
     assert.match(toUser[0].text, /Доступ открыт/);
+    // И кнопка, которая запускает бота: без неё человек не видел меню
+    assert.equal(toUser[0].markup?.inline_keyboard?.[0]?.[0]?.callback_data, "club:start", "нет кнопки «Запустить бота»");
+  });
+
+  await t.test("кнопка «Запустить бота» открывает приветствие с меню", async () => {
+    // Человек 502 впущен в предыдущем шаге — нажимает кнопку у себя в личке
+    calls.length = 0;
+    await bot.handleUpdate(press(502, "club:start", 502));
+
+    const greeting = calls.find(c => c.method === "sendMessage" && String(c.payload.chat_id) === "502");
+    assert.ok(greeting, "бот не поприветствовал человека");
+    assert.match(String(greeting.payload.text), /Добро пожаловать/);
+    const markup = greeting.payload.reply_markup as { keyboard?: unknown[] } | undefined;
+    assert.ok(markup?.keyboard?.length, "меню клуба не показано");
+    assert.ok(calls.some(c => c.method === "editMessageReplyMarkup"), "кнопка осталась — её можно нажать второй раз");
+    assert.equal((await prisma.user.findUnique({ where: { telegramId: "502" } }))?.source, "bot_start");
   });
 
   await t.test("итог дописывается в сообщение, кнопки убираются", async () => {

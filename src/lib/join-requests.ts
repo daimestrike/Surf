@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { phoneDigits } from "./invite";
 import { sendToTelegram } from "./tg-send";
+import { parseModules } from "../bot/types";
 
 /**
  * Решение по заявке на доступ в клубного бота.
@@ -20,6 +21,26 @@ export interface ApproveResult {
   alreadyExisted?: boolean;
   /** Нашли заведённую карточку по телефону и заполнили её, а не создали новую */
   matchedCard?: boolean;
+  /** Дошло ли до человека сообщение с кнопкой «Запустить бота» */
+  notified?: boolean;
+  notifyError?: string;
+}
+
+/** Кнопка под сообщением о допуске — её ловит клубный бот (club.ts) */
+export const START_BUTTON_DATA = "club:start";
+
+/**
+ * Бот, в котором работает клуб. Кнопку «Запустить бота» ловит только он,
+ * поэтому писать о допуске должен он, а не просто главный бот: если клуб
+ * живёт в другом, человек получил бы сообщение от бота, которого не открывал.
+ */
+async function clubBotId(): Promise<string> {
+  const bots = await prisma.bot.findMany({
+    where: { enabled: true },
+    orderBy: [{ isPrimary: "desc" }, { order: "asc" }],
+    select: { id: true, modules: true },
+  });
+  return bots.find(b => parseModules(b.modules).includes("club"))?.id ?? "";
 }
 
 /**
@@ -29,7 +50,8 @@ export interface ApproveResult {
  */
 export async function approveJoinRequest(
   id: string,
-  opts: { userId?: string } = {}
+  /** botId — чьим именем писать человеку; пусто — клубный бот */
+  opts: { userId?: string; botId?: string } = {}
 ): Promise<ApproveResult> {
   const request = await prisma.joinRequest.findUnique({ where: { id } });
   if (!request) return { ok: false, error: "Заявка не найдена" };
@@ -81,13 +103,19 @@ export async function approveJoinRequest(
 
   await prisma.joinRequest.update({ where: { id }, data: { status: "approved" } });
 
-  // Человек ждёт ответа в боте — сообщаем сразу, а не при следующем его сообщении
-  await sendToTelegram(
+  // Человек ждёт ответа в боте — сообщаем сразу и даём одну кнопку, которая
+  // запускает бота так же, как /start: приветствие, меню и сценарий первого
+  // входа. Раньше здесь было «Напишите мне», и меню человек не видел, пока сам
+  // не догадывался что-нибудь написать
+  const sent = await sendToTelegram(
     request.telegramId,
-    `✅ <b>Доступ открыт</b>\n\nДобро пожаловать в «Квантум»! Напишите мне — я подскажу по мероприятиям и всему остальному.`
+    `✅ <b>Доступ открыт</b>\n\nДобро пожаловать в «Квантум»! Нажмите кнопку ниже — откроется меню клуба.` +
+    `\n\nЕсли кнопки не видно, отправьте /start.`,
+    opts.botId || await clubBotId(),
+    { inline_keyboard: [[{ text: "🚀 Запустить бота", callback_data: START_BUTTON_DATA }]] }
   );
 
-  return { ok: true, user, matchedCard: !!card };
+  return { ok: true, user, matchedCard: !!card, notified: sent.ok, notifyError: sent.ok ? undefined : sent.error };
 }
 
 export async function rejectJoinRequest(id: string): Promise<{ ok: boolean; error?: string }> {

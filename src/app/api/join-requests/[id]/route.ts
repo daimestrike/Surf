@@ -31,5 +31,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return NextResponse.json({
     user: result.user,
     ...(result.alreadyExisted ? { alreadyExisted: true } : { matchedCard: !!result.matchedCard }),
+    // Панель предупредит, если кнопка «Запустить бота» до человека не дошла
+    ...(result.notified === false ? { notified: false, notifyError: result.notifyError } : {}),
   });
 }

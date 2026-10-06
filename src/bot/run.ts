@@ -121,6 +121,8 @@ interface QueueItem {
   videoSent?: boolean;
   /** Документ с диска: договор, счёт. Уходит с текстом как подписью */
   document?: { path: string; filename?: string };
+  /** Кнопки под текстовым сообщением: например, «Запустить бота» после допуска */
+  replyMarkup?: { inline_keyboard: unknown[][] };
   tries: number;
   done: (result: { ok: boolean; error?: string; videoSent?: boolean }) => void;
 }
@@ -170,7 +172,10 @@ async function drainQueue() {
           await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
         }
       } else {
-        await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+        await entry.bot.telegram.sendMessage(msg.chatId, msg.text, {
+          parse_mode: msg.parseMode as never,
+          ...(msg.replyMarkup ? { reply_markup: msg.replyMarkup as never } : {}),
+        });
       }
       sendQueue.shift();
       console.log(`[bridge] «${entry.cfg.displayName}» → ${msg.chatId}`);
@@ -275,7 +280,7 @@ function startBridge() {
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       try {
-        const { botId, chatId, text, parseMode, photo, videoNoteId, document } = JSON.parse(body);
+        const { botId, chatId, text, parseMode, photo, videoNoteId, document, replyMarkup } = JSON.parse(body);
         sendQueue.push({
           botId: String(botId ?? ""),
           chatId: String(chatId),
@@ -284,6 +289,7 @@ function startBridge() {
           photo,
           document: document && typeof document.path === "string" ? document : undefined,
           videoNoteId: typeof videoNoteId === "string" ? videoNoteId : undefined,
+          replyMarkup: replyMarkup && Array.isArray(replyMarkup.inline_keyboard) ? replyMarkup : undefined,
           tries: 0,
           done: (result) => json(200, result),
         });

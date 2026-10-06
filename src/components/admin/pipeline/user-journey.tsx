@@ -6,7 +6,9 @@ import { Route, Check, LogOut, Undo2, SquareKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { todayDayInput, toDayInput } from "@/lib/msk";
 import { fmtDate, reasonOf, useNow } from "./types";
 import { ResidentGroups } from "@/components/admin/resident-groups";
 
@@ -52,6 +54,10 @@ export function UserJourney(p: Props) {
   const [leaving, setLeaving] = useState(false);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  /** Когда вышел на самом деле — по умолчанию сегодня, можно задним числом */
+  const [leftOn, setLeftOn] = useState(() => todayDayInput());
+  /** Правка даты у уже вышедшего: пусто — не правим, иначе значение поля */
+  const [editLeftOn, setEditLeftOn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const now = useNow();
 
@@ -70,6 +76,19 @@ export function UserJourney(p: Props) {
     p.onChanged(); return true;
   };
   const move = (to: string, extra: Record<string, unknown> = {}) => post("/api/pipeline/move", { kind: "user", id: p.userId, to, ...extra });
+
+  /** Уточнить дату выхода у того, кто уже вышел — та же ручка, что у формы карточки */
+  const saveLeftOn = async () => {
+    if (!editLeftOn) return;
+    setBusy(true);
+    const r = await fetch(`/api/users/${p.userId}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ leftAt: editLeftOn }),
+    });
+    setBusy(false);
+    if (!r.ok) { alert(await reasonOf(r)); return; }
+    setEditLeftOn(null);
+    p.onChanged();
+  };
 
   const onboardingTasks = p.tasks.filter(t => t.kind === "onboarding");
   const done = onboardingTasks.filter(t => t.doneAt).length;
@@ -95,7 +114,22 @@ export function UserJourney(p: Props) {
 
       {p.stage === "left" && (
         <div className="rounded-[10px] bg-black/[0.04] px-3 py-2 text-[12.5px] text-[#555]">
-          Вышел {fmtDate(p.leftAt)}{p.leftReason ? ` — ${p.leftReason}` : ""}{p.leftNote ? `. ${p.leftNote}` : ""}
+          {editLeftOn === null ? (
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <span>Вышел {fmtDate(p.leftAt)}{p.leftReason ? ` — ${p.leftReason}` : ""}{p.leftNote ? `. ${p.leftNote}` : ""}</span>
+              {/* Дату выхода часто узнают позже — правится здесь же, задним числом */}
+              <button type="button" disabled={busy} onClick={() => setEditLeftOn(toDayInput(p.leftAt) || todayDayInput())}
+                className="text-[11.5px] text-[#888] hover:text-[#111] underline underline-offset-2">изменить дату</button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span>Дата выхода</span>
+              <Input type="date" value={editLeftOn} max={todayDayInput()} onChange={e => setEditLeftOn(e.target.value)}
+                aria-label="Дата выхода из клуба" className="h-8 w-auto text-[12.5px]" />
+              <Button size="sm" disabled={busy || !editLeftOn} onClick={saveLeftOn} className="h-8"><Check className="h-3.5 w-3.5" />Сохранить</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditLeftOn(null)} className="h-8">Отмена</Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -175,10 +209,16 @@ export function UserJourney(p: Props) {
               </button>
             ))}
           </div>
+          <div>
+            <label className="text-[11px] text-[#888] block mb-1">Дата выхода</label>
+            <Input type="date" value={leftOn} max={todayDayInput()} onChange={e => setLeftOn(e.target.value)}
+              aria-label="Дата выхода из клуба" className="h-9 w-auto text-[12.5px]" />
+            <p className="text-[11px] text-[#aaa] mt-1">Если человек ушёл раньше, чем это отметили, — укажите настоящую дату.</p>
+          </div>
           <Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Заметка" className="text-[12.5px]" />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" onClick={() => setLeaving(false)}>Отменить</Button>
-            <Button size="sm" variant="destructive" disabled={busy || !reason} onClick={async () => { if (await move("left", { reason, note })) { setLeaving(false); setReason(""); setNote(""); } }}>Подтвердить выход</Button>
+            <Button size="sm" variant="destructive" disabled={busy || !reason || !leftOn} onClick={async () => { if (await move("left", { reason, note, leftAt: leftOn })) { setLeaving(false); setReason(""); setNote(""); setLeftOn(todayDayInput()); } }}>Подтвердить выход</Button>
           </div>
         </div>
       </Modal>

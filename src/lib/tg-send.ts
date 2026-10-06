@@ -18,12 +18,17 @@ export interface TgResult {
   error?: string;
 }
 
-async function viaBridge(botId: string, chatId: string, text: string): Promise<TgResult | null> {
+/** Кнопки под сообщением — в формате Telegram Bot API */
+export interface InlineMarkup {
+  inline_keyboard: Array<Array<{ text: string; callback_data?: string; url?: string }>>;
+}
+
+async function viaBridge(botId: string, chatId: string, text: string, replyMarkup?: InlineMarkup): Promise<TgResult | null> {
   try {
     const res = await fetch(`${BRIDGE_URL}/send`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botId, chatId, text, parseMode: "HTML" }),
+      body: JSON.stringify({ botId, chatId, text, parseMode: "HTML", replyMarkup }),
       signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) return null; // мост отвечает, но сломан — пробуем напрямую
@@ -33,14 +38,14 @@ async function viaBridge(botId: string, chatId: string, text: string): Promise<T
   }
 }
 
-async function direct(botId: string, chatId: string, text: string): Promise<TgResult> {
+async function direct(botId: string, chatId: string, text: string, replyMarkup?: InlineMarkup): Promise<TgResult> {
   const token = await getBotToken(botId);
   if (!token) return { ok: false, error: "Токен бота не задан" };
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
       signal: AbortSignal.timeout(20_000),
     });
     const data = await res.json();
@@ -53,12 +58,12 @@ async function direct(botId: string, chatId: string, text: string): Promise<TgRe
 
 /**
  * Отправляет сообщение и возвращает честный результат доставки.
- * botId не указан — шлёт клубный бот.
+ * botId не указан — шлёт клубный бот. replyMarkup — кнопки под сообщением.
  */
-export async function sendToTelegram(chatId: string, text: string, botId = ""): Promise<TgResult> {
-  const bridged = await viaBridge(botId, chatId, text);
+export async function sendToTelegram(chatId: string, text: string, botId = "", replyMarkup?: InlineMarkup): Promise<TgResult> {
+  const bridged = await viaBridge(botId, chatId, text, replyMarkup);
   if (bridged) return bridged;
-  return direct(botId, chatId, text);
+  return direct(botId, chatId, text, replyMarkup);
 }
 
 /**

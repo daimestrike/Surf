@@ -103,6 +103,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!d && current?.stage === "left") {
       return NextResponse.json({ error: "Вернуть человека в клуб — через смену стадии, не через дату" }, { status: 400 });
     }
+    // Задним числом — можно, наперёд — нет: выход в будущем это план, а не факт
+    if (d && d.getTime() > Date.now() + 12 * 3_600_000) {
+      return NextResponse.json({ error: "Дата выхода не может быть в будущем" }, { status: 400 });
+    }
     if (d) data.leftAt = d;
   }
 
@@ -118,6 +122,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (body.status !== undefined) {
     const status = normalizeStatus(body.status);
     if (!status) return NextResponse.json({ error: "Неизвестный статус" }, { status: 400 });
+    // Вышедшему доступ открывает только возврат в клуб: иначе этап остался бы
+    // «вышел», а бот снова отвечал бы — человек ни в клубе, ни вне его
+    if (status === "active") {
+      const current = await prisma.user.findUnique({ where: { id }, select: { stage: true, status: true } });
+      if (current?.stage === "left" && current.status !== "active") {
+        return NextResponse.json(
+          { error: "Человек вышел из клуба. Чтобы открыть доступ, верните его кнопкой «Вернуть в клуб» в блоке «Путь в клубе»." },
+          { status: 400 }
+        );
+      }
+    }
     data.status = status;
   }
 

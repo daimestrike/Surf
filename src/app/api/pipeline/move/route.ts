@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { moveLead, moveUser } from "@/lib/pipeline";
-import { parseDateInput } from "@/lib/msk";
+import { parseDateInput, parseDayInput } from "@/lib/msk";
 
 /** Перетаскивание карточки на доске или кнопка «перевести» в карточке */
 export async function POST(req: NextRequest) {
@@ -23,7 +23,11 @@ export async function POST(req: NextRequest) {
   };
   if (body.meetingAt && !opts.meetingAt) return NextResponse.json({ error: "Некорректная дата встречи" }, { status: 400 });
 
-  const result = kind === "user" ? await moveUser(id, to, opts) : await moveLead(id, to, opts);
+  // Дата выхода из клуба: можно задним числом, пусто — сегодня
+  const leftAt = parseDayInput(body.leftAt);
+  if (leftAt === false) return NextResponse.json({ error: "Некорректная дата выхода" }, { status: 400 });
+
+  const result = kind === "user" ? await moveUser(id, to, { ...opts, leftAt: leftAt ?? undefined }) : await moveLead(id, to, opts);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
   return NextResponse.json(result);
 }

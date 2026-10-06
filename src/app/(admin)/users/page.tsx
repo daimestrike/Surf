@@ -9,12 +9,20 @@ import { Button } from "@/components/ui/button";
 import { InviteLink } from "@/components/ui/invite-link";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Badge } from "@/components/ui/badge";
 import { MembershipBadge } from "@/components/ui/membership-badge";
+import { ResidentBadge } from "@/components/ui/resident-badge";
 import { UserForm, userFormValues, emptyUserForm, reasonOf, type UserFormValues } from "@/components/admin/user-form";
-import { membershipState, plural } from "@/lib/membership";
+import { plural } from "@/lib/membership";
+import {
+  residentState, membershipFilterState, tracksMembership, canToggleAccess,
+  STATE_INFO, STATE_ORDER, IN_CLUB, type ResidentState,
+} from "@/lib/resident-state";
 import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, ChevronRight, Download, Ban, UserCheck, Briefcase, Link2 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+
+/** Фильтр «Кто»: все, все в клубе или одно состояние */
+type Who = "all" | "in_club" | ResidentState;
+const WHO_VALUES: readonly Who[] = ["all", "in_club", ...STATE_ORDER];
 import { PageHelp } from "@/components/ui/page-help";
 
 interface JoinRequest {
@@ -127,8 +135,8 @@ function Stat({ n, label, tone }: { n: number; label: string; tone: string }) {
   );
 }
 
-function PageHeader({ count, total, onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
-  count: number; total: number; importing: boolean; fileRef: React.RefObject<HTMLInputElement | null>;
+function PageHeader({ count, total, inClub, onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
+  count: number; total: number; inClub: number; importing: boolean; fileRef: React.RefObject<HTMLInputElement | null>;
   onImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onExport: () => void; onCreate: () => void;
   hasClubLink: boolean; linkOpen: boolean; onToggleLink: () => void;
@@ -146,6 +154,7 @@ function PageHeader({ count, total, onImport, onExport, importing, fileRef, onCr
               { icon: "📥", title: "Импорт из Excel", body: "Загрузите рабочий файл как есть — нужный лист и колонки система найдёт сама, а заголовки разделов и повторы отсеет. Перед записью покажет, кого заведёт и кого дополнит: спорные строки решаете вы." },
               { icon: "📤", title: "Экспорт", body: "Скачайте текущую базу резидентов в формате Excel для работы вне системы." },
               { icon: "✏️", title: "Редактирование", body: "Кликните на резидента чтобы открыть его карточку и внести изменения." },
+              { icon: "🏷️", title: "Кто есть кто", body: "У каждого человека одно состояние: «В клубе», «Внедрение», «Не вошёл в бот» (нужно отправить ссылку), «Доступ закрыт» (бот ему не отвечает, но из клуба он не выходил), «Вышел из клуба» или «Сотрудник». Вышедшие и сотрудники стоят в конце списка, и срок членства у них не считается." },
               { icon: "🔍", title: "Поиск", body: "Используйте строку поиска для быстрого нахождения резидента по имени, телефону или username." },
             ]}
           />
@@ -154,7 +163,8 @@ function PageHeader({ count, total, onImport, onExport, importing, fileRef, onCr
             активных — при включённом фильтре получалось «3 участников · 24
             активных». Теперь либо общее число, либо честное «N из M» */}
         <p className="text-[12px] text-[#888] mt-0.5">
-          {count === total ? `${total} ${plural(total, "участник", "участника", "участников")}` : `Показано ${count} из ${total}`}
+          {count === total ? `${total} ${plural(total, "карточка", "карточки", "карточек")}` : `Показано ${count} из ${total}`}
+          {` · в клубе ${inClub}`}
         </p>
       </div>
       <div className="flex items-center gap-1.5">
@@ -182,7 +192,6 @@ function PageHeader({ count, total, onImport, onExport, importing, fileRef, onCr
 }
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState(() => params.get("q") ?? "");
@@ -205,9 +214,6 @@ export default function UsersPage() {
 
   /** Анкета заполнена, если есть хотя бы направление или рассказ о резиденте */
   const hasProfile = (u: User) => !!(u.bizField || u.about || u.bizDescription);
-  /** Сколько людей реально дошло до бота — раньше это считалось глазами по бейджам */
-  const statusOf = (u: User) =>
-    u.status !== "active" ? "blocked" : u.telegramId ? "active" : "pending";
 
   /*
    * Фильтры живут в адресной строке, а не только в памяти. Раньше открыл
@@ -225,11 +231,12 @@ export default function UsersPage() {
   /** Кого надо позвать продлиться — главный денежный список в этом разделе */
   const [dueFilter, setDueFilter] = useState<"all" | "active" | "expiring" | "expired" | "none">(
     () => pick("due", ["all", "active", "expiring", "expired", "none"] as const, "all"));
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "pending" | "blocked">(
-    () => pick("status", ["all", "active", "pending", "blocked"] as const, "all"));
-  /** Сотрудники клуба сидят в том же боте, но резидентами не считаются */
-  const [roleFilter, setRoleFilter] = useState<"all" | "residents" | "staff">(
-    () => pick("role", ["all", "residents", "staff"] as const, "all"));
+  /*
+   * «Кто» — одно состояние человека вместо двух фильтров «Статус» и «Роль».
+   * Раньше «В боте» в фильтре, «Активен» в карточке и «В клубе» на доске
+   * означали разное, а вышедший резидент считался заблокированным
+   */
+  const [whoFilter, setWhoFilter] = useState<Who>(() => pick("who", WHO_VALUES, "all"));
 
   // Записываем в адрес только ненулевые фильтры — чистый /users остаётся чистым.
   // replace, а не push: каждый щелчок по фильтру не должен плодить записи в истории
@@ -237,13 +244,12 @@ export default function UsersPage() {
     const q = new URLSearchParams();
     if (profileFilter !== "all") q.set("profile", profileFilter);
     if (dueFilter !== "all") q.set("due", dueFilter);
-    if (statusFilter !== "all") q.set("status", statusFilter);
-    if (roleFilter !== "all") q.set("role", roleFilter);
+    if (whoFilter !== "all") q.set("who", whoFilter);
     if (search.trim()) q.set("q", search.trim());
     const next = q.toString();
     if (next !== params.toString()) router.replace(next ? `/users?${next}` : "/users", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileFilter, dueFilter, statusFilter, roleFilter, search]);
+  }, [profileFilter, dueFilter, whoFilter, search]);
 
   /** Адрес списка с текущими фильтрами — карточка вернёт сюда, а не на голый /users */
   const backHere = () => {
@@ -253,9 +259,9 @@ export default function UsersPage() {
 
   type Filters = {
     profile: typeof profileFilter; due: typeof dueFilter;
-    status: typeof statusFilter; role: typeof roleFilter; q: string;
+    who: Who; q: string;
   };
-  const current: Filters = { profile: profileFilter, due: dueFilter, status: statusFilter, role: roleFilter, q: search };
+  const current: Filters = { profile: profileFilter, due: dueFilter, who: whoFilter, q: search };
 
   /**
    * Один предикат на всё: и список, и счётчики на кнопках считаются им же.
@@ -265,10 +271,13 @@ export default function UsersPage() {
   const matches = (u: User, f: Filters) => {
     if (f.profile === "filled" && !hasProfile(u)) return false;
     if (f.profile === "empty" && hasProfile(u)) return false;
-    if (f.due !== "all" && membershipState(u.paidUntil) !== f.due) return false;
-    if (f.status !== "all" && statusOf(u) !== f.status) return false;
-    if (f.role === "staff" && !u.isStaff) return false;
-    if (f.role === "residents" && u.isStaff) return false;
+    // Срок членства есть только у тех, кто в клубе: сотрудник и вышедший не
+    // попадают ни в «Просрочено», ни в «Не заведено»
+    if (f.due !== "all" && membershipFilterState(u) !== f.due) return false;
+    if (f.who !== "all") {
+      const state = residentState(u);
+      if (f.who === "in_club" ? !IN_CLUB.includes(state) : state !== f.who) return false;
+    }
 
     const q = f.q.trim().toLowerCase();
     if (!q) return true;
@@ -289,10 +298,10 @@ export default function UsersPage() {
   const countIf = (group: keyof Filters, value: string) =>
     allUsers.filter(u => matches(u, { ...current, [group]: value })).length;
 
-  const staffCount = allUsers.filter(u => u.isStaff).length;
-  const anyFilter = profileFilter !== "all" || dueFilter !== "all" || statusFilter !== "all" || roleFilter !== "all";
+  const inClubCount = allUsers.filter(u => IN_CLUB.includes(residentState(u))).length;
+  const anyFilter = profileFilter !== "all" || dueFilter !== "all" || whoFilter !== "all";
   const resetFilters = () => {
-    setProfileFilter("all"); setDueFilter("all"); setStatusFilter("all"); setRoleFilter("all");
+    setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all");
   };
 
   const load = async () => {
@@ -303,7 +312,6 @@ export default function UsersPage() {
     ]);
     const data = await usersRes.json();
     setAllUsers(data);
-    setUsers(data);
 
     if (joinRes.ok) {
       const join = await joinRes.json();
@@ -323,6 +331,12 @@ export default function UsersPage() {
     });
     setDeciding(null);
     if (!res.ok) { alert(await reasonOf(res)); return; }
+    const data = await res.json().catch(() => null);
+    // Впустили, но сообщение с кнопкой «Запустить бота» не дошло — человек
+    // об этом не узнает, если менеджер не напишет ему сам
+    if (data?.notified === false) {
+      alert(`Доступ открыт, но сообщение человеку не дошло: ${data.notifyError ?? "причина неизвестна"}.\n\nНапишите ему сами, чтобы он открыл бота и нажал /start.`);
+    }
     await load();
   };
 
@@ -331,10 +345,12 @@ export default function UsersPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [version]);
 
-  useEffect(() => {
-    setUsers(allUsers.filter(u => matches(u, current)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, allUsers, profileFilter, dueFilter, statusFilter, roleFilter]);
+  // Список считается прямо из фильтров, без копии в состоянии: копия
+  // обновлялась эффектом и на один кадр отставала от фильтров.
+  // Сначала те, с кем идёт работа, внизу — вышедшие. Внутри группы порядок
+  // с сервера: новые карточки сверху. sort стабилен, его и хватает
+  const order = (u: User) => STATE_ORDER.indexOf(residentState(u));
+  const users = allUsers.filter(u => matches(u, current)).sort((a, b) => order(a) - order(b));
 
   const openCreate = () => { setEditing(null); setForm(emptyUserForm); setShowForm(true); };
   const openEdit = (u: User) => {
@@ -355,6 +371,12 @@ export default function UsersPage() {
 
   /** Отметка «сотрудник» в один клик — открывать форму ради галочки незачем */
   const toggleStaff = async (u: User) => {
+    // Щелчок мимо раньше молча убирал человека из резидентов и из напоминаний
+    // о продлении — спрашиваем, что именно произойдёт
+    const name = `${u.firstName} ${u.lastName || ""}`.trim();
+    if (!confirm(u.isStaff
+      ? `Снять с «${name}» отметку «сотрудник»? Карточка снова станет резидентской: появится срок членства и напоминания о продлении.`
+      : `Отметить «${name}» как сотрудника клуба? Членство с него не спрашивается: он пропадёт из напоминаний о продлении и сводок.`)) return;
     const res = await fetch(`/api/users/${u.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -383,10 +405,11 @@ export default function UsersPage() {
         h.profile ? "анкета нетворкинга" : "",
       ].filter(Boolean).join(", ");
 
-      if (!data.canBlock) { alert(`«${name}» удалить нельзя (${parts}). Карточка уже заблокирована.`); return; }
+      if (!data.canBlock) { alert(`«${name}» удалить нельзя (${parts}). Доступ к боту уже закрыт.`); return; }
       if (!confirm(
         `«${name}» удалить нельзя — потеряется история (${parts}).\n\n` +
-        `Заблокировать вместо удаления? Резидент потеряет доступ к боту, история сохранится.`
+        `Закрыть доступ к боту вместо удаления? Бот перестанет отвечать человеку, история сохранится.\n\n` +
+        `Если человек ушёл из клуба — лучше переведите его в «Вышел» на карточке и укажите причину.`
       )) return;
 
       await setStatus(u, "blocked");
@@ -448,7 +471,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader count={users.length} total={allUsers.length} importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
+      <PageHeader count={users.length} total={allUsers.length} inClub={inClubCount} importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
         hasClubLink={!!clubLink} linkOpen={linkOpen} onToggleLink={() => setLinkOpen(v => !v)} />
 
       {importResult && (
@@ -493,8 +516,22 @@ export default function UsersPage() {
           ]}
         />
 
-        {/* Кого звать продлеваться. Раньше срок членства нигде не хранился —
-            и этот список приходилось держать в голове или в отдельной таблице */}
+        {/* Кто это для клуба. Первым — главный вопрос: кто в клубе, а кто
+            нет. Раньше на это отвечали два фильтра, «Статус» и «Роль», и
+            вышедший резидент числился «заблокированным» */}
+        <FilterSelect
+          label="Кто"
+          value={whoFilter}
+          onChange={setWhoFilter}
+          options={[
+            ["all", "Все", null],
+            ["in_club", "Все в клубе", countIf("who", "in_club")],
+            ...STATE_ORDER.map(st => [st, STATE_INFO[st].plural, countIf("who", st)] as const),
+          ]}
+        />
+
+        {/* Кого звать продлеваться. Только среди тех, кто в клубе: у сотрудника
+            членства нет, а у вышедшего «просрочено» — не долг */}
         <FilterSelect
           label="Членство"
           value={dueFilter}
@@ -507,33 +544,6 @@ export default function UsersPage() {
             ["expiring", "Истекает", countIf("due", "expiring")],
             ["expired", "Просрочено", countIf("due", "expired")],
             ["none", "Не заведено", countIf("due", "none")],
-          ]}
-        />
-
-        {/* Сотрудников показываем, только если они есть: иначе список — чистый шум */}
-        {staffCount > 0 && (
-          <FilterSelect
-            label="Роль"
-            value={roleFilter}
-            onChange={setRoleFilter}
-            options={[
-              ["all", "Любая", null],
-              ["residents", "Резиденты", countIf("role", "residents")],
-              ["staff", "Сотрудники", countIf("role", "staff")],
-            ]}
-          />
-        )}
-
-        {/* Кто уже в боте, а кто только в таблице */}
-        <FilterSelect
-          label="Статус"
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={[
-            ["all", "Любой", null],
-            ["active", "В боте", countIf("status", "active")],
-            ["pending", "Ждут входа", countIf("status", "pending")],
-            ["blocked", "Заблокированы", countIf("status", "blocked")],
           ]}
         />
 
@@ -704,7 +714,10 @@ export default function UsersPage() {
           {users.length === 0 ? (
             <div className="flex flex-col items-center py-12 text-[#ccc]">
               <Users className="h-8 w-8 mb-2" />
-              <p className="text-[13px]">Нет резидентов</p>
+              <p className="text-[13px]">{anyFilter || search.trim() ? "Никто не подходит под фильтры" : "Нет резидентов"}</p>
+              {anyFilter && (
+                <button onClick={resetFilters} className="mt-2 text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Сбросить фильтры</button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-black/[0.04]">
@@ -729,21 +742,12 @@ export default function UsersPage() {
                     </p>
                   </div>
 
-                  {/* Метки — только исключения. «Активен» был на каждой строке и
-                      ничего не сообщал; теперь видно лишь то, что требует внимания */}
+                  {/* Метки — только исключения: одно состояние человека и срок
+                      членства. Раньше у вышедшего висело сразу «вышел», «Заблок.»
+                      и красное «Просрочено» — три значка про одно событие */}
                   <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                    {!u.isStaff && u.stage === "onboarding" && (
-                      <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">внедрение</span>
-                    )}
-                    {!u.isStaff && u.stage === "left" && (
-                      <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-black/[0.05] text-[#888]">вышел</span>
-                    )}
-                    {u.isStaff
-                      ? <Badge variant="secondary">Сотрудник</Badge>
-                      : <MembershipBadge paidUntil={u.paidUntil} />}
-                    {u.status !== "active"
-                      ? <Badge variant="destructive">Заблок.</Badge>
-                      : !u.telegramId && <span className="text-[10.5px] text-amber-700" title="Не подтвердил себя в боте — отправьте ему ссылку из карточки">не в боте</span>}
+                    <ResidentBadge user={u} quiet />
+                    {tracksMembership(u) && <MembershipBadge paidUntil={u.paidUntil} />}
                   </div>
 
                   {/* Действия по наведению: на 60 строк по пять иконок, да ещё
@@ -766,13 +770,16 @@ export default function UsersPage() {
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
                       <Briefcase className={`h-3.5 w-3.5 ${u.isStaff ? "text-[#111]" : "text-[#bbb]"}`} />
                     </button>
-                    <button onClick={e => { e.preventDefault(); setStatus(u, u.status === "active" ? "blocked" : "active"); }}
-                      title={u.status === "active" ? "Заблокировать — закроет доступ к боту, история сохранится" : "Разблокировать"}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      {u.status === "active"
-                        ? <Ban className="h-3.5 w-3.5 text-[#999]" />
-                        : <UserCheck className="h-3.5 w-3.5 text-emerald-600" />}
-                    </button>
+                    {/* Вышедшему доступ открывают возвратом в клуб, а не этой кнопкой */}
+                    {canToggleAccess(u) && (
+                      <button onClick={e => { e.preventDefault(); setStatus(u, u.status === "active" ? "blocked" : "active"); }}
+                        title={u.status === "active" ? "Закрыть доступ к боту — из клуба человек не выйдет, история сохранится" : "Открыть доступ к боту"}
+                        className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
+                        {u.status === "active"
+                          ? <Ban className="h-3.5 w-3.5 text-[#999]" />
+                          : <UserCheck className="h-3.5 w-3.5 text-emerald-600" />}
+                      </button>
+                    )}
                     <button onClick={e => { e.preventDefault(); handleDelete(u); }}
                       title="Удалить карточку"
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">
