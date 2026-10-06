@@ -219,11 +219,12 @@ export default function GroupsPage() {
     if (others.length === 0) return;
 
     const name = (u: DupGroup) => `${u.firstName} ${u.lastName || ""}`.trim();
+    const tg = (u: DupGroup) => u.telegramId ? `TG ${u.telegramId}` : "без Telegram ID";
     const ok = confirm(
-      `Останется: ${name(keep)}, Telegram ID ${keep.telegramId}\n\n` +
-      `Будет удалено:\n${others.map(u => `• ${name(u)}, TG ${u.telegramId}`).join("\n")}\n\n` +
-      `Диалоги, записи на мероприятия и платежи перейдут к оставшейся карточке. ` +
-      `Бот будет узнавать этого человека по Telegram ID ${keep.telegramId}. Продолжить?`
+      `Останется: ${name(keep)}, ${tg(keep)}\n\n` +
+      `Будет удалено:\n${others.map(u => `• ${name(u)}, ${tg(u)}`).join("\n")}\n\n` +
+      `Вся история удаляемых карточек — диалоги, записи, платежи, задачи, группы, членство, документы — ` +
+      `перейдёт к оставшейся. Пустые поля оставшейся карточки (телефон, ИНН, Telegram ID и др.) дополнятся из удаляемых. Продолжить?`
     );
     if (!ok) return;
 

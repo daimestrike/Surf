@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { mergeUsers } from "@/lib/merge-users";
 
 export async function GET() {
   try {
@@ -51,39 +52,18 @@ export async function POST(req: Request) {
   if (!keep || !del) return NextResponse.json({ error: "Карточка не найдена" }, { status: 404 });
 
   try {
-    await prisma.$transaction(async (tx) => {
-      // Записи на мероприятия: пара (пользователь, мероприятие) уникальна,
-      // поэтому пересечения не переносим, а удаляем у дубля
-      const keepEventIds = new Set(
-        (await tx.eventRegistration.findMany({ where: { userId: keepId }, select: { eventId: true } }))
-          .map(r => r.eventId)
-      );
-      for (const reg of await tx.eventRegistration.findMany({ where: { userId: deleteId } })) {
-        if (keepEventIds.has(reg.eventId)) await tx.eventRegistration.delete({ where: { id: reg.id } });
-        else await tx.eventRegistration.update({ where: { id: reg.id }, data: { userId: keepId } });
-      }
-
-      // Анкета нетворкинга — одна на резидента; из-за неё объединение и падало
-      const delProfile = await tx.networkingProfile.findUnique({ where: { userId: deleteId } });
-      if (delProfile) {
-        const keepProfile = await tx.networkingProfile.findUnique({ where: { userId: keepId } });
-        if (keepProfile) await tx.networkingProfile.delete({ where: { userId: deleteId } });
-        else await tx.networkingProfile.update({ where: { userId: deleteId }, data: { userId: keepId } });
-      }
-
-      await tx.payment.updateMany({ where: { userId: deleteId }, data: { userId: keepId } });
-      await tx.invoice.updateMany({ where: { userId: deleteId }, data: { userId: keepId } });
-      await tx.dialog.updateMany({ where: { userId: deleteId }, data: { userId: keepId } });
-      await tx.broadcastRecipient.updateMany({ where: { userId: deleteId }, data: { userId: keepId } });
-      await tx.groupMember.updateMany({ where: { userId: deleteId }, data: { userId: keepId } });
-      await tx.user.updateMany({ where: { duplicateOfId: deleteId }, data: { duplicateOfId: keepId } });
-
-      await tx.user.delete({ where: { id: deleteId } });
-      await tx.user.update({ where: { id: keepId }, data: { isDuplicate: false, duplicateOfId: null } });
-    });
+    // Все связи дубля — в lib/merge-users: там полный список по схеме
+    await prisma.$transaction(tx => mergeUsers(tx, keepId, deleteId), { timeout: 30_000 });
   } catch (e) {
     console.error("merge duplicates error:", e);
-    return NextResponse.json({ error: `Не удалось объединить: ${(e as Error).message}` }, { status: 500 });
+    // Сырой текст Prisma («Invalid prisma.user.delete() invocation…») менеджеру
+    // ничего не говорит — показываем понятное, подробности остаются в логе
+    const message = (e as Error).message;
+    const known = message.startsWith("У обеих карточек");
+    return NextResponse.json(
+      { error: known ? message : "Не удалось перенести всё с карточки-дубля. Карточки не изменены — ни одна не удалена. Сообщите разработчику, подробности в логе сервера." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true });

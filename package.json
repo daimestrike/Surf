@@ -19,7 +19,8 @@
     "mastermind:migrate": "tsx scripts/migrate-mastermind.ts",
     "test:mastermind": "node --import tsx --test tests/mastermind.test.ts",
     "test:residents": "node --import tsx --test tests/resident-state.test.ts",
-    "test:leave-date": "node --import tsx --test tests/leave-date.test.ts"
+    "test:leave-date": "node --import tsx --test tests/leave-date.test.ts",
+    "test:merge": "node --import tsx --test tests/merge-users.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
