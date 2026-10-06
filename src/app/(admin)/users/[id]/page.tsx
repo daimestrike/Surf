@@ -37,6 +37,13 @@ import {
  * ниже. Правки идут теми же ручками, что и из списка, — форма общая.
  */
 
+/**
+ * День без времени и по Москве — для дат вступления и выхода. Там хранится
+ * полдень по МСК, и formatDate показывал бы бессмысленное «09:00»
+ */
+const formatDay = (d: string) =>
+  new Date(d).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Moscow" });
+
 interface Tariff { id: string; title: string; price: number; period: string; months: number; isActive: boolean }
 
 interface Card {
@@ -268,10 +275,10 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                 импорта, а не вступления */}
             <p className="text-[11.5px] text-[#aaa] mt-0.5">
               {card.joinedAt
-                ? `В клубе с ${formatDate(card.joinedAt)}`
+                ? `В клубе с ${formatDay(card.joinedAt)}`
                 : `Карточка с ${formatDate(card.createdAt)} · дата вступления не указана`}
               {card.leftAt && (
-                <span className="text-[#c0392b]"> · вышел {formatDate(card.leftAt)}</span>
+                <span className="text-[#c0392b]"> · вышел {formatDay(card.leftAt)}</span>
               )}
             </p>
             {/* Что значит состояние и что с ним делать — без похода в справку.

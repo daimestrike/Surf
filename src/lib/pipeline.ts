@@ -20,6 +20,10 @@
 import { prisma } from "./prisma";
 import { phoneDigits } from "./invite";
 import { extendedUntil, formatUntil, membershipState } from "./membership";
+import { mskParts } from "./msk";
+
+/** Номер календарного дня по МСК — сравнивать даты без времени суток */
+const mskDayNumber = (d: Date) => { const p = mskParts(d); return Math.floor(Date.UTC(p.year, p.month, p.day) / 86_400_000); };
 import { sendToTelegram } from "./tg-send";
 import { addUserToGroup } from "./club-groups";
 
@@ -139,6 +143,8 @@ export interface MoveOptions {
   reason?: string;
   /** Для meeting — дата встречи */
   meetingAt?: Date | null;
+  /** Для left — когда человек вышел на самом деле. Можно задним числом; нет — сегодня */
+  leftAt?: Date;
 }
 
 export interface MoveResult {
@@ -382,6 +388,16 @@ export async function moveUser(userId: string, to: string, opts: MoveOptions): P
   if (user.stage === to) return { ok: true };
 
   const now = new Date();
+  // Выход часто отмечают позже, чем он случился: человек ушёл в марте, а в
+  // панели это всплыло в мае. Дата в будущем — уже не факт, а план: её не берём.
+  // Сравниваем по дням МСК: выбранное «сегодня» — это полдень, и утром оно
+  // формально ещё впереди
+  const leftDay = opts.leftAt ? mskDayNumber(opts.leftAt) : mskDayNumber(now);
+  if (to === "left" && leftDay > mskDayNumber(now)) {
+    return { ok: false, error: "Дата выхода не может быть в будущем" };
+  }
+  const retro = to === "left" && leftDay < mskDayNumber(now);
+  const leftAt = retro && opts.leftAt ? opts.leftAt : now;
   const settings = to === "onboarding" ? await prisma.botSettings.findUnique({ where: { id: "singleton" } }) : null;
 
   await prisma.user.update({
@@ -390,7 +406,7 @@ export async function moveUser(userId: string, to: string, opts: MoveOptions): P
       stage: to,
       stageChangedAt: now,
       ...(to === "left"
-        ? { leftAt: now, leftReason: opts.reason, leftNote: opts.note ?? "", status: "blocked" }
+        ? { leftAt, leftReason: opts.reason, leftNote: opts.note ?? "", status: "blocked" }
         : { leftAt: null, leftReason: null, leftNote: "" }),
       // Доступ к боту закрывается на выходе и открывается на возврате. Перевод
       // между внедрением и активными блокировку, поставленную руками, не снимает
@@ -400,13 +416,26 @@ export async function moveUser(userId: string, to: string, opts: MoveOptions): P
         : { onboardingUntil: null }),
     },
   });
+  const logNote = opts.note ?? (opts.reason ? `Причина: ${opts.reason}` : "");
   await prisma.stageLog.create({
-    data: { userId, from: user.stage, to, adminName: opts.adminName, note: opts.note ?? (opts.reason ? `Причина: ${opts.reason}` : "") },
+    data: {
+      userId, from: user.stage, to, adminName: opts.adminName,
+      // Журнал пишется сегодня — фактическую дату выхода оставляем в заметке
+      note: retro ? [`Дата выхода: ${formatUntil(leftAt)}`, logNote].filter(Boolean).join(". ") : logNote,
+    },
   });
 
   if (to === "left") {
-    // Из групп выходит тоже — состав групп должен быть живым
-    await prisma.groupMembership.updateMany({ where: { userId, to: null }, data: { to: now } });
+    // Из групп выходит тоже — состав групп должен быть живым. Дата та же, что
+    // у выхода, но не раньше вступления в группу: иначе участие «закончилось
+    // до начала»
+    const open = await prisma.groupMembership.findMany({ where: { userId, to: null }, select: { id: true, from: true } });
+    for (const m of open) {
+      await prisma.groupMembership.update({
+        where: { id: m.id },
+        data: { to: m.from.getTime() > leftAt.getTime() ? m.from : leftAt },
+      });
+    }
     await prisma.task.updateMany({ where: { userId, doneAt: null }, data: { doneAt: now } });
   }
   if (to === "onboarding" && user.stage !== "onboarding") {

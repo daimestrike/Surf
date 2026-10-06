@@ -103,6 +103,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!d && current?.stage === "left") {
       return NextResponse.json({ error: "Вернуть человека в клуб — через смену стадии, не через дату" }, { status: 400 });
     }
+    // Задним числом — можно, наперёд — нет: выход в будущем это план, а не факт
+    if (d && d.getTime() > Date.now() + 12 * 3_600_000) {
+      return NextResponse.json({ error: "Дата выхода не может быть в будущем" }, { status: 400 });
+    }
     if (d) data.leftAt = d;
   }
 

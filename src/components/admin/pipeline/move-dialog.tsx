@@ -5,6 +5,8 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DateTimePicker } from "@/components/ui/datetime-picker";
+import { Input } from "@/components/ui/input";
+import { todayDayInput } from "@/lib/msk";
 import type { BoardCard, Column, Reason } from "./types";
 
 export interface PendingMove {
@@ -28,12 +30,13 @@ export function MoveDialog({
   pending: PendingMove | null;
   reasons: Reason[];
   onCancel: () => void;
-  onConfirm: (extra: { reason?: string; note?: string; meetingAt?: string | null }) => void;
+  onConfirm: (extra: { reason?: string; note?: string; meetingAt?: string | null; leftAt?: string }) => void;
   busy: boolean;
 }) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
+  const [leftOn, setLeftOn] = useState(() => todayDayInput());
 
   if (!pending) return null;
   const { card, to } = pending;
@@ -47,7 +50,7 @@ export function MoveDialog({
     : to === "left" ? "Выход из клуба"
     : "Встреча с основателями";
 
-  const reset = () => { setReason(""); setNote(""); setMeetingAt(""); };
+  const reset = () => { setReason(""); setNote(""); setMeetingAt(""); setLeftOn(todayDayInput()); };
 
   return (
     <Modal open onClose={() => { reset(); onCancel(); }} title={title}>
@@ -79,6 +82,14 @@ export function MoveDialog({
           </div>
         )}
 
+        {to === "left" && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] text-[#888]">Дата выхода — можно задним числом</p>
+            <Input type="date" value={leftOn} max={todayDayInput()} onChange={e => setLeftOn(e.target.value)}
+              aria-label="Дата выхода из клуба" className="h-9 w-auto text-[12.5px]" />
+          </div>
+        )}
+
         {to === "meeting" && (
           <div className="space-y-1.5">
             <p className="text-[11px] text-[#888]">Дата и время встречи (по Москве), можно оставить пустым</p>
@@ -95,8 +106,8 @@ export function MoveDialog({
           <Button variant="outline" size="sm" onClick={() => { reset(); onCancel(); }}>Отменить</Button>
           <Button
             size="sm"
-            disabled={busy || (askReason && !reason)}
-            onClick={() => { onConfirm({ reason: reason || undefined, note: note || undefined, meetingAt: to === "meeting" ? (meetingAt || null) : undefined }); reset(); }}
+            disabled={busy || (askReason && !reason) || (to === "left" && !leftOn)}
+            onClick={() => { onConfirm({ reason: reason || undefined, note: note || undefined, meetingAt: to === "meeting" ? (meetingAt || null) : undefined, leftAt: to === "left" ? leftOn : undefined }); reset(); }}
           >
             {busy ? "Сохраняем…" : admit ? "Подтвердить и завести резидента" : "Перевести"}
           </Button>
