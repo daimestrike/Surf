@@ -2,6 +2,18 @@ import { Badge } from "@/components/ui/badge";
 import { residentState, STATE_INFO, type ResidentLike } from "@/lib/resident-state";
 
 /**
+ * Плашка модератора. Отдельно от состояния: модератор — это роль поверх
+ * резидента, он может быть и «В клубе», и на внедрении.
+ */
+export function ModeratorBadge({ className }: { className?: string }) {
+  return (
+    <Badge variant="default" title="Модератор клуба: ведёт группы и встречи" className={["bg-violet-50 text-violet-700", className].filter(Boolean).join(" ")}>
+      Модератор
+    </Badge>
+  );
+}
+
+/**
  * Кто этот человек для клуба — одним значком с подсказкой.
  *
  * `quiet` прячет обычное состояние «В клубе»: в длинном списке оно стояло бы

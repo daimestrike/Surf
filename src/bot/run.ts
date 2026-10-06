@@ -14,6 +14,7 @@ import { photoSource } from "@/lib/uploads";
 import { verifyBotToken } from "@/lib/bot-token";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
 import { prisma } from "@/lib/prisma";
+import { ensureSchema } from "@/lib/schema-guard";
 import { makeInviteCode } from "@/lib/invite";
 import { loadBotConfigs, register, all, get, primary, settingsFingerprint, type RunningBot } from "./registry";
 
@@ -24,6 +25,8 @@ import { loadBotConfigs, register, all, get, primary, settingsFingerprint, type 
  * набором модулей. Планировщик рассылок и HTTP-мост при этом одни на процесс.
  */
 async function main() {
+  // Новые колонки — до первого чтения резидентов: без них Prisma падает на любом запросе
+  await ensureSchema();
   const configs = await loadBotConfigs();
   if (configs.length === 0) {
     console.error("[bot] в панели не заведено ни одного бота — запускать нечего");

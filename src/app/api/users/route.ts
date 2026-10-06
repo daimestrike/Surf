@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       internalNote: emptyToNull(body.internalNote),
       notes: emptyToNull(body.notes),
       isStaff: body.isStaff === true,
+      isModerator: body.isModerator === true,
       legalType: LEGAL_TYPES.some(t => t.key === body.legalType) ? body.legalType : null,
       legalName: emptyToNull(body.legalName),
       inn: emptyToNull(body.inn),
