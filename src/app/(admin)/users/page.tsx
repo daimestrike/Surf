@@ -10,19 +10,19 @@ import { InviteLink } from "@/components/ui/invite-link";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { MembershipBadge } from "@/components/ui/membership-badge";
-import { ResidentBadge } from "@/components/ui/resident-badge";
+import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { UserForm, userFormValues, emptyUserForm, reasonOf, type UserFormValues } from "@/components/admin/user-form";
 import { plural } from "@/lib/membership";
 import {
   residentState, membershipFilterState, tracksMembership, canToggleAccess,
   STATE_INFO, STATE_ORDER, IN_CLUB, type ResidentState,
 } from "@/lib/resident-state";
-import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, ChevronRight, Download, Ban, UserCheck, Briefcase, Link2 } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, ChevronRight, Download, Ban, UserCheck, Briefcase, Link2, Shield } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
-/** Фильтр «Кто»: все, все в клубе или одно состояние */
-type Who = "all" | "in_club" | ResidentState;
-const WHO_VALUES: readonly Who[] = ["all", "in_club", ...STATE_ORDER];
+/** Фильтр «Кто»: все, все в клубе, одно состояние или модераторы */
+type Who = "all" | "in_club" | "moderators" | ResidentState;
+const WHO_VALUES: readonly Who[] = ["all", "in_club", "moderators", ...STATE_ORDER];
 import { PageHelp } from "@/components/ui/page-help";
 
 interface JoinRequest {
@@ -65,6 +65,7 @@ interface User {
   firstName: string; lastName: string | null; phone: string | null;
   status: string; createdAt: string;
   isStaff: boolean;
+  isModerator: boolean;
   stage: string;
   paidUntil: string | null;
   bizField: string | null; bizDescription: string | null; about: string | null; internalNote: string | null;
@@ -274,7 +275,9 @@ export default function UsersPage() {
     // Срок членства есть только у тех, кто в клубе: сотрудник и вышедший не
     // попадают ни в «Просрочено», ни в «Не заведено»
     if (f.due !== "all" && membershipFilterState(u) !== f.due) return false;
-    if (f.who !== "all") {
+    if (f.who === "moderators") {
+      if (!u.isModerator) return false;
+    } else if (f.who !== "all") {
       const state = residentState(u);
       if (f.who === "in_club" ? !IN_CLUB.includes(state) : state !== f.who) return false;
     }
@@ -304,8 +307,12 @@ export default function UsersPage() {
     setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all");
   };
 
+  /*
+   * Спиннер — только при первой загрузке. Раньше каждое перечитывание
+   * (после блокировки, отметки «сотрудник») заменяло список спиннером:
+   * страница схлопывалась, и прокрутка улетала наверх
+   */
   const load = async () => {
-    setLoading(true);
     const [usersRes, joinRes] = await Promise.all([
       fetch(`/api/users`),
       fetch(`/api/join-requests`),
@@ -359,15 +366,24 @@ export default function UsersPage() {
     setShowForm(true);
   };
 
-  const setStatus = async (u: User, status: "active" | "blocked") => {
+  /**
+   * Правка одной карточки из списка. Строка обновляется на месте ответом
+   * сервера — список не перечитывается, и прокрутка остаётся, где была
+   */
+  const patchUser = async (u: User, data: Record<string, unknown>, failText: string) => {
     const res = await fetch(`/api/users/${u.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(data),
     });
-    if (!res.ok) { alert(`Не удалось изменить статус\n\n${await reasonOf(res)}`); return; }
-    load();
+    if (!res.ok) { alert(`${failText}\n\n${await reasonOf(res)}`); return false; }
+    const fresh = await res.json().catch(() => null);
+    setAllUsers(list => list.map(x => (x.id === u.id ? { ...x, ...(fresh ?? data) } : x)));
+    return true;
   };
+
+  const setStatus = (u: User, status: "active" | "blocked") =>
+    patchUser(u, { status }, "Не удалось изменить статус");
 
   /** Отметка «сотрудник» в один клик — открывать форму ради галочки незачем */
   const toggleStaff = async (u: User) => {
@@ -377,13 +393,7 @@ export default function UsersPage() {
     if (!confirm(u.isStaff
       ? `Снять с «${name}» отметку «сотрудник»? Карточка снова станет резидентской: появится срок членства и напоминания о продлении.`
       : `Отметить «${name}» как сотрудника клуба? Членство с него не спрашивается: он пропадёт из напоминаний о продлении и сводок.`)) return;
-    const res = await fetch(`/api/users/${u.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isStaff: !u.isStaff }),
-    });
-    if (!res.ok) { alert(`Не удалось изменить отметку\n\n${await reasonOf(res)}`); return; }
-    load();
+    await patchUser(u, { isStaff: !u.isStaff }, "Не удалось изменить отметку");
   };
 
   const handleDelete = async (u: User) => {
@@ -526,6 +536,7 @@ export default function UsersPage() {
           options={[
             ["all", "Все", null],
             ["in_club", "Все в клубе", countIf("who", "in_club")],
+            ["moderators", "Модераторы", countIf("who", "moderators")],
             ...STATE_ORDER.map(st => [st, STATE_INFO[st].plural, countIf("who", st)] as const),
           ]}
         />
@@ -746,6 +757,7 @@ export default function UsersPage() {
                       членства. Раньше у вышедшего висело сразу «вышел», «Заблок.»
                       и красное «Просрочено» — три значка про одно событие */}
                   <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                    {u.isModerator && <ModeratorBadge />}
                     <ResidentBadge user={u} quiet />
                     {tracksMembership(u) && <MembershipBadge paidUntil={u.paidUntil} />}
                   </div>
@@ -764,6 +776,11 @@ export default function UsersPage() {
                       title="Редактировать"
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
                       <Edit2 className="h-3.5 w-3.5 text-[#999]" />
+                    </button>
+                    <button onClick={e => { e.preventDefault(); patchUser(u, { isModerator: !u.isModerator }, "Не удалось изменить отметку"); }}
+                      title={u.isModerator ? "Снять плашку «Модератор»" : "Отметить модератором"}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
+                      <Shield className={`h-3.5 w-3.5 ${u.isModerator ? "text-violet-600" : "text-[#bbb]"}`} />
                     </button>
                     <button onClick={e => { e.preventDefault(); toggleStaff(u); }}
                       title={u.isStaff ? "Снять отметку «сотрудник»" : "Отметить как сотрудника клуба"}

@@ -48,6 +48,9 @@ model User {
   /// Сотрудник клуба, а не резидент: ботом пользуется так же, но членство
   /// с него не спрашивают и в подборки для резидентов он не идёт
   isStaff              Boolean   @default(false)
+  /// Модератор клуба (ведёт группы, встречи) — резидент с особой ролью, плашка в списке.
+  /// Колонку на проде добавляет lib/schema-guard при старте, без ручной миграции
+  isModerator          Boolean   @default(false)
   // Флаг дубля
   isDuplicate          Boolean   @default(false)
   duplicateOfId        String?

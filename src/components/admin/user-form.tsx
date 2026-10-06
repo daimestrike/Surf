@@ -19,6 +19,8 @@ export interface UserFormValues {
   phone: string; status: string;
   /** Сотрудник клуба, а не резидент: ботом пользуется так же */
   isStaff: boolean;
+  /** Модератор клуба — резидент с ролью, плашка в списке */
+  isModerator: boolean;
   bizField: string; bizDescription: string; about: string; internalNote: string;
   /** Юрлицо для договора */
   legalType: string; legalName: string; inn: string; requisites: string;
@@ -30,7 +32,7 @@ export interface UserFormValues {
 
 export const emptyUserForm: UserFormValues = {
   telegramId: "", username: "", firstName: "", lastName: "", phone: "", status: "active",
-  isStaff: false,
+  isStaff: false, isModerator: false,
   bizField: "", bizDescription: "", about: "", internalNote: "",
   legalType: "", legalName: "", inn: "", requisites: "",
   joinedAt: "", leftAt: "", stage: "active",
@@ -43,6 +45,7 @@ export function userFormValues(u: Partial<Record<string, string | boolean | null
     telegramId: str(u.telegramId), username: str(u.username), firstName: str(u.firstName),
     lastName: str(u.lastName), phone: str(u.phone), status: str(u.status) || "active",
     isStaff: u.isStaff === true,
+    isModerator: u.isModerator === true,
     bizField: str(u.bizField), bizDescription: str(u.bizDescription),
     about: str(u.about), internalNote: str(u.internalNote),
     legalType: str(u.legalType), legalName: str(u.legalName), inn: str(u.inn), requisites: str(u.requisites),
@@ -137,16 +140,26 @@ export function UserForm({
         )}
       </div>
       {/* Сотрудники тоже сидят в боте, но это не резиденты: членство с них
-          не спрашивают, и в списках клуба их нужно отличать */}
-      <div className="flex items-end">
-        <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 w-full cursor-pointer">
+          не спрашивают, и в списках клуба их нужно отличать. Модератор — наоборот,
+          резидент: роль добавляет плашку, членство остаётся */}
+      <div className="flex items-end gap-2">
+        <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
           <input
             type="checkbox"
             checked={form.isStaff}
             onChange={e => setForm({ ...form, isStaff: e.target.checked })}
             className="h-3.5 w-3.5 accent-[#111]"
           />
-          <span className="text-[13px] text-[#111]">Сотрудник клуба</span>
+          <span className="text-[13px] text-[#111]">Сотрудник</span>
+        </label>
+        <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={form.isModerator}
+            onChange={e => setForm({ ...form, isModerator: e.target.checked })}
+            className="h-3.5 w-3.5 accent-violet-600"
+          />
+          <span className="text-[13px] text-[#111]">Модератор</span>
         </label>
       </div>
 

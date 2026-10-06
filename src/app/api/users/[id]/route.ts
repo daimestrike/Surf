@@ -78,6 +78,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Сотрудник клуба: тот же бот, но членство с него не спрашивают
   if (body.isStaff !== undefined) data.isStaff = body.isStaff === true;
+  // Модератор — резидент с ролью: членство и напоминания у него остаются
+  if (body.isModerator !== undefined) data.isModerator = body.isModerator === true;
 
   // Дата вступления — историческая правда, правится свободно
   if (body.joinedAt !== undefined) {

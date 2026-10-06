@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Modal } from "@/components/ui/modal";
 import { InviteLink } from "@/components/ui/invite-link";
 import { MembershipBadge } from "@/components/ui/membership-badge";
-import { ResidentBadge } from "@/components/ui/resident-badge";
+import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { residentState, tracksMembership, STATE_INFO } from "@/lib/resident-state";
 import { UserJourney } from "@/components/admin/pipeline/user-journey";
 import { useCards } from "@/components/admin/pipeline/card-provider";
@@ -50,7 +50,7 @@ interface Card {
   id: string; telegramId: string | null; username: string | null; inviteCode: string | null;
   firstName: string; lastName: string | null; phone: string | null;
   status: string; source: string; notes: string | null; createdAt: string;
-  isStaff: boolean;
+  isStaff: boolean; isModerator: boolean;
   bizField: string | null; bizDescription: string | null; about: string | null;
   mmGroup: string | null; internalNote: string | null;
   paidUntil: string | null; tariffId: string | null; tariff: Tariff | null;
@@ -260,6 +260,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
               {/* Одно состояние — те же слова, что в списке. Раньше здесь было
                   «Активен» / «Заблокирован», а в списке и на доске — другое */}
               <ResidentBadge user={card} />
+              {card.isModerator && <ModeratorBadge />}
               {/* Срок членства — только у тех, кто в клубе */}
               {tracksMembership(card) && <MembershipBadge paidUntil={card.paidUntil} />}
             </div>
