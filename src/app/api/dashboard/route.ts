@@ -6,6 +6,7 @@ import { buildInbox } from "@/lib/inbox";
 import { taskScope } from "@/lib/tasks";
 import { listStaff } from "@/lib/staff";
 import { mskParts } from "@/lib/msk";
+import { isPaying } from "@/lib/resident-state";
 
 export async function GET() {
   const session = await getSession();
@@ -27,7 +28,7 @@ export async function GET() {
   } as const;
 
   const [
-    activeUsers,
+    clubUsers,
     upcomingRegistrations,
     upcomingEventsCount,
     upcomingEvents,
@@ -41,7 +42,13 @@ export async function GET() {
     membershipDue,
     membershipDueCount,
   ] = await Promise.all([
-    prisma.user.count({ where: { status: "active" } }),
+    // Все, кто сейчас в клубе: без сотрудников, вышедших и дублей. Раньше
+    // плитка «Резидентов» считала любую карточку с открытым доступом к боту —
+    // вместе с сотрудниками и теми, кто не платит
+    prisma.user.findMany({
+      where: { isStaff: false, isDuplicate: false, stage: { not: "left" } },
+      select: { status: true, stage: true, isStaff: true, telegramId: true, paidUntil: true },
+    }),
     prisma.eventRegistration.count({
       where: { status: { in: ["pending", "paid"] }, event: upcoming },
     }),
@@ -151,7 +158,9 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
-    activeUsers,
+    /** Резиденты — те, у кого членство оплачено на сегодня; остальные — в «всего» */
+    payingResidents: clubUsers.filter(u => isPaying(u, now)).length,
+    clubTotal: clubUsers.length,
     upcomingRegistrations,
     upcomingEventsCount,
     upcomingEvents,
