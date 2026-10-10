@@ -21,6 +21,8 @@ model Admin {
   /// самому супер-админу флаг не нужен — он видит всё.
   /// Колонку на проде добавляет lib/schema-guard при старте
   canSeeAnalytics Boolean  @default(false)
+  /// Какой выпуск «Что нового» аккаунт уже видел (lib/release-notes RELEASE)
+  seenRelease     String   @default("")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

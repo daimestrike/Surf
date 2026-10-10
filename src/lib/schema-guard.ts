@@ -13,6 +13,7 @@ import { prisma } from "./prisma";
 const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "User", column: "isModerator", ddl: `ALTER TABLE "User" ADD COLUMN "isModerator" BOOLEAN NOT NULL DEFAULT false` },
   { table: "MastermindMeeting", column: "endDate", ddl: `ALTER TABLE "MastermindMeeting" ADD COLUMN "endDate" DATETIME` },
+  { table: "Admin", column: "seenRelease", ddl: `ALTER TABLE "Admin" ADD COLUMN "seenRelease" TEXT NOT NULL DEFAULT ''` },
   { table: "Admin", column: "canSeeAnalytics", ddl: `ALTER TABLE "Admin" ADD COLUMN "canSeeAnalytics" BOOLEAN NOT NULL DEFAULT false` },
   // Доска задач: задача знает доску, колонку и место в ней
   { table: "Task", column: "boardId", ddl: `ALTER TABLE "Task" ADD COLUMN "boardId" TEXT` },

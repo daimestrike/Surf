@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
+import { openWhatsNew } from "@/components/admin/whats-new";
 import { sectionOf } from "@/lib/nav-sections";
 
 /** Разделы, которые ассистенту всё равно недоступны — не показываем их в меню */
@@ -164,6 +165,18 @@ export function Sidebar({ role, analytics }: { role?: string; analytics?: boolea
 
       {/* Оформление + выход */}
       <div className={cn("border-t border-black/[0.06] py-2 space-y-0.5", collapsed ? "px-1.5" : "px-2")}>
+        {/* Окно «Что нового» можно открыть снова в любой момент */}
+        <button
+          onClick={openWhatsNew}
+          title={collapsed ? "Что нового" : undefined}
+          className={cn(
+            "flex items-center rounded-[10px] w-full text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
+            collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5"
+          )}
+        >
+          <Sparkles className="h-[17px] w-[17px] flex-shrink-0" />
+          {!collapsed && <span className="text-[13px] font-medium">Что нового</span>}
+        </button>
         <ThemePicker collapsed={collapsed} />
         <button
           onClick={logout}
@@ -228,6 +241,9 @@ export function MobileTopBar({ role, analytics }: { role?: string; analytics?: b
               );
             })}
             <div className="mt-auto border-t border-black/[0.06] pt-2 space-y-0.5">
+              <button onClick={() => { setOpen(false); openWhatsNew(); }} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all">
+                <Sparkles className="h-[17px] w-[17px] shrink-0" />Что нового
+              </button>
               <ThemePicker />
               <button onClick={logout} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all">
                 <LogOut className="h-[17px] w-[17px] shrink-0" />Выйти

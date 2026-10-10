@@ -5,6 +5,7 @@ import { MusicProvider } from "@/components/admin/music-context";
 import { NotificationsProvider } from "@/components/admin/notifications";
 import { MainContainer } from "@/components/admin/main-container";
 import { CardProvider } from "@/components/admin/pipeline/card-provider";
+import { WhatsNew } from "@/components/admin/whats-new";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -15,6 +16,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <NotificationsProvider>
     <MusicProvider>
       <div className="app-bg flex h-screen overflow-hidden">
+        {/* Один раз после обновления — что изменилось и зачем */}
+        <WhatsNew />
         <Sidebar role={session.role} analytics={analytics} />
         <MobileTopBar role={session.role} analytics={analytics} />
         <div className="flex-1 flex flex-col overflow-hidden">
