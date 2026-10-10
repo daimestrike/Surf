@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -273,7 +274,8 @@ export default function EventsPage() {
   const [events, setEvents] = useState<Event[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+  // ?new=1 — пришли по отсылке «Создать мероприятие» из задачи: форма сразу открыта
+  const [showForm, setShowForm] = useState(useSearchParams().get("new") === "1");
   const [editing, setEditing] = useState<Event | null>(null);
   const [form, setForm] = useState<FormType>(emptyForm);
   const [toggling, setToggling] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -698,7 +699,8 @@ export default function BroadcastsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [events, setEvents] = useState<EventOption[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+  // ?new=1 — пришли по отсылке «Создать рассылку» из задачи: форма сразу открыта
+  const [showCreate, setShowCreate] = useState(useSearchParams().get("new") === "1");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
 

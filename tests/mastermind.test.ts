@@ -152,6 +152,22 @@ test("Ошибочные даты и суммы отклоняются до за
   await assert.rejects(service.createMastermind({ ...input, date: "2026-10-02T12:00", price: "-10" }), /сумму/);
 });
 
+test("Встреча на несколько дней: период сохраняется, конец позже начала", async () => {
+  const { group } = await fixture();
+  const input = { groupId: group.id, title: "Выезд", price: "10000", date: "2026-10-01T06:00" };
+  const trip = await service.createMastermind({ ...input, endDate: "2026-10-03T18:00" });
+  assert.equal(trip.endDate?.toISOString(), "2026-10-03T15:00:00.000Z");
+  await assert.rejects(service.createMastermind({ ...input, endDate: "2026-10-01T05:00" }), /позже начала/);
+  await assert.rejects(service.createMastermind({ ...input, endDate: "2026-10-01T06:00" }), /позже начала/);
+  // Конец можно убрать — останется обычная встреча с одним временем начала
+  const plain = await service.updateMastermind(trip.id, { title: "Выезд", description: "", location: "", date: "2026-10-01T06:00", endDate: "", price: "10000" });
+  assert.equal(plain.endDate, null);
+  const { formatPeriod } = await import("../src/lib/mastermind-view");
+  assert.equal(formatPeriod("2026-10-01T03:00:00Z", "2026-10-03T15:00:00Z"), "01.10, 06:00 — 03.10.2026, 18:00");
+  assert.equal(formatPeriod("2026-10-01T07:00:00Z", "2026-10-01T15:00:00Z"), "01.10.2026, 10:00–18:00");
+  assert.equal(formatPeriod("2026-10-01T16:00:00Z"), "01.10.2026, 19:00");
+});
+
 test("Добавочная миграция повторно запускается, создаёт резервную копию и сохраняет данные", async () => {
   const { meeting, invoice } = await invoiceFixture();
   await service.recordMastermindPayment(invoice.id, payment("500"), "Менеджер");

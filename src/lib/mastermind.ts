@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "./prisma";
 import { formatMsk, parseDateInput, toMskInputValue } from "./msk";
 import { FinanceError, financeDate, moscowDate, toMinor } from "./finance/domain";
+import { formatPeriod } from "./mastermind-view";
 
 const money = z.union([z.string(), z.number()]);
 const meetingSchema = z.object({
@@ -11,6 +12,8 @@ const meetingSchema = z.object({
   title: z.string().trim().min(1, "Укажите название").max(200),
   description: z.string().trim().max(10000).default(""),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Укажите дату и время по МСК"),
+  /** Окончание — для встреч на несколько часов или дней. Пусто — не указано */
+  endDate: z.string().regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/, "Укажите дату и время окончания по МСК").default(""),
   location: z.string().trim().max(1000).default(""),
   price: money,
   previousId: z.string().optional(),
@@ -62,10 +65,20 @@ async function register(tx: Prisma.TransactionClient, meetingId: string, userId:
     create: { meetingId, userId }, update: { cancelled: false } });
 }
 
-export async function createMastermind(body: unknown) {
-  const input = parse(meetingSchema, body);
+/** Начало и конец встречи из формы. Конец необязателен, но если есть — позже начала */
+function meetingPeriod(input: { date: string; endDate: string }) {
   const date = parseDateInput(input.date);
   if (!date || toMskInputValue(date) !== input.date) throw new FinanceError("Некорректная дата встречи");
+  if (!input.endDate) return { date, endDate: null };
+  const endDate = parseDateInput(input.endDate);
+  if (!endDate || toMskInputValue(endDate) !== input.endDate) throw new FinanceError("Некорректная дата окончания");
+  if (endDate <= date) throw new FinanceError("Окончание должно быть позже начала");
+  return { date, endDate };
+}
+
+export async function createMastermind(body: unknown) {
+  const input = parse(meetingSchema, body);
+  const { date, endDate } = meetingPeriod(input);
   const priceMinor = toMinor(input.price);
   return write(async tx => {
     const group = await tx.clubGroup.findUnique({ where: { id: input.groupId } });
@@ -76,7 +89,7 @@ export async function createMastermind(body: unknown) {
       if (date <= previous.date) throw new FinanceError("Следующая встреча должна быть позже предыдущей");
     }
     const meeting = await tx.mastermindMeeting.create({ data: { groupId: input.groupId, title: input.title,
-      description: input.description, location: input.location, previousId: input.previousId, date, priceMinor } });
+      description: input.description, location: input.location, previousId: input.previousId, date, endDate, priceMinor } });
     const members = await tx.groupMembership.findMany({ where: { groupId: group.id, to: null,
       user: { isStaff: false, isDuplicate: false, stage: { not: "left" }, status: "active" } }, select: { userId: true } });
     for (const userId of new Set(members.map(m => m.userId))) await register(tx, meeting.id, userId);
@@ -91,13 +104,12 @@ export async function updateMastermind(id: string, body: unknown) {
     return tx.mastermindMeeting.update({ where: { id }, data: archive.data });
   });
   const input = parse(meetingSchema.omit({ groupId: true, previousId: true }), body);
-  const date = parseDateInput(input.date);
-  if (!date || toMskInputValue(date) !== input.date) throw new FinanceError("Некорректная дата встречи");
+  const { date, endDate } = meetingPeriod(input);
   return write(async tx => {
     await meetingOrThrow(tx, id);
     // Already issued invoices retain their agreed price and payment history.
     return tx.mastermindMeeting.update({ where: { id }, data: { title: input.title, description: input.description,
-      location: input.location, date, priceMinor: toMinor(input.price) } });
+      location: input.location, date, endDate, priceMinor: toMinor(input.price) } });
   });
 }
 
@@ -163,6 +175,8 @@ export async function recordMastermindPayment(invoiceId: string, body: unknown, 
   });
 }
 
-export function mastermindInvoiceDescription(meeting: { title: string; date: Date; group: { name: string } }) {
-  return `Участие в мастермайнде «${meeting.title}», группа «${meeting.group.name}», ${formatMsk(meeting.date)}`;
+export function mastermindInvoiceDescription(meeting: { title: string; date: Date; endDate?: Date | null; group: { name: string } }) {
+  // У выезда в счёте — весь период, а не только час начала
+  const when = meeting.endDate ? formatPeriod(meeting.date, meeting.endDate) : formatMsk(meeting.date);
+  return `Участие в мастермайнде «${meeting.title}», группа «${meeting.group.name}», ${when}`;
 }

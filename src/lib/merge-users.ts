@@ -94,6 +94,12 @@ export async function mergeUsers(tx: Prisma.TransactionClient, keepId: string, d
   await tx.user.updateMany({ where: { assigneeId: deleteId, id: { not: keepId } }, data: { assigneeId: keepId } });
   await tx.lead.updateMany({ where: { assigneeId: deleteId }, data: { assigneeId: keepId } });
   await tx.task.updateMany({ where: { assigneeId: deleteId }, data: { assigneeId: keepId } });
+  // Участие в задачах: у оставшейся карточки та же задача может уже быть —
+  // ключ составной, поэтому переносим по одной, без дублей
+  for (const m of await tx.taskMember.findMany({ where: { userId: deleteId } })) {
+    await tx.taskMember.upsert({ where: { taskId_userId: { taskId: m.taskId, userId: keepId } }, create: { taskId: m.taskId, userId: keepId }, update: {} });
+  }
+  await tx.taskMember.deleteMany({ where: { userId: deleteId } });
   await tx.clubGroup.updateMany({ where: { curatorId: deleteId }, data: { curatorId: keepId } });
   await tx.user.updateMany({ where: { duplicateOfId: deleteId }, data: { duplicateOfId: keepId } });
 

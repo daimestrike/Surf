@@ -26,7 +26,10 @@ interface InboxItem {
 
 interface DashboardData {
   inbox: InboxItem[];
-  activeUsers: number;
+  /** Резиденты — у кого членство оплачено на сегодня */
+  payingResidents: number;
+  /** Все в клубе: и платящие, и без членства, и должники */
+  clubTotal: number;
   upcomingRegistrations: number;
   upcomingEventsCount: number;
   needsManagerDialogs: number;
@@ -335,7 +338,7 @@ export default function DashboardPage() {
             description="Рабочий стол на сегодня: сначала то, что ждёт решения, затем цифры воронки, задачи сотрудников и ближайшие продления."
             sections={[
               { icon: "📥", title: "Требует действия", body: "Под плитками — всё, что ждёт менеджера: чеки, встречи, верификации, неотправленные счета, задачи, продления. Клик по строке открывает карточку прямо здесь." },
-              { icon: "🟡", title: "Плитки", body: "Ждут ответа — диалоги, где резидент написал и ждёт менеджера. Пары на решение — Квантум Кофе подобрал пары, но знакомства не отправлены. Эти две желтеют, когда есть чем заняться. Резидентов — активные карточки, Записей — на будущие мероприятия." },
+              { icon: "🟡", title: "Плитки", body: "Ждут ответа — диалоги, где резидент написал и ждёт менеджера. Пары на решение — Квантум Кофе подобрал пары, но знакомства не отправлены. Эти две желтеют, когда есть чем заняться. Резидентов — те, у кого членство оплачено на сегодня; под числом — сколько всего людей в клубе, включая не заведших членство и должников. Записей — на будущие мероприятия." },
               { icon: "📈", title: "Воронка", body: "Сколько заявок на каждом этапе прямо сейчас и что случилось за неделю: новые, оплатившие, отказы. «Внедрение» — новички, у которых идёт период адаптации." },
               { icon: "👥", title: "Задачи по сотрудникам", body: "У кого сколько открытых задач и сколько просрочено. Ассистент видит только свою строку. Клик ведёт в раздел «Задачи»." },
               { icon: "💳", title: "Продления", body: "У кого членство кончается в ближайшие две недели или уже кончилось. Клик открывает карточку — продлить можно прямо там." },
@@ -350,7 +353,8 @@ export default function DashboardPage() {
           {[
             { icon: MessageSquare, value: data.needsManagerDialogs,   label: "Ждут ответа",     href: "/dialogs", alert: true,  hint: "диалогов с резидентами" },
             { icon: Coffee,        value: data.coffeeWaiting ?? 0,    label: "Пары на решение", href: "/coffee",  alert: true,  hint: "знакомства ещё не отправлены" },
-            { icon: Users,         value: data.activeUsers,           label: "Резидентов",      href: "/users",   alert: false, hint: "активных, без заблокированных" },
+            // Резиденты — только те, кто платит; остальные в клубе — в подсказке
+            { icon: Users,         value: data.payingResidents,       label: "Резидентов",      href: "/users?who=paying", alert: false, hint: `платят · всего в клубе ${data.clubTotal}` },
             { icon: TrendingUp,    value: data.upcomingRegistrations, label: "Записей",         href: "/events",  alert: false, hint: "на будущие мероприятия" },
           ].map(({ icon: Icon, value, label, href, alert, hint }) => (
             <Link key={label} href={href} className="block group" title={hint}>

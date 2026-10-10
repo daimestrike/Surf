@@ -9,20 +9,22 @@ datasource db {
 }
 
 model Admin {
-  id          String   @id @default(cuid())
-  email       String   @unique
-  password    String
-  name        String
-  role        String   @default("assistant")
+  id              String   @id @default(cuid())
+  email           String   @unique
+  password        String
+  name            String
+  role            String   @default("assistant")
   /// Чья это карточка сотрудника (User.isStaff). Ассистент видит задачи,
   /// назначенные на этого сотрудника; супер-админу привязка не нужна
-  staffUserId String?  @unique
+  staffUserId     String?  @unique
   /// Доступ к разделу «Аналитика» для ассистента. Выдаёт супер-админ;
   /// самому супер-админу флаг не нужен — он видит всё.
   /// Колонку на проде добавляет lib/schema-guard при старте
-  canSeeAnalytics Boolean @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  canSeeAnalytics Boolean  @default(false)
+  /// Какой выпуск «Что нового» аккаунт уже видел (lib/release-notes RELEASE)
+  seenRelease     String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   dialogs Dialog[]
   staff   User?    @relation("AdminStaff", fields: [staffUserId], references: [id])
@@ -119,29 +121,30 @@ model User {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  tariff              Tariff?              @relation(fields: [tariffId], references: [id])
-  assignee            User?                @relation("UserAssignee", fields: [assigneeId], references: [id])
-  assignedUsers       User[]               @relation("UserAssignee")
-  assignedLeads       Lead[]               @relation("LeadAssignee")
-  assignedTasks       Task[]               @relation("TaskAssignee")
-  curatedGroups       ClubGroup[]          @relation("GroupCurator")
-  memberships         GroupMembership[]
-  stageLogs           StageLog[]
-  tasks               Task[]               @relation("TaskUser")
-  membershipLogs      MembershipLog[]
-  documents           Document[]
-  registrations       EventRegistration[]
+  tariff                  Tariff?                  @relation(fields: [tariffId], references: [id])
+  assignee                User?                    @relation("UserAssignee", fields: [assigneeId], references: [id])
+  assignedUsers           User[]                   @relation("UserAssignee")
+  assignedLeads           Lead[]                   @relation("LeadAssignee")
+  assignedTasks           Task[]                   @relation("TaskAssignee")
+  curatedGroups           ClubGroup[]              @relation("GroupCurator")
+  memberships             GroupMembership[]
+  stageLogs               StageLog[]
+  tasks                   Task[]                   @relation("TaskUser")
+  taskMemberships         TaskMember[]             @relation("TaskMemberUser")
+  membershipLogs          MembershipLog[]
+  documents               Document[]
+  registrations           EventRegistration[]
   mastermindRegistrations MastermindRegistration[]
-  payments            Payment[]
-  invoices            Invoice[]
-  dialogs             Dialog[]
-  networkingProfile   NetworkingProfile?
-  broadcastRecipients BroadcastRecipient[]
+  payments                Payment[]
+  invoices                Invoice[]
+  dialogs                 Dialog[]
+  networkingProfile       NetworkingProfile?
+  broadcastRecipients     BroadcastRecipient[]
   // Заявка из бота продаж, по которой человек попал в клуб
-  leads               Lead[]               @relation("LeadUser")
-  coffeeAsA           CoffeeMatch[]        @relation("CoffeeA")
-  coffeeAsB           CoffeeMatch[]        @relation("CoffeeB")
-  adminAccount        Admin?               @relation("AdminStaff")
+  leads                   Lead[]                   @relation("LeadUser")
+  coffeeAsA               CoffeeMatch[]            @relation("CoffeeA")
+  coffeeAsB               CoffeeMatch[]            @relation("CoffeeB")
+  adminAccount            Admin?                   @relation("AdminStaff")
 }
 
 // Телеграм-группы/каналы привязанные к клубу
@@ -288,7 +291,7 @@ model EventGuest {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   notes EventNote[]
 
   @@index([eventId])
@@ -313,8 +316,8 @@ model EventRegistration {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user  User  @relation(fields: [userId], references: [id])
-  event Event @relation(fields: [eventId], references: [id])
+  user  User        @relation(fields: [userId], references: [id])
+  event Event       @relation(fields: [eventId], references: [id])
   notes EventNote[]
 
   @@unique([userId, eventId])
@@ -416,15 +419,15 @@ model InvoiceAllocation {
 }
 
 model FinanceConnection {
-  id            String    @id
-  enabled       Boolean   @default(false)
-  cursor        String?
-  tokenCipher   String?
+  id             String    @id
+  enabled        Boolean   @default(false)
+  cursor         String?
+  tokenCipher    String?
   tokenExpiresAt DateTime?
-  lastSuccessAt DateTime?
-  lastError     String?
-  lastErrorAt   DateTime?
-  updatedAt     DateTime  @updatedAt
+  lastSuccessAt  DateTime?
+  lastError      String?
+  lastErrorAt    DateTime?
+  updatedAt      DateTime  @updatedAt
 }
 
 /// Межпроцессная блокировка: веб, CLI и планировщик используют одну аренду.
@@ -999,30 +1002,34 @@ model ClubGroup {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  curator     User?             @relation("GroupCurator", fields: [curatorId], references: [id])
-  memberships GroupMembership[]
-  events      Event[]
+  curator            User?               @relation("GroupCurator", fields: [curatorId], references: [id])
+  memberships        GroupMembership[]
+  events             Event[]
   mastermindMeetings MastermindMeeting[]
-  leads       Lead[]
+  leads              Lead[]
 }
 
 /// Отдельная платная встреча существующей группы; не продлевает членство клуба.
 model MastermindMeeting {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   groupId     String
   title       String
-  description String   @default("")
+  description String    @default("")
   date        DateTime
-  location    String   @default("")
-  priceMinor  Int      @default(0)
-  isActive    Boolean  @default(true)
+  /// Конец встречи — у выездов и интенсивов на несколько дней (с 01.10 06:00
+  /// до 03.10 18:00). Пусто — обычная встреча, известно только начало.
+  /// Колонку на проде добавляет lib/schema-guard при старте
+  endDate     DateTime?
+  location    String    @default("")
+  priceMinor  Int       @default(0)
+  isActive    Boolean   @default(true)
   previousId  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  group         ClubGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
-  previous      MastermindMeeting? @relation("NextMastermind", fields: [previousId], references: [id], onDelete: SetNull)
-  nextMeetings  MastermindMeeting[] @relation("NextMastermind")
+  group         ClubGroup                @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  previous      MastermindMeeting?       @relation("NextMastermind", fields: [previousId], references: [id], onDelete: SetNull)
+  nextMeetings  MastermindMeeting[]      @relation("NextMastermind")
   registrations MastermindRegistration[]
 
   @@index([groupId, date])
@@ -1037,8 +1044,8 @@ model MastermindRegistration {
   note      String   @default("")
   createdAt DateTime @default(now())
 
-  meeting MastermindMeeting @relation(fields: [meetingId], references: [id], onDelete: Restrict)
-  user    User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  meeting MastermindMeeting  @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  user    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
   invoice MastermindInvoice?
 
   @@unique([meetingId, userId])
@@ -1047,17 +1054,17 @@ model MastermindRegistration {
 
 /// Ручной учёт счетов мастермайнда, отдельно от интеграции банка и 1С.
 model MastermindInvoice {
-  id              String   @id @default(cuid())
-  registrationId  String   @unique
-  number          String   @unique
+  id              String    @id @default(cuid())
+  registrationId  String    @unique
+  number          String    @unique
   description     String
   amountMinor     Int
-  paidMinor       Int      @default(0)
-  issuedAt        DateTime @default(now())
+  paidMinor       Int       @default(0)
+  issuedAt        DateTime  @default(now())
   dueAt           DateTime?
   payerName       String
   payerInn        String?
-  payerRequisites String   @default("")
+  payerRequisites String    @default("")
   createdBy       String
 
   registration MastermindRegistration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
@@ -1157,13 +1164,104 @@ model Task {
   sentAt     DateTime?
   createdAt  DateTime  @default(now())
 
-  user     User? @relation("TaskUser", fields: [userId], references: [id], onDelete: Cascade)
-  lead     Lead? @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  // ─── Доска задач (как в YouGile) ─────────────────────────────────────────
+  // Связи с доской и колонкой — простые поля без внешних ключей: колонки на
+  // проде досоздаёт lib/schema-guard через ALTER TABLE, а удаление доски или
+  // колонки само переносит задачи (lib/task-board.ts). Пусто — задача лежит
+  // на первой доске: так туда попадают задачи автоматики (внедрение, оплата)
+  boardId     String?
+  columnId    String?
+  /// Порядок внутри колонки — меняется перетаскиванием
+  position    Float   @default(0)
+  /// Описание и указания исполнителю. Отсылки — токенами @[подпись](/путь)
+  description String  @default("")
+  /// Кто поставил — имя сотрудника панели на момент создания
+  createdBy   String  @default("")
+  /// Срочность: "urgent" — срочно, "normal" — обычно, "low" — не срочно
+  priority    String  @default("normal")
+  /// Аккаунт панели, поставивший задачу: она у него в «Моих», даже если делает другой
+  createdById String  @default("")
+  /// Кто отметил выполненной — имя сотрудника панели. Пусто — отметила автоматика
+  doneBy      String  @default("")
+
+  user     User?         @relation("TaskUser", fields: [userId], references: [id], onDelete: Cascade)
+  lead     Lead?         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignee User?         @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  comments TaskComment[]
+  files    TaskFile[]
+  members  TaskMember[]
 
   @@index([userId])
   @@index([leadId])
   @@index([dueAt])
+}
+
+/// Доска задач. Как в YouGile: своя на каждое направление работы — «Клуб»,
+/// «Мероприятия», «Маркетинг». Первая по порядку — доска по умолчанию
+model TaskBoard {
+  id        String       @id @default(cuid())
+  name      String
+  order     Int          @default(0)
+  createdAt DateTime     @default(now())
+  columns   TaskColumn[]
+}
+
+/// Колонка доски. Карточка в колонке с isDone считается выполненной
+model TaskColumn {
+  id      String    @id @default(cuid())
+  boardId String
+  name    String
+  order   Int       @default(0)
+  isDone  Boolean   @default(false)
+  board   TaskBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+}
+
+/// Комментарий к задаче. Текст с отсылками @[подпись](/путь), файлы — в TaskFile
+model TaskComment {
+  id         String     @id @default(cuid())
+  taskId     String
+  authorName String
+  /// Аккаунт панели, написавший комментарий: удалить его может автор или супер-админ
+  authorId   String     @default("")
+  body       String     @default("")
+  createdAt  DateTime   @default(now())
+  task       Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  files      TaskFile[]
+
+  @@index([taskId])
+}
+
+/// Файл задачи: картинка, документ. Лежит в uploads/tasks. commentId пусто —
+/// приложен к самой задаче, иначе — к комментарию
+model TaskFile {
+  id        String       @id @default(cuid())
+  taskId    String
+  commentId String?
+  /// Имя файла в хранилище
+  file      String
+  /// Исходное имя — как его увидит сотрудник
+  name      String
+  mime      String
+  size      Int
+  createdAt DateTime     @default(now())
+  task      Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  comment   TaskComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+/// Участник задачи — сотрудник, который следит за ней кроме ответственного.
+/// Добавляется вручную или упоминанием @ в описании и комментариях
+model TaskMember {
+  taskId String
+  userId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User   @relation("TaskMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+  @@index([userId])
 }
 
 /// Настройки колонки воронки: имя и кого оповещать при попадании в неё.

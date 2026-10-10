@@ -28,7 +28,8 @@ export function Modal({
   title: string;
   children: React.ReactNode;
   /** md — обычная форма, lg — форма в две колонки */
-  width?: "md" | "lg";
+  /** xl — окно с боковой колонкой, например задача */
+  width?: "md" | "lg" | "xl";
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(v) => !v && onClose()}>
@@ -40,7 +41,7 @@ export function Modal({
             "w-[calc(100vw-2rem)] max-h-[calc(100vh-3rem)] flex flex-col",
             "rounded-2xl bg-white/95 backdrop-blur-xl border border-white/80",
             "shadow-[0_8px_40px_rgba(0,0,0,0.16)]",
-            width === "lg" ? "sm:max-w-3xl" : "sm:max-w-xl"
+            width === "xl" ? "sm:max-w-5xl" : width === "lg" ? "sm:max-w-3xl" : "sm:max-w-xl"
           )}
         >
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-black/[0.06] shrink-0">

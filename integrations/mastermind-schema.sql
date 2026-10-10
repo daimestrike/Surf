@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS "MastermindMeeting" (
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL DEFAULT '',
     "date" DATETIME NOT NULL,
+    "endDate" DATETIME,
     "location" TEXT NOT NULL DEFAULT '',
     "priceMinor" INTEGER NOT NULL DEFAULT 0,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
