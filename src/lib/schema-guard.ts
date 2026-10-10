@@ -12,6 +12,7 @@ import { prisma } from "./prisma";
  */
 const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "User", column: "isModerator", ddl: `ALTER TABLE "User" ADD COLUMN "isModerator" BOOLEAN NOT NULL DEFAULT false` },
+  { table: "MastermindMeeting", column: "endDate", ddl: `ALTER TABLE "MastermindMeeting" ADD COLUMN "endDate" DATETIME` },
   { table: "Admin", column: "canSeeAnalytics", ddl: `ALTER TABLE "Admin" ADD COLUMN "canSeeAnalytics" BOOLEAN NOT NULL DEFAULT false` },
 ];
 

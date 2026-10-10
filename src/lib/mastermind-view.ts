@@ -11,7 +11,7 @@ export interface MastermindRegistrationView {
   invoice: MastermindInvoiceView | null;
 }
 export interface MastermindMeetingView {
-  id: string; title: string; description: string; date: string; location: string; priceMinor: number;
+  id: string; title: string; description: string; date: string; endDate: string | null; location: string; priceMinor: number;
   isActive: boolean; previousId: string | null;
   group: { id: string; name: string; isActive: boolean };
   registrations: MastermindRegistrationView[];
@@ -38,4 +38,28 @@ export function mastermindStats(meetings: MastermindMeetingView[]) {
     unmarked: registrations.filter(r => r.attended === null).length,
   };
 }
+const MSK = "Europe/Moscow";
+const dayMonth = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: MSK });
+const fullDay = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: MSK });
+const clock = (d: Date) => d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: MSK });
+
+/**
+ * Когда идёт встреча, по МСК: «01.10.2026, 19:00», «01.10.2026, 10:00–18:00»
+ * или «01.10, 06:00 — 03.10.2026, 18:00» для выезда на несколько дней
+ */
+export function formatPeriod(start: string | Date, end?: string | Date | null): string {
+  const s = new Date(start);
+  if (!end) return `${fullDay(s)}, ${clock(s)}`;
+  const e = new Date(end);
+  if (fullDay(s) === fullDay(e)) return `${fullDay(s)}, ${clock(s)}–${clock(e)}`;
+  return `${dayMonth(s)}, ${clock(s)} — ${fullDay(e)}, ${clock(e)}`;
+}
+
+/** Момент, после которого встреча прошла: конец, а без него — начало */
+export const meetingEnd = (m: { date: string; endDate: string | null }) => new Date(m.endDate ?? m.date);
+
+/** Встреча идёт прямо сейчас — только у тех, где указан конец */
+export const isOngoing = (m: { date: string; endDate: string | null }, now = new Date()) =>
+  !!m.endDate && new Date(m.date) <= now && now < new Date(m.endDate);
+
 export const mastermindMoney = (minor: number) => (minor / 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ₽";

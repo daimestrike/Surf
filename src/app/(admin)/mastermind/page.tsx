@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, CircleHelp, Edit2, MapPin, Plus, Receipt, RotateCcw, UsersRound, Wallet } from "lucide-react";
+import { Archive, ArrowRight, CalendarDays, Check, Edit2, History, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Undo2, UserX, UsersRound, Wallet, X } from "lucide-react";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { PageHelp } from "@/components/ui/page-help";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal } from "@/components/ui/modal";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
-import { formatMsk, toMskInputValue } from "@/lib/msk";
-import { mastermindMoney as rub, mastermindStats, type MastermindData, type MastermindGroupView,
+import { formatMsk, parseMskInput as parseMsk, toMskInputValue } from "@/lib/msk";
+import { mastermindMoney as rub, mastermindStats, formatPeriod, meetingEnd, isOngoing, type MastermindData, type MastermindGroupView,
   type MastermindMeetingView, type MastermindRegistrationView } from "@/lib/mastermind-view";
 
 type Action = (url: string, method: string, body: unknown) => Promise<void>;
@@ -36,6 +38,7 @@ function MeetingForm({ groups, meeting, next, action, onClose }: {
 }) {
   const [form, setForm] = useState({ groupId: meeting?.group.id || groups.find(g => g.isActive && g.kind === "mastermind")?.id || groups.find(g => g.isActive)?.id || "",
     title: meeting?.title || "", description: meeting?.description || "", date: meeting && !next ? toMskInputValue(meeting.date) : "",
+    endDate: meeting?.endDate && !next ? toMskInputValue(meeting.endDate) : "",
     location: meeting?.location || "", price: meeting ? String(meeting.priceMinor / 100) : "" });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const group = groups.find(g => g.id === form.groupId);
@@ -56,7 +59,14 @@ function MeetingForm({ groups, meeting, next, action, onClose }: {
     {group && <p className="text-[12px] text-[#777]">{meeting && !next ? "Состав участников сохраняется в этой встрече." : `${new Set(group.memberships.map(m => m.user.id)).size} участников группы будут добавлены во встречу.`}</p>}
     {!groups.some(g => g.isActive) && <p className="text-[13px]">Сначала создайте действующую группу в разделе <Link className="underline" href="/club-groups">«Группы»</Link>.</p>}
     <Field label="Название встречи"><Input aria-label="Название встречи" required maxLength={200} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Разбор целей и бизнес-запросов" /></Field>
-    <Field label="Дата и время, МСК"><Input aria-label="Дата и время встречи" type="datetime-local" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></Field>
+    {/* Начало и конец: выезд или интенсив идёт с 01.10 06:00 до 03.10 18:00.
+        Конец необязателен — у обычной вечерней встречи его можно не указывать */}
+    <div className="grid sm:grid-cols-2 gap-3">
+      <Field label="Начало, МСК"><Input aria-label="Начало встречи" type="datetime-local" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></Field>
+      <Field label="Окончание, МСК"><Input aria-label="Окончание встречи" type="datetime-local" min={form.date || undefined} value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })} /></Field>
+    </div>
+    {form.date && form.endDate && form.endDate <= form.date && <p className="text-[12px] text-red-600">Окончание должно быть позже начала</p>}
+    {form.date && form.endDate > form.date && <p className="text-[12px] text-[#777]">Встреча идёт: {formatPeriod(parseMsk(form.date), parseMsk(form.endDate))}</p>}
     <Field label="Место или ссылка на встречу"><Input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} /></Field>
     <Field label="Стоимость участия, ₽"><Input aria-label="Стоимость участия" inputMode="decimal" required value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="0 — стоимость ещё не определена" /></Field>
     {meeting && !next && <p className="text-[12px] text-[#777]">Изменение стоимости действует для новых счетов. Выставленные счета сохраняют свою сумму.</p>}
@@ -125,19 +135,55 @@ function Statistics({ meetings }: { meetings: MastermindMeetingView[] }) {
   </div>;
 }
 
+/** Статус оплаты участника — одной плашкой */
+function payState(r: MastermindRegistrationView): { text: string; tone: string } {
+  if (r.cancelled) return { text: "Участие отменено", tone: "bg-black/5 text-[#777]" };
+  if (!r.invoice) return { text: "Без счёта", tone: "bg-black/5 text-[#777]" };
+  if (r.invoice.paidMinor >= r.invoice.amountMinor) return { text: "Оплачено", tone: "bg-emerald-50 text-emerald-700" };
+  return { text: r.invoice.paidMinor ? "Частично" : "Ждёт оплаты", tone: "bg-amber-50 text-amber-700" };
+}
+
+/** Полоса «получено из выставленного» — видно, сколько ещё собрать */
+function PaidBar({ paid, total }: { paid: number; total: number }) {
+  const pct = total > 0 ? Math.min(100, Math.round(paid / total * 100)) : 0;
+  return <div className="h-1.5 rounded-full bg-black/[0.06] overflow-hidden"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>;
+}
+
+/** День и месяц крупно — по ним встречу находят в списке глазами */
+function DateChip({ m }: { m: MastermindMeetingView }) {
+  const d = new Date(m.date);
+  const day = d.toLocaleDateString("ru-RU", { day: "numeric", timeZone: "Europe/Moscow" });
+  const month = d.toLocaleDateString("ru-RU", { month: "short", timeZone: "Europe/Moscow" }).replace(".", "");
+  return <div className="w-12 shrink-0 rounded-xl bg-black/[0.04] py-1.5 text-center leading-none">
+    <p className="text-[18px] font-semibold text-[#111]">{day}</p><p className="mt-1 text-[10.5px] uppercase text-[#777]">{month}</p>
+  </div>;
+}
+
+type Tab = "upcoming" | "past" | "archive" | "analytics";
+
+/**
+ * Мастермайнды: встречи групп, участники, счета и посещаемость.
+ *
+ * Раньше на экране одновременно были два переключателя (встречи/аналитика и
+ * предстоящие/прошедшие/архив), поиск, выбор группы, а у каждого участника —
+ * до шести кнопок и выпадающий список посещения. Теперь одна строка вкладок,
+ * у участника — одна главная кнопка по ситуации (выставить счёт, записать
+ * оплату) и отметка «пришёл / не пришёл», остальное — в меню «⋯».
+ */
 export default function MastermindPage() {
   const [data, setData] = useState<MastermindData | null>(null), [error, setError] = useState("");
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true);
-  const [view, setView] = useState<"meetings" | "analytics">("meetings");
-  const [scope, setScope] = useState("upcoming"), [groupId, setGroupId] = useState(""), [search, setSearch] = useState("");
+  const [tab, setTab] = useState<Tab>("upcoming"), [groupId, setGroupId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<{ meeting?: MastermindMeetingView; next?: boolean } | null>(null);
   const [billing, setBilling] = useState<{ registration: MastermindRegistrationView; refund?: boolean } | null>(null);
+  const [historyOf, setHistoryOf] = useState<MastermindRegistrationView | null>(null);
   const [addUser, setAddUser] = useState("");
   const load = useCallback(() => fetch("/api/mastermind", { cache: "no-store" }).then(readResponse<MastermindData>).then(result => {
     setData(result);
+    const now = new Date();
     setSelectedId(current => current && result.meetings.some(m => m.id === current) ? current :
-      result.meetings.find(m => m.isActive && new Date(m.date) >= new Date())?.id || result.meetings.at(-1)?.id || null);
+      result.meetings.find(m => m.isActive && meetingEnd(m) >= now)?.id || result.meetings.at(-1)?.id || null);
   }), []);
   useEffect(() => { load().catch(e => setError(errorText(e))).finally(() => setLoading(false)); }, [load]);
   const action: Action = async (url, method, body) => {
@@ -148,71 +194,209 @@ export default function MastermindPage() {
     } finally { setBusy(false); }
   };
   const run = (url: string, method: string, body: unknown) => action(url, method, body).catch(e => setError(errorText(e)));
-  const meeting = data?.meetings.find(m => m.id === selectedId);
+
+  const now = new Date();
+  const groupMeetings = (data?.meetings || []).filter(m => !groupId || m.group.id === groupId);
+  // Прошла встреча — когда закончилась: выезд, который идёт сейчас, ещё «предстоящий»
+  const inTab = (m: MastermindMeetingView, t: Tab) =>
+    t === "archive" ? !m.isActive : m.isActive && (t === "upcoming" ? meetingEnd(m) >= now : meetingEnd(m) < now);
+  const listed = tab === "analytics" ? [] : groupMeetings.filter(m => inTab(m, tab))
+    .sort((a, b) => tab === "upcoming" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
+  const meeting = listed.find(m => m.id === selectedId) ?? listed[0];
   const registrations = meeting?.registrations || [];
   const groupMembers = data?.groups.find(g => g.id === meeting?.group.id)?.memberships || [];
   const additions = [...new Map(groupMembers.map(m => [m.user.id, m.user])).values()].filter(u => !registrations.some(r => r.userId === u.id && !r.cancelled));
-  const groupMeetings = (data?.meetings || []).filter(m => !groupId || m.group.id === groupId);
-  const listed = groupMeetings.filter(m => {
-    const upcoming = new Date(m.date) >= new Date();
-    return (scope === "archive" ? !m.isActive : m.isActive && (scope === "upcoming" ? upcoming : !upcoming)) &&
-      `${m.title} ${m.group.name} ${m.location}`.toLowerCase().includes(search.toLowerCase());
-  }).sort((a, b) => scope === "upcoming" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
   const stats = meeting ? mastermindStats([meeting]) : null;
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="font-heading text-[25px] font-bold tracking-tight">Мастермайнд</h1><p className="mt-1 text-[13px] text-[#777]">Платные встречи групп · ручной учёт счетов и оплат</p></div><Button onClick={() => setForm({})} disabled={!data}><Plus className="h-4 w-4" />Создать встречу</Button></div>
-    <div className="flex flex-wrap items-center gap-3"><div className="inline-flex rounded-xl bg-black/[0.04] p-1 gap-1">{[{ id: "meetings", title: "Встречи" }, { id: "analytics", title: "Аналитика" }].map(item => <button key={item.id} className={`rounded-lg px-4 py-2 text-[13px] font-medium ${view === item.id ? "bg-white shadow-sm text-[#111]" : "text-[#777]"}`} onClick={() => setView(item.id as typeof view)}>{item.title}</button>)}</div>
-      <select aria-label="Фильтр по группе" className={`${selectClass} sm:max-w-80`} value={groupId} onChange={e => setGroupId(e.target.value)}><option value="">Все группы</option>{data?.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-    </div>
-    <ErrorMessage message={error} />
-    {loading ? <p className="p-10 text-center text-[#777]">Загружаем мастермайнды…</p> : !data ? <Button onClick={() => load().catch(e => setError(errorText(e)))}>Повторить загрузку</Button> : view === "analytics" ? <Statistics meetings={groupMeetings} /> : <>
-      <div className="flex flex-wrap gap-3 items-center"><div className="flex gap-1">{[{ id: "upcoming", title: "Предстоящие" }, { id: "past", title: "Прошедшие" }, { id: "archive", title: "Архив" }].map(item => <Button key={item.id} size="sm" variant={scope === item.id ? "default" : "ghost"} onClick={() => setScope(item.id)}>{item.title}</Button>)}</div><Input aria-label="Поиск встреч" className="sm:max-w-72" value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск по названию, группе, месту" /></div>
-      <div className="grid xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.8fr)] gap-5 items-start">
-        <div className="space-y-3 min-w-0">{listed.map(m => {
-          const s = mastermindStats([m]);
-          return <button key={m.id} onClick={() => { setSelectedId(m.id); setAddUser(""); }} className={`${boxClass} w-full text-left p-4 transition-colors ${m.id === selectedId ? "ring-2 ring-[#111]/70" : "hover:bg-white"}`}>
-            <p className="text-[11px] uppercase tracking-wide text-[#777] break-words">{m.group.name}</p><p className="mt-1 text-[16px] font-semibold break-words">{m.title}</p>
-            <p className="mt-2 text-[12px] text-[#555] flex gap-2 items-center"><CalendarDays className="h-3.5 w-3.5 shrink-0" />{formatMsk(m.date)} МСК</p>
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px]"><span>{s.participants} участников</span><span>{m.priceMinor ? rub(m.priceMinor) : "Стоимость не задана"}</span></div>
-            <p className="mt-1 text-[11px] text-[#777]">Получено {rub(s.paidMinor)} · остаток {rub(s.debtMinor)}</p>
-          </button>;
-        })}{!listed.length && <div className={`${boxClass} p-6 text-center`}><UsersRound className="mx-auto h-7 w-7 text-[#aaa]" /><p className="mt-3 text-[14px] font-medium">Встреч пока нет</p><p className="mt-1 text-[12px] text-[#777]">Создайте встречу для группы или измените фильтр.</p></div>}</div>
-        {meeting && stats ? <div className={`${boxClass} min-w-0 overflow-hidden`}>
-          <div className="p-5 border-b border-black/[0.06] space-y-3"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[12px] text-[#777] break-words">{meeting.group.name}{!meeting.isActive ? " · архив" : ""}</p><h2 className="text-[21px] font-semibold break-words mt-1">{meeting.title}</h2></div><Button size="sm" variant="ghost" onClick={() => setForm({ meeting })}><Edit2 className="h-3.5 w-3.5" />Изменить встречу</Button></div>
-            <div className="flex flex-wrap gap-3 text-[12px] text-[#555]"><span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />{formatMsk(meeting.date)} МСК</span>{meeting.location && <span className="flex items-center gap-1.5 break-words"><MapPin className="h-3.5 w-3.5 shrink-0" />{meeting.location}</span>}<span>{meeting.priceMinor ? `${rub(meeting.priceMinor)} / участник` : "Стоимость не задана"}</span></div>
-            {meeting.description && <p className="text-[13px] text-[#555] whitespace-pre-wrap break-words">{meeting.description}</p>}
-            <div className="flex flex-wrap gap-x-5 gap-y-2 py-2 text-[13px]"><span>Участников <b>{stats.participants}</b></span><span className="text-emerald-700">Получено <b>{rub(stats.paidMinor)}</b></span><span>Остаток <b>{rub(stats.debtMinor)}</b></span></div>
-            <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setForm({ meeting, next: true })} disabled={!meeting.group.isActive}><ArrowRight className="h-3.5 w-3.5" />Следующая встреча</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => run(`/api/mastermind/${meeting.id}`, "PATCH", { isActive: !meeting.isActive })}>{meeting.isActive ? "В архив" : "Вернуть из архива"}</Button></div>
-          </div>
-          <div className="p-5 space-y-4"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-[14px]">Участники и оплата</h3><span className="text-[11px] text-[#777]">{stats.withoutInvoice} без счета</span></div>
-            {meeting.isActive && additions.length > 0 && <form className="flex flex-wrap sm:flex-nowrap gap-2" onSubmit={async e => {
-              e.preventDefault(); if (!addUser) return;
-              try { await action(`/api/mastermind/${meeting.id}/participants`, "POST", { userId: addUser }); setAddUser(""); } catch (e) { setError(errorText(e)); }
-            }}><select aria-label="Добавить участника группы" className={selectClass} required value={addUser} onChange={e => setAddUser(e.target.value)}><option value="">Добавить из состава группы</option>{additions.map(u => <option key={u.id} value={u.id}>{personName(u)}</option>)}</select><Button size="sm" disabled={busy || !addUser}>Добавить</Button></form>}
-            {!registrations.length && <p className="text-[13px] text-[#777]">В группе пока нет действующих резидентов. Добавьте их в разделе <Link className="underline" href="/club-groups">«Группы»</Link>, затем выберите здесь.</p>}
-            {registrations.map(r => <div key={r.id} className={`rounded-xl border border-black/[0.07] p-4 space-y-3 ${r.cancelled ? "bg-black/[0.025]" : "bg-white"}`}>
-              <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><CardLink kind="user" id={r.userId} title="Открыть карточку" className="text-left text-[15px] leading-snug font-semibold break-words hover:underline">{personName(r.user)}</CardLink>{r.user.bizField && <p className="text-[12px] text-[#777] mt-1 break-words">{r.user.bizField}</p>}<p className="text-[11px] text-[#777] mt-1 break-words">{[r.user.phone, r.user.username ? `@${r.user.username}` : ""].filter(Boolean).join(" · ")}</p></div>
-                <span className={`rounded-full px-2.5 py-1 text-[11px] shrink-0 ${r.cancelled ? "bg-black/5 text-[#777]" : !r.invoice ? "bg-black/5 text-[#777]" : r.invoice.paidMinor >= r.invoice.amountMinor ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{r.cancelled ? "Участие отменено" : !r.invoice ? "Без счета" : r.invoice.paidMinor >= r.invoice.amountMinor ? "Оплачено" : r.invoice.paidMinor ? "Частичная оплата" : "Ожидает оплаты"}</span>
-              </div>
-              {r.invoice && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]"><span>{r.invoice.number} · {rub(r.invoice.amountMinor)}</span><span className="text-[#777]">Оплачено {rub(r.invoice.paidMinor)}{r.invoice.paidMinor < r.invoice.amountMinor && !r.cancelled ? ` · остаток ${rub(r.invoice.amountMinor - r.invoice.paidMinor)}` : ""}</span>{r.invoice.dueAt && <span className="text-[#777]">Оплатить до {formatMsk(r.invoice.dueAt, { hour: undefined, minute: undefined })}</span>}</div>}
-              <div className="flex flex-wrap items-center gap-2">
-                {!r.cancelled && <select aria-label={`Посещение: ${personName(r.user)}`} className={`${selectClass} sm:max-w-44`} disabled={busy} value={r.attended === null ? "" : r.attended ? "yes" : "no"} onChange={e => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { attended: e.target.value === "" ? null : e.target.value === "yes" })}><option value="">Посещение не отмечено</option><option value="yes">Пришёл</option><option value="no">Не пришёл</option></select>}
-                {data.canManagePayments && !r.cancelled && (!r.invoice ? meeting.isActive && <Button size="sm" variant="outline" onClick={() => setBilling({ registration: r })}><Receipt className="h-3.5 w-3.5" />Выставить счет</Button> : <>
-                  {r.invoice.paidMinor < r.invoice.amountMinor && <Button size="sm" variant="outline" onClick={() => setBilling({ registration: r })}><Wallet className="h-3.5 w-3.5" />Записать оплату</Button>}
-                  {r.invoice.paidMinor > 0 && <Button size="sm" variant="ghost" onClick={() => setBilling({ registration: r, refund: true })}><RotateCcw className="h-3.5 w-3.5" />Возврат</Button>}
-                </>)}
-                {r.invoice && <a href={`/api/mastermind/invoices/${r.invoice.id}/print`} target="_blank" rel="noopener noreferrer" className="text-[12px] underline underline-offset-2 px-2">Печать счета</a>}
-                {(!r.cancelled || (meeting.isActive && groupMembers.some(m => m.user.id === r.userId))) && <Button size="sm" variant="ghost" disabled={busy || (!r.cancelled && (r.invoice?.paidMinor || 0) > 0)} title={!r.cancelled && (r.invoice?.paidMinor || 0) > 0 ? "Сначала оформите возврат оплаты" : undefined} onClick={() => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { cancelled: !r.cancelled })}>{r.cancelled ? "Вернуть участника" : "Отменить участие"}</Button>}
-              </div>
-              {r.invoice && r.invoice.payments.length > 0 && <details className="text-[12px]"><summary className="cursor-pointer text-[#777]">История оплат · {r.invoice.payments.length}</summary><div className="mt-2 space-y-2">{r.invoice.payments.map(p => <div key={p.id} className="border-t border-black/[0.05] pt-2"><div className="flex flex-wrap gap-x-3"><span className={p.amountMinor < 0 ? "text-red-700" : "text-emerald-700"}>{p.amountMinor < 0 ? "Возврат" : "Оплата"} {rub(Math.abs(p.amountMinor))}</span><span>{formatMsk(p.paidAt, { hour: undefined, minute: undefined })}</span><span className="text-[#777]">{{ transfer: "Перевод", cash: "Наличные", card: "Карта" }[p.method] || p.method}</span></div>{p.note && <p className="mt-1 whitespace-pre-wrap break-words">{p.note}</p>}<p className="text-[10px] text-[#999] mt-1">{p.adminName}</p></div>)}</div></details>}
-            </div>)}
-            {!data.canManagePayments && <p className="text-[12px] text-[#777]">Счета, оплаты и возвраты записывает супер-администратор.</p>}
-          </div>
-        </div> : <div className={`${boxClass} p-10 text-center text-[#777] text-[13px]`}>Выберите встречу, чтобы увидеть участников, счета и посещаемость.</div>}
+  const canPay = !!data?.canManagePayments;
+
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2">
+        <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Мастермайнд</h1>
+        <PageHelp title="Мастермайнд" description="Платные встречи групп: участники, счета, оплаты и посещаемость." sections={[
+          { icon: "📅", title: "Встреча и её период", body: "У встречи есть начало и, по желанию, окончание — например, выезд с 01.10 06:00 до 03.10 18:00. Пока период идёт, встреча помечена «Идёт сейчас» и остаётся среди предстоящих." },
+          { icon: "👥", title: "Участники", body: "При создании во встречу попадает текущий состав группы. Добавить ещё кого-то из группы — внизу списка участников. История прошлых встреч сохраняется." },
+          { icon: "💳", title: "Счета и оплаты", body: "Главная кнопка у участника подсказывает следующий шаг: выставить счёт или записать оплату. Возврат, печать счёта, история оплат и отмена участия — в меню «⋯». Счета записывает супер-администратор." },
+          { icon: "➡️", title: "Следующая встреча", body: "В меню «⋯» у встречи: создаёт новую встречу той же группы с текущим составом и отдельными счетами." },
+        ]} />
       </div>
-      <details className="text-[12px] text-[#777]"><summary className="cursor-pointer inline-flex items-center gap-1.5"><CircleHelp className="h-3.5 w-3.5" />Как работает раздел</summary><p className="mt-2 max-w-3xl">Каждая встреча принадлежит одной группе. Её участники добавляются из текущего состава группы; история предыдущих встреч сохраняется. Выставьте участникам счета и отмечайте фактически полученные суммы. «Следующая встреча» создаёт новое мероприятие с текущим составом группы и отдельными счетами. Посещение отмечается независимо от оплаты.</p></details>
-    </>}
-    {data && form && <Modal open onClose={() => setForm(null)} title={form.next ? "Следующая встреча группы" : form.meeting ? "Изменить мастермайнд" : "Создать мастермайнд"}><MeetingForm groups={data.groups} meeting={form.meeting} next={form.next} action={action} onClose={() => setForm(null)} /></Modal>}
-    {meeting && billing && <Modal open onClose={() => setBilling(null)} title={billing.refund ? "Оформить возврат" : billing.registration.invoice ? "Записать оплату" : "Выставить счет"}><BillingForm meeting={meeting} registration={billing.registration} refund={billing.refund} action={action} onClose={() => setBilling(null)} /></Modal>}
+      <Button onClick={() => setForm({})} disabled={!data}><Plus className="h-4 w-4" />Создать встречу</Button>
+    </div>
+
+    {/* Одна строка: вкладки слева, группа справа */}
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06]">
+      <div className="flex gap-1 overflow-x-auto">
+        {([["upcoming", "Предстоящие"], ["past", "Прошедшие"], ["archive", "Архив"], ["analytics", "Аналитика"]] as const).map(([key, label]) => {
+          const n = key === "analytics" ? 0 : groupMeetings.filter(m => inTab(m, key)).length;
+          return <button key={key} onClick={() => setTab(key)}
+            className={`shrink-0 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors ${tab === key ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#8e8e93] hover:text-[#111]"}`}>
+            {label}{n > 0 && <span className="ml-1 text-[#aeaeb2] font-normal">{n}</span>}
+          </button>;
+        })}
+      </div>
+      <select aria-label="Фильтр по группе" className="mb-1.5 h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px] max-w-60" value={groupId} onChange={e => setGroupId(e.target.value)}>
+        <option value="">Все группы</option>{data?.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+    </div>
+
+    <ErrorMessage message={error} />
+    {loading ? <p className="p-10 text-center text-[#777]">Загружаем мастермайнды…</p>
+      : !data ? <Button onClick={() => load().catch(e => setError(errorText(e)))}>Повторить загрузку</Button>
+      : tab === "analytics" ? <Statistics meetings={groupMeetings} />
+      : !listed.length ? <div className={`${boxClass} p-10 text-center`}>
+          <UsersRound className="mx-auto h-7 w-7 text-[#c7c7cc]" />
+          <p className="mt-3 text-[14px] font-medium">{tab === "upcoming" ? "Предстоящих встреч нет" : tab === "past" ? "Прошедших встреч нет" : "Архив пуст"}</p>
+          {tab === "upcoming" && <Button className="mt-4" size="sm" onClick={() => setForm({})}><Plus className="h-3.5 w-3.5" />Создать встречу</Button>}
+        </div>
+      : <div className="grid lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
+        {/* Список встреч: дата, название, сколько собрано */}
+        <div className="space-y-2 min-w-0">{listed.map(m => {
+          const s = mastermindStats([m]);
+          const on = m.id === meeting?.id;
+          return <button key={m.id} onClick={() => { setSelectedId(m.id); setAddUser(""); }}
+            className={`w-full text-left rounded-2xl border p-3 transition-colors flex gap-3 ${on ? "border-[#111] bg-white" : "border-black/[0.07] bg-white/70 hover:bg-white"}`}>
+            <DateChip m={m} />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[13.5px] font-semibold leading-snug break-words">{m.title}</p>
+              <p className="text-[11.5px] text-[#777] truncate">{m.group.name}</p>
+              {isOngoing(m, now) && <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700">Идёт сейчас</span>}
+              <div className="pt-1 space-y-1">
+                <PaidBar paid={s.paidMinor} total={s.invoicedMinor} />
+                <p className="text-[11px] text-[#777]">{s.participants} уч. · получено {rub(s.paidMinor)}{s.invoicedMinor ? ` из ${rub(s.invoicedMinor)}` : ""}</p>
+              </div>
+            </div>
+          </button>;
+        })}</div>
+
+        {meeting && stats && <div className={`${boxClass} min-w-0 overflow-hidden`}>
+          {/* Шапка встречи: что, когда, где, сколько стоит */}
+          <div className="p-5 space-y-3 border-b border-black/[0.06]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[12px] text-[#777] break-words">{meeting.group.name}{!meeting.isActive ? " · в архиве" : ""}</p>
+                <h2 className="text-[20px] font-semibold leading-tight break-words mt-0.5">{meeting.title}</h2>
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <Button size="sm" variant="outline" onClick={() => setForm({ meeting })}><Edit2 className="h-3.5 w-3.5" />Изменить</Button>
+                <Menu trigger={<Button size="sm" variant="ghost" aria-label="Ещё действия со встречей"><MoreHorizontal className="h-4 w-4" /></Button>}>
+                  {meeting.group.isActive && <MenuItem icon={ArrowRight} onSelect={() => setForm({ meeting, next: true })} hint="Та же группа, текущий состав, новые счета">Следующая встреча</MenuItem>}
+                  <MenuItem icon={Archive} onSelect={() => run(`/api/mastermind/${meeting.id}`, "PATCH", { isActive: !meeting.isActive })}>
+                    {meeting.isActive ? "Убрать в архив" : "Вернуть из архива"}
+                  </MenuItem>
+                </Menu>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-[#555]">
+              <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-[#999]" />{formatPeriod(meeting.date, meeting.endDate)} МСК</span>
+              {isOngoing(meeting, now) && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Идёт сейчас</span>}
+              {meeting.location && <span className="flex items-center gap-1.5 min-w-0 break-words"><MapPin className="h-3.5 w-3.5 shrink-0 text-[#999]" />{meeting.location}</span>}
+              <span className="flex items-center gap-1.5"><Wallet className="h-3.5 w-3.5 text-[#999]" />{meeting.priceMinor ? `${rub(meeting.priceMinor)} с участника` : "стоимость не задана"}</span>
+            </div>
+            {meeting.description && <p className="text-[12.5px] text-[#555] whitespace-pre-wrap break-words line-clamp-4">{meeting.description}</p>}
+
+            {/* Три числа, ради которых открывают встречу */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              {[
+                { label: "Участников", value: String(stats.participants), hint: stats.withoutInvoice ? `${stats.withoutInvoice} без счёта` : "у всех есть счёт" },
+                { label: "Получено", value: rub(stats.paidMinor), hint: `выставлено ${rub(stats.invoicedMinor)}` },
+                { label: "Осталось собрать", value: rub(stats.debtMinor), hint: stats.attended + stats.absent ? `пришли ${stats.attended} из ${stats.attended + stats.absent}` : "посещение не отмечено" },
+              ].map(t => <div key={t.label} className="rounded-xl bg-black/[0.03] px-3 py-2.5 min-w-0">
+                <p className="text-[11px] text-[#777]">{t.label}</p>
+                <p className="text-[16px] font-semibold mt-0.5 truncate">{t.value}</p>
+                <p className="text-[10.5px] text-[#999] mt-0.5 truncate">{t.hint}</p>
+              </div>)}
+            </div>
+            <PaidBar paid={stats.paidMinor} total={stats.invoicedMinor} />
+          </div>
+
+          {/* Участники: имя, статус оплаты, посещение, один главный шаг и «⋯» */}
+          <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-1">
+            <h3 className="text-[13px] font-semibold">Участники</h3>
+            {/* Счёт каждому по очереди — это десяток одинаковых нажатий. Одной кнопкой
+                выставляем всем, у кого счёта ещё нет, по цене встречи */}
+            {canPay && meeting.isActive && meeting.priceMinor > 0 && stats.withoutInvoice > 1 && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+                const targets = registrations.filter(r => !r.cancelled && !r.invoice);
+                if (!confirm(`Выставить счёт на ${rub(meeting.priceMinor)} каждому без счёта — ${targets.length} чел.?`)) return;
+                for (const r of targets) {
+                  try { await action(`/api/mastermind/${meeting.id}/participants/${r.id}/invoice`, "POST", { amount: String(meeting.priceMinor / 100) }); }
+                  catch (e) { setError(`${personName(r.user)}: ${errorText(e)}`); break; }
+                }
+              }}><Receipt className="h-3.5 w-3.5" />Счёт всем без счёта · {stats.withoutInvoice}</Button>
+            )}
+          </div>
+          <div className="divide-y divide-black/[0.05]">
+            {!registrations.length && <p className="p-5 text-[13px] text-[#777]">В группе пока нет действующих резидентов. Добавьте их в разделе <Link className="underline" href="/club-groups">«Группы»</Link>.</p>}
+            {registrations.map(r => {
+              const st = payState(r);
+              const due = r.invoice ? r.invoice.amountMinor - r.invoice.paidMinor : 0;
+              const primary = !canPay || r.cancelled ? null
+                : !r.invoice ? (meeting.isActive ? { label: "Выставить счёт", icon: Receipt, go: () => setBilling({ registration: r }) } : null)
+                : due > 0 ? { label: "Записать оплату", icon: Wallet, go: () => setBilling({ registration: r }) } : null;
+              const canToggleCancel = !r.cancelled || (meeting.isActive && groupMembers.some(m => m.user.id === r.userId));
+              const paidSome = (r.invoice?.paidMinor || 0) > 0;
+              return <div key={r.id} className={`px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 ${r.cancelled ? "opacity-60" : ""}`}>
+                <div className="min-w-0 flex-1">
+                  <CardLink kind="user" id={r.userId} title="Открыть карточку" className="text-left text-[13.5px] font-medium break-words hover:underline">{personName(r.user)}</CardLink>
+                  <p className="text-[11.5px] text-[#999] truncate">
+                    {r.invoice ? `${r.invoice.number} · ${rub(r.invoice.amountMinor)}${due > 0 && r.invoice.paidMinor > 0 ? ` · осталось ${rub(due)}` : ""}${r.invoice.dueAt && due > 0 ? ` · до ${formatMsk(r.invoice.dueAt, { hour: undefined, minute: undefined })}` : ""}` : r.user.bizField || ""}
+                  </p>
+                </div>
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium shrink-0 ${st.tone}`}>{st.text}</span>
+
+                {/* Посещение — два нажатия вместо выпадающего списка */}
+                {!r.cancelled && <div className="flex shrink-0 rounded-lg border border-black/10 overflow-hidden" role="group" aria-label={`Посещение: ${personName(r.user)}`}>
+                  {([[true, "Пришёл", Check], [false, "Не пришёл", X]] as const).map(([val, label, Icon]) => {
+                    const on = r.attended === val;
+                    return <button key={label} disabled={busy} title={on ? "Снять отметку" : label}
+                      onClick={() => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { attended: on ? null : val })}
+                      className={`h-7 px-2 flex items-center gap-1 text-[11.5px] transition-colors ${on ? (val ? "bg-emerald-600 text-white" : "bg-red-500 text-white") : "bg-white text-[#777] hover:bg-black/[0.04]"}`}>
+                      <Icon className="h-3 w-3" /><span className="hidden md:inline">{label}</span>
+                    </button>;
+                  })}
+                </div>}
+
+                <div className="flex items-center gap-1 shrink-0 ml-auto sm:ml-0">
+                  {primary && <Button size="sm" variant="outline" onClick={primary.go}><primary.icon className="h-3.5 w-3.5" />{primary.label}</Button>}
+                  <Menu trigger={<Button size="sm" variant="ghost" aria-label={`Действия: ${personName(r.user)}`}><MoreHorizontal className="h-4 w-4" /></Button>}>
+                    {r.invoice && <MenuItem icon={Printer} onSelect={() => window.open(`/api/mastermind/invoices/${r.invoice!.id}/print`, "_blank", "noopener")}>Печать счёта</MenuItem>}
+                    {r.invoice && r.invoice.payments.length > 0 && <MenuItem icon={History} onSelect={() => setHistoryOf(r)}>История оплат · {r.invoice.payments.length}</MenuItem>}
+                    {canPay && !r.cancelled && paidSome && <MenuItem icon={RotateCcw} onSelect={() => setBilling({ registration: r, refund: true })}>Оформить возврат</MenuItem>}
+                    {canToggleCancel && <>
+                      <MenuSeparator />
+                      <MenuItem icon={r.cancelled ? Undo2 : UserX} danger={!r.cancelled}
+                        hint={!r.cancelled && paidSome ? "Сначала оформите возврат оплаты" : undefined}
+                        onSelect={() => { if (!r.cancelled && paidSome) return; run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { cancelled: !r.cancelled }); }}>
+                        {r.cancelled ? "Вернуть участника" : "Отменить участие"}
+                      </MenuItem>
+                    </>}
+                    <MenuItem icon={UsersRound} onSelect={() => window.open(`/users/${r.userId}`, "_self")}>Открыть карточку</MenuItem>
+                  </Menu>
+                </div>
+              </div>;
+            })}
+          </div>
+
+          {meeting.isActive && additions.length > 0 && <form className="flex gap-2 px-5 py-3 border-t border-black/[0.06] bg-black/[0.015]" onSubmit={async e => {
+            e.preventDefault(); if (!addUser) return;
+            try { await action(`/api/mastermind/${meeting.id}/participants`, "POST", { userId: addUser }); setAddUser(""); } catch (e) { setError(errorText(e)); }
+          }}>
+            <select aria-label="Добавить участника группы" className="h-8 flex-1 min-w-0 rounded-lg border border-black/10 bg-white px-2 text-[12.5px]" required value={addUser} onChange={e => setAddUser(e.target.value)}>
+              <option value="">+ Добавить из состава группы</option>{additions.map(u => <option key={u.id} value={u.id}>{personName(u)}</option>)}
+            </select>
+            <Button size="sm" disabled={busy || !addUser}>Добавить</Button>
+          </form>}
+          {!canPay && <p className="px-5 py-3 border-t border-black/[0.06] text-[11.5px] text-[#999]">Счета, оплаты и возвраты записывает супер-администратор.</p>}
+        </div>}
+      </div>}
+
+    {data && form && <Modal open onClose={() => setForm(null)} title={form.next ? "Следующая встреча группы" : form.meeting ? "Изменить встречу" : "Новая встреча"}><MeetingForm groups={data.groups} meeting={form.meeting} next={form.next} action={action} onClose={() => setForm(null)} /></Modal>}
+    {meeting && billing && <Modal open onClose={() => setBilling(null)} title={billing.refund ? "Оформить возврат" : billing.registration.invoice ? "Записать оплату" : "Выставить счёт"}><BillingForm meeting={meeting} registration={billing.registration} refund={billing.refund} action={action} onClose={() => setBilling(null)} /></Modal>}
+    {historyOf?.invoice && <Modal open onClose={() => setHistoryOf(null)} title={`История оплат · ${personName(historyOf.user)}`}>
+      <div className="space-y-2 text-[12.5px]">{historyOf.invoice.payments.map(p => <div key={p.id} className="border-t border-black/[0.05] pt-2 first:border-0 first:pt-0">
+        <div className="flex flex-wrap gap-x-3"><span className={p.amountMinor < 0 ? "text-red-700" : "text-emerald-700"}>{p.amountMinor < 0 ? "Возврат" : "Оплата"} {rub(Math.abs(p.amountMinor))}</span><span>{formatMsk(p.paidAt, { hour: undefined, minute: undefined })}</span><span className="text-[#777]">{{ transfer: "Перевод", cash: "Наличные", card: "Карта" }[p.method] || p.method}</span></div>
+        {p.note && <p className="mt-1 whitespace-pre-wrap break-words">{p.note}</p>}<p className="text-[10.5px] text-[#999] mt-1">{p.adminName}</p>
+      </div>)}</div>
+    </Modal>}
   </div>;
 }

@@ -1013,6 +1013,10 @@ model MastermindMeeting {
   title       String
   description String   @default("")
   date        DateTime
+  /// Конец встречи — у выездов и интенсивов на несколько дней (с 01.10 06:00
+  /// до 03.10 18:00). Пусто — обычная встреча, известно только начало.
+  /// Колонку на проде добавляет lib/schema-guard при старте
+  endDate     DateTime?
   location    String   @default("")
   priceMinor  Int      @default(0)
   isActive    Boolean  @default(true)
