@@ -12,7 +12,7 @@ interface P { label: string; value: number }
 interface Data {
   months: number;
   residents: {
-    total: number; onboarding: number; active: number; expiring: number; expired: number; noMembership: number; left: number;
+    paying: number; total: number; onboarding: number; active: number; expiring: number; expired: number; noMembership: number; left: number;
     leftInPeriod: number; joinedInPeriod: number; joinedByMonth: P[]; leftByMonth: P[]; inClubByMonth: P[];
     byTariff: P[]; bySource: P[]; byField: P[]; leaveReasons: P[];
     atRisk: Array<{ id: string; name: string; paidUntil: string | null; state: string }>;
@@ -110,7 +110,8 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Stat label="В клубе" value={r.total} hint={`${r.onboarding} на внедрении`} />
+        {/* Резиденты — те, кто платит; все остальные в клубе — в подсказке */}
+        <Stat label="Резиденты · платят" value={r.paying} tone="good" hint={`всего в клубе ${r.total} · ${r.onboarding} на внедрении`} />
         <Stat label="Истекает / просрочено" value={r.expiring + r.expired} tone={r.expired > 0 ? "bad" : r.expiring > 0 ? "warn" : undefined} hint={`${r.expired} уже просрочено`} />
         <Stat label="Вошли за период" value={r.joinedInPeriod} tone="good" hint={`вышли: ${r.leftInPeriod}`} />
         <Stat label="Конверсия заявок" value={d.funnel.conversion} suffix="%" hint={`${d.funnel.paid} из ${d.funnel.total} заявок`} />
@@ -296,8 +297,9 @@ function ResidentsTab({ d }: { d: Data }) {
   const r = d.residents;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Stat label="В клубе" value={r.total} />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <Stat label="Резиденты · платят" value={r.paying} tone="good" hint="членство оплачено на сегодня" />
+        <Stat label="Всего в клубе" value={r.total} hint="включая без членства и должников" />
         <Stat label="Внедрение" value={r.onboarding} />
         <Stat label="Действующее членство" value={r.active} tone="good" />
         <Stat label="Истекает" value={r.expiring} tone={r.expiring ? "warn" : undefined} />

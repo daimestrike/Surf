@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, X, Trash2, Edit2, ShieldCheck, Shield, Eye, EyeOff } from "lucide-react";
+import { Plus, X, Trash2, Edit2, ShieldCheck, Shield, Eye, EyeOff, BarChart3 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { PageHelp } from "@/components/ui/page-help";
 
 interface Admin {
   id: string; email: string; name: string; role: string; createdAt: string;
+  canSeeAnalytics: boolean;
   staffUserId: string | null; staff: { id: string; firstName: string; lastName: string | null } | null;
 }
 
@@ -24,6 +25,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "Полный доступ ко всем разделам",
     "Управление администраторами",
     "Удаление: мероприятия, рассылки, база знаний, группы, медиатека, резиденты",
+    "Аналитика — и выдача доступа к ней другим",
     "Настройки бота и резервные копии",
   ],
   assistant: [
@@ -32,6 +34,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "Работа с диалогами",
     "Резиденты: добавление и правка",
     "Задачи: только свои — по привязке к сотруднику",
+    "Аналитика — только если супер-админ открыл доступ",
     "НЕТ доступа к удалению",
     "НЕТ доступа к настройкам бота",
     "НЕТ доступа к администраторам",
@@ -56,7 +59,7 @@ export default function AdminsPage() {
   const [forbidden, setForbidden] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Admin | null>(null);
-  const [form, setForm] = useState({ email: "", name: "", password: "", role: "assistant", staffUserId: "" });
+  const [form, setForm] = useState({ email: "", name: "", password: "", role: "assistant", staffUserId: "", canSeeAnalytics: false });
   const [staff, setStaff] = useState<Array<{ id: string; name: string }>>([]);
   const [showPass, setShowPass] = useState(false);
   const [generatedPass, setGeneratedPass] = useState("");
@@ -92,14 +95,14 @@ export default function AdminsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ email: "", name: "", password: "", role: "assistant", staffUserId: "" });
+    setForm({ email: "", name: "", password: "", role: "assistant", staffUserId: "", canSeeAnalytics: false });
     setGeneratedPass("");
     setShowForm(true);
   };
 
   const openEdit = (a: Admin) => {
     setEditing(a);
-    setForm({ email: a.email, name: a.name, password: "", role: a.role, staffUserId: a.staffUserId ?? "" });
+    setForm({ email: a.email, name: a.name, password: "", role: a.role, staffUserId: a.staffUserId ?? "", canSeeAnalytics: a.canSeeAnalytics });
     setGeneratedPass("");
     setShowForm(true);
   };
@@ -116,6 +119,17 @@ export default function AdminsPage() {
     if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     setShowForm(false);
     load();
+  };
+
+  /** Доступ к аналитике одним щелчком из списка — без открытия формы */
+  const toggleAnalytics = async (a: Admin) => {
+    const res = await fetch(`/api/admins/${a.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ canSeeAnalytics: !a.canSeeAnalytics }),
+    });
+    if (!res.ok) { alert(`Не удалось изменить доступ\n\n${await reasonOf(res)}`); return; }
+    setAdmins(list => list.map(x => (x.id === a.id ? { ...x, canSeeAnalytics: !a.canSeeAnalytics } : x)));
   };
 
   const handleDelete = async (a: Admin) => {
@@ -147,6 +161,7 @@ export default function AdminsPage() {
                 { icon: "➕", title: "Добавить администратора", body: "Нажмите «Добавить», введите email и пароль. Сотрудник сможет войти в панель с этими данными." },
                 { icon: "🛡️", title: "Роль «Супер-админ»", body: "Полный доступ, включая удаление данных, настройки бота и управление администраторами." },
                 { icon: "👤", title: "Роль «Ассистент»", body: "Ведёт мероприятия, рассылки, базу знаний и диалоги. Не может ничего удалять, менять настройки бота и управлять администраторами." },
+                { icon: "📊", title: "Доступ к аналитике", body: "Аналитику видит только супер-админ. Ассистенту её можно открыть галочкой в форме или кнопкой со значком графика в списке — доступ включается и отключается сразу, без повторного входа." },
                 { icon: "🔑", title: "Смена пароля и email", body: "Кнопка «Редактировать» позволяет изменить имя, email, пароль и роль. Пароль — не короче 8 символов." },
               ]}
             />
@@ -255,6 +270,18 @@ export default function AdminsPage() {
                 ))}
               </div>
             </div>
+            {/* Супер-админ видит аналитику и так — галочка нужна только ассистенту */}
+            {form.role === "assistant" && (
+              <label className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-black/10 bg-white/80 px-3 py-2.5 cursor-pointer">
+                <input type="checkbox" checked={form.canSeeAnalytics}
+                  onChange={e => setForm({ ...form, canSeeAnalytics: e.target.checked })}
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#111]" />
+                <span>
+                  <span className="block text-[13px] text-[#111]">Доступ к аналитике</span>
+                  <span className="block text-[10.5px] text-[#999]">Выручка, дебиторка, воронка и отток клуба. Без галочки раздел скрыт из меню.</span>
+                </span>
+              </label>
+            )}
             <div className="sm:col-span-2">
               <label className="text-[11px] font-medium text-[#888] block mb-1">Сотрудник клуба</label>
               <select value={form.staffUserId} onChange={e => setForm({ ...form, staffUserId: e.target.value })}
@@ -291,10 +318,18 @@ export default function AdminsPage() {
                     <Badge variant={a.role === "super_admin" ? "default" : "secondary"}>
                       {ROLE_LABEL[a.role]}
                     </Badge>
+                    {a.role !== "super_admin" && a.canSeeAnalytics && <Badge variant="secondary">Аналитика</Badge>}
                   </div>
                   <p className="text-[11px] text-[#999] mt-0.5">{a.email} · в системе с {formatDate(a.createdAt)}{a.staff && ` · сотрудник: ${a.staff.firstName} ${a.staff.lastName ?? ""}`.trimEnd()}</p>
                 </div>
                 <div className="flex gap-1 shrink-0">
+                  {a.role !== "super_admin" && (
+                    <button onClick={() => toggleAnalytics(a)}
+                      title={a.canSeeAnalytics ? "Закрыть доступ к аналитике" : "Открыть доступ к аналитике"}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
+                      <BarChart3 className={`h-3.5 w-3.5 ${a.canSeeAnalytics ? "text-[#111]" : "text-[#ccc]"}`} />
+                    </button>
+                  )}
                   <button onClick={() => openEdit(a)} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
                     <Edit2 className="h-3.5 w-3.5 text-[#999]" />
                   </button>

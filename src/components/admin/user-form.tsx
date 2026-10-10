@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BusinessSources } from "@/components/admin/business-sources";
+import { ChevronRight } from "lucide-react";
 
 /**
  * Форма резидента.
@@ -24,8 +25,9 @@ export interface UserFormValues {
   bizField: string; bizDescription: string; about: string; internalNote: string;
   /** Юрлицо для договора */
   legalType: string; legalName: string; inn: string; requisites: string;
-  /** Когда вступил в клуб и когда вышел — обе в виде «ГГГГ-ММ-ДД» или пусто */
-  joinedAt: string; leftAt: string;
+  /** Когда вступил в клуб — «ГГГГ-ММ-ДД» или пусто. Дата выхода правится
+   *  в «Пути в клубе», рядом с причиной: здесь она была второй копией */
+  joinedAt: string;
   /** Стадия нужна форме, чтобы понять, можно ли править дату выхода */
   stage: string;
 }
@@ -35,7 +37,7 @@ export const emptyUserForm: UserFormValues = {
   isStaff: false, isModerator: false,
   bizField: "", bizDescription: "", about: "", internalNote: "",
   legalType: "", legalName: "", inn: "", requisites: "",
-  joinedAt: "", leftAt: "", stage: "active",
+  joinedAt: "", stage: "active",
 };
 
 /** Значения формы по карточке из базы — поля там nullable, в форме всегда строки */
@@ -49,7 +51,7 @@ export function userFormValues(u: Partial<Record<string, string | boolean | null
     bizField: str(u.bizField), bizDescription: str(u.bizDescription),
     about: str(u.about), internalNote: str(u.internalNote),
     legalType: str(u.legalType), legalName: str(u.legalName), inn: str(u.inn), requisites: str(u.requisites),
-    joinedAt: dateInput(u.joinedAt), leftAt: dateInput(u.leftAt), stage: str(u.stage) || "active",
+    joinedAt: dateInput(u.joinedAt), stage: str(u.stage) || "active",
   };
 }
 
@@ -70,12 +72,36 @@ export async function reasonOf(res: Response): Promise<string> {
   return `HTTP ${res.status}`;
 }
 
+/** Разделы формы: открыт тот, ради которого её открыли, остальные свёрнуты */
+export type UserFormSection = "profile" | "legal" | "service";
+
+/** Свёрнутый раздел: в заголовке — что в нём сейчас, чтобы не раскрывать зря */
+function Fold({ title, status, open, children }: {
+  title: string; status: string; open: boolean; children: React.ReactNode;
+}) {
+  return (
+    <details open={open} className="sm:col-span-2 group rounded-[12px] border border-black/[0.07] bg-black/[0.015]">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 select-none">
+        <ChevronRight className="h-3.5 w-3.5 text-[#aaa] transition-transform group-open:rotate-90" />
+        <span className="text-[12px] font-semibold text-[#3a3a3c]">{title}</span>
+        <span className="text-[11px] text-[#aaa] truncate">{status}</span>
+      </summary>
+      <div className="px-3.5 pb-3.5 space-y-3">{children}</div>
+    </details>
+  );
+}
+
+const LEGAL_LABEL: Record<string, string> = { ip: "ИП", ooo: "ООО", self_employed: "Самозанятый", none: "Физлицо" };
+
 export function UserForm({
   initial,
   onCancel,
   onSaved,
   userId,
+  section,
 }: {
+  /** Какой раздел раскрыть сразу. Пусто — все свёрнуты, видны только контакты */
+  section?: UserFormSection;
   initial: UserFormValues;
   onCancel: () => void;
   /** Вызывается после успешного сохранения — со свежей карточкой из ответа */
@@ -90,11 +116,11 @@ export function UserForm({
     e.preventDefault();
     setSaving(true);
     const payload: Partial<UserFormValues> = { ...form };
+    // stage — только для формы: стадию меняет CRM, а не эта кнопка
     delete payload.stage;
     const res = await fetch(userId ? `/api/users/${userId}` : "/api/users", {
       method: userId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      // stage — только для формы: стадию меняет CRM, а не эта кнопка
       body: JSON.stringify(payload),
     });
     setSaving(false);
@@ -103,95 +129,45 @@ export function UserForm({
     onSaved(await res.json());
   };
 
+  const profileFilled = [form.bizField, form.bizDescription, form.about].filter(v => v.trim()).length;
+  const legalSummary = [LEGAL_LABEL[form.legalType], form.legalName, form.inn && `ИНН ${form.inn}`].filter(Boolean).join(" · ");
+  const serviceSummary = [
+    form.status === "blocked" ? "доступ закрыт" : "доступ открыт",
+    form.isStaff && "сотрудник",
+    form.isModerator && "модератор",
+    form.joinedAt && `в клубе с ${form.joinedAt.split("-").reverse().join(".")}`,
+    form.telegramId ? "Telegram ID есть" : "ждём вход в бот",
+  ].filter(Boolean).join(" · ");
+
+  /*
+   * Сверху — только контакты, остальное свёрнуто по разделам. Раньше форма
+   * разворачивала все два десятка полей разом: ради смены телефона приходилось
+   * листать анкету, юрлицо и реквизиты. В заголовке раздела видно, что в нём
+   * лежит, а раскрыт сразу тот, ради которого форму открыли
+   */
   return (
     <form onSubmit={submit} className="grid sm:grid-cols-2 gap-2.5">
       {([
         { k: "firstName",  l: "Имя *",        req: true },
         { k: "lastName",   l: "Фамилия" },
         { k: "phone",      l: "Телефон",      placeholder: "+7 900 123-45-67" },
-        { k: "username",   l: "Username",     placeholder: "@username" },
-        { k: "telegramId", l: "Telegram ID",  placeholder: "если известен — необязательно" },
-      ] as { k: "firstName" | "lastName" | "phone" | "username" | "telegramId"; l: string; req?: boolean; placeholder?: string }[]).map(({ k, l, req, placeholder }) => (
+        { k: "username",   l: "Ник в Telegram", placeholder: "@username" },
+      ] as { k: "firstName" | "lastName" | "phone" | "username"; l: string; req?: boolean; placeholder?: string }[]).map(({ k, l, req, placeholder }) => (
         <div key={k}>
           <label className="text-[11px] font-medium text-[#888] block mb-1">{l}</label>
           <Input value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} required={req} placeholder={placeholder} />
         </div>
       ))}
-      <div className="sm:col-span-2 -mt-0.5">
-        <p className="text-[11px] text-[#aaa] leading-relaxed">
-          Telegram ID заполнять не нужно — узнать его по имени или телефону невозможно.
-          Сохраните карточку, и панель выдаст ссылку-приглашение: резидент нажмёт её,
-          и ID подставится сам. Если укажете телефон, резидент найдётся и по номеру.
-        </p>
-      </div>
-      {/* «Статус» здесь — только доступ к боту, не членство и не этап в клубе.
-          Раньше поле называлось «Статус: Активен / Заблокирован», и его путали
-          с выходом из клуба */}
-      <div>
-        <label className="text-[11px] font-medium text-[#888] block mb-1">Доступ к боту</label>
-        <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}
-          disabled={form.stage === "left"}
-          className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] text-[#111] focus:outline-none focus:ring-2 focus:ring-black/12 disabled:opacity-60">
-          <option value="active">Открыт</option>
-          <option value="blocked">Закрыт</option>
-        </select>
-        {form.stage === "left" && (
-          <p className="text-[11px] text-[#aaa] mt-1">Человек вышел из клуба — доступ откроется, когда его вернут кнопкой «Вернуть в клуб» на карточке</p>
-        )}
-      </div>
-      {/* Сотрудники тоже сидят в боте, но это не резиденты: членство с них
-          не спрашивают, и в списках клуба их нужно отличать. Модератор — наоборот,
-          резидент: роль добавляет плашку, членство остаётся */}
-      <div className="flex items-end gap-2">
-        <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={form.isStaff}
-            onChange={e => setForm({ ...form, isStaff: e.target.checked })}
-            className="h-3.5 w-3.5 accent-[#111]"
-          />
-          <span className="text-[13px] text-[#111]">Сотрудник</span>
-        </label>
-        <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={form.isModerator}
-            onChange={e => setForm({ ...form, isModerator: e.target.checked })}
-            className="h-3.5 w-3.5 accent-violet-600"
-          />
-          <span className="text-[13px] text-[#111]">Модератор</span>
-        </label>
-      </div>
-
-      {/* Даты в клубе. createdAt для этого не годится: у импортированных
-          карточек он у всех один — день импорта */}
-      <div>
-        <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Вступил в клуб</label>
-        <Input type="date" value={form.joinedAt} onChange={e => setForm({ ...form, joinedAt: e.target.value })} />
-      </div>
-      <div>
-        <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Вышел из клуба</label>
-        <Input
-          type="date"
-          value={form.leftAt}
-          onChange={e => setForm({ ...form, leftAt: e.target.value })}
-          disabled={form.stage !== "left"}
-        />
-        <p className="text-[11px] text-[#aaa] mt-1">
-          {form.stage === "left"
-            ? "Здесь можно уточнить дату"
-            : "Выход отмечается кнопкой «Вышел» на карточке — там указывается причина"}
-        </p>
-      </div>
 
       {/* ── Анкета: по ней ИИ подбирает пары в Квантум Кофе ── */}
-      <div className="sm:col-span-2 rounded-[12px] border border-black/[0.07] bg-black/[0.015] p-3.5 space-y-3">
-        <div>
-          <p className="text-[12px] font-semibold text-[#3a3a3c]">Анкета резидента</p>
-          <p className="text-[11px] text-[#aaa] mt-0.5">
-            По этим полям ИИ подбирает пары в Квантум Кофе и объясняет, чем люди полезны друг другу.
-          </p>
-        </div>
+      <Fold
+        title="Анкета"
+        status={profileFilled ? `заполнено ${profileFilled} из 3` : "не заполнена — подбор в Квантум Кофе будет неточным"}
+        open={section === "profile"}
+      >
+        <p className="text-[11px] text-[#aaa]">
+          По этим полям ИИ подбирает пары в Квантум Кофе и объясняет, чем люди полезны друг другу.
+        </p>
 
         <BusinessSources key={`${form.legalName}:${form.inn}`} name={form.legalName} inn={form.inn}
           onApply={(description, field) => setForm(current => ({ ...current, bizDescription: description, ...(field ? { bizField: field } : {}) }))} />
@@ -243,27 +219,90 @@ export function UserForm({
             тексты собираются отдельным запросом, без этого поля.
           </p>
         </div>
+      </Fold>
 
-        <div className="pt-2 border-t border-black/[0.06] space-y-2.5">
-          <p className="text-[11px] font-medium text-[#888]">Юрлицо — для договора и счёта</p>
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.legalType}
-              onChange={e => setForm({ ...form, legalType: e.target.value })}
-              className="h-9 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]"
-            >
-              <option value="">Тип не указан</option>
-              <option value="ip">ИП</option>
-              <option value="ooo">ООО</option>
-              <option value="self_employed">Самозанятый</option>
-              <option value="none">Физлицо</option>
-            </select>
-            <Input value={form.inn} onChange={e => setForm({ ...form, inn: e.target.value })} placeholder="ИНН" className="text-[12.5px]" />
-          </div>
-          <Input value={form.legalName} onChange={e => setForm({ ...form, legalName: e.target.value })} placeholder="Название ИП / ООО" className="text-[12.5px]" />
-          <Textarea value={form.requisites} onChange={e => setForm({ ...form, requisites: e.target.value })} rows={3} placeholder="Р/с, банк, БИК, юр. адрес" className="text-[12px] font-mono resize-none" />
+      {/* ── Юрлицо: нужно только к договору, поэтому не на виду ── */}
+      <Fold title="Юрлицо и реквизиты" status={legalSummary || "не указано"} open={section === "legal"}>
+        <p className="text-[11px] text-[#aaa]">
+          Для договора и счёта. Проще вписать только ИНН в карточке и нажать «Проверить» — тип и название подтянутся из реестра.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            value={form.legalType}
+            onChange={e => setForm({ ...form, legalType: e.target.value })}
+            className="h-9 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]"
+          >
+            <option value="">Тип не указан</option>
+            <option value="ip">ИП</option>
+            <option value="ooo">ООО</option>
+            <option value="self_employed">Самозанятый</option>
+            <option value="none">Физлицо</option>
+          </select>
+          <Input value={form.inn} onChange={e => setForm({ ...form, inn: e.target.value })} placeholder="ИНН" className="text-[12.5px]" />
         </div>
-      </div>
+        <Input value={form.legalName} onChange={e => setForm({ ...form, legalName: e.target.value })} placeholder="Название ИП / ООО" className="text-[12.5px]" />
+        <Textarea value={form.requisites} onChange={e => setForm({ ...form, requisites: e.target.value })} rows={3} placeholder="Р/с, банк, БИК, юр. адрес" className="text-[12px] font-mono resize-none" />
+      </Fold>
+
+      {/* ── Служебное: трогают редко, но когда нужно — всё в одном месте ── */}
+      <Fold title="Доступ и роль" status={serviceSummary} open={section === "service"}>
+        <div className="grid sm:grid-cols-2 gap-2.5">
+          {/* «Статус» здесь — только доступ к боту, не членство и не этап в клубе.
+              Раньше поле называлось «Статус: Активен / Заблокирован», и его путали
+              с выходом из клуба */}
+          <div>
+            <label className="text-[11px] font-medium text-[#888] block mb-1">Доступ к боту</label>
+            <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}
+              disabled={form.stage === "left"}
+              className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] text-[#111] focus:outline-none focus:ring-2 focus:ring-black/12 disabled:opacity-60">
+              <option value="active">Открыт</option>
+              <option value="blocked">Закрыт</option>
+            </select>
+            {form.stage === "left" && (
+              <p className="text-[11px] text-[#aaa] mt-1">Человек вышел из клуба — доступ откроется, когда его вернут кнопкой «Вернуть в клуб» на карточке</p>
+            )}
+          </div>
+
+          {/* Даты в клубе. createdAt для этого не годится: у импортированных
+              карточек он у всех один — день импорта */}
+          <div>
+            <label className="text-[11px] font-medium text-[#888] block mb-1">В клубе с</label>
+            <Input type="date" value={form.joinedAt} onChange={e => setForm({ ...form, joinedAt: e.target.value })} />
+          </div>
+
+          {/* Сотрудники тоже сидят в боте, но это не резиденты: членство с них
+              не спрашивают, и в списках клуба их нужно отличать. Модератор — наоборот,
+              резидент: роль добавляет плашку, членство остаётся */}
+          <div className="sm:col-span-2 flex gap-2">
+            <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isStaff}
+                onChange={e => setForm({ ...form, isStaff: e.target.checked })}
+                className="h-3.5 w-3.5 accent-[#111]"
+              />
+              <span className="text-[13px] text-[#111]">Сотрудник</span>
+            </label>
+            <label className="flex items-center gap-2 h-9 px-3 rounded-xl border border-black/10 bg-white/80 flex-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isModerator}
+                onChange={e => setForm({ ...form, isModerator: e.target.checked })}
+                className="h-3.5 w-3.5 accent-violet-600"
+              />
+              <span className="text-[13px] text-[#111]">Модератор</span>
+            </label>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="text-[11px] font-medium text-[#888] block mb-1">Telegram ID</label>
+            <Input value={form.telegramId} onChange={e => setForm({ ...form, telegramId: e.target.value })} placeholder="если известен — необязательно" />
+            <p className="text-[11px] text-[#aaa] mt-1">
+              Заполнять не нужно: резидент нажмёт ссылку-приглашение из карточки или поделится в боте телефоном, и ID подставится сам.
+            </p>
+          </div>
+        </div>
+      </Fold>
 
       <div className="sm:col-span-2 flex justify-end gap-2 pt-1">
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>Отмена</Button>

@@ -47,6 +47,15 @@ const nav = [
 type NavItem = { href: string; label: string; icon: React.ElementType };
 const isItem = (n: (typeof nav)[number]): n is NavItem => "href" in n;
 
+/** Пункты меню, доступные этому сотруднику. Аналитику открывает супер-админ */
+function visibleNav(role?: string, analytics?: boolean) {
+  return nav.filter(n => {
+    if (!isItem(n)) return true;
+    if (n.href === "/analytics") return role === "super_admin" || analytics === true;
+    return role === "super_admin" || !SUPER_ADMIN_ONLY.includes(n.href);
+  });
+}
+
 /**
  * Какой раздел подсветить. Полная карточка резидента живёт по адресу /users/…,
  * но открывают её из воронки, групп, кофе — и подсветка «Резиденты» сбивала:
@@ -73,9 +82,9 @@ async function logout() {
   window.location.href = "/login";
 }
 
-export function Sidebar({ role }: { role?: string } = {}) {
+export function Sidebar({ role, analytics }: { role?: string; analytics?: boolean } = {}) {
   const path = useActivePath();
-  const items = nav.filter(n => !isItem(n) || role === "super_admin" || !SUPER_ADMIN_ONLY.includes(n.href));
+  const items = visibleNav(role, analytics);
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -183,8 +192,8 @@ export function Sidebar({ role }: { role?: string } = {}) {
 }
 
 /* Mobile top bar — separate component */
-export function MobileTopBar({ role }: { role?: string } = {}) {
-  const items = nav.filter(n => !isItem(n) || role === "super_admin" || !SUPER_ADMIN_ONLY.includes(n.href));
+export function MobileTopBar({ role, analytics }: { role?: string; analytics?: boolean } = {}) {
+  const items = visibleNav(role, analytics);
   const [open, setOpen] = useState(false);
   const path = useActivePath();
 

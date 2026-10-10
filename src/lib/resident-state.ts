@@ -128,3 +128,17 @@ export function membershipFilterState(u: ResidentLike & { paidUntil: string | Da
 export function canToggleAccess(u: ResidentLike): boolean {
   return u.stage !== "left";
 }
+
+/**
+ * Платящий резидент — тот, у кого членство оплачено на сегодня.
+ *
+ * «Резидентов» раньше считали по всем карточкам в клубе, и в число попадали
+ * и те, кому членство не заводили, и должники, и приглашённые. Резидент клуба —
+ * это тот, кто платит: срок членства не истёк (в том числе «истекает» — он ещё
+ * оплачен). Остальные остаются в «всего» и видны фильтрами.
+ */
+export function isPaying(u: ResidentLike & { paidUntil: string | Date | null }, now = new Date()): boolean {
+  if (!tracksMembership(u)) return false;
+  const state = membershipState(u.paidUntil, now);
+  return state === "active" || state === "expiring";
+}

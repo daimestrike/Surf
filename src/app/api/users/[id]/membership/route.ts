@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { extendedUntil, parseUntilInput } from "@/lib/membership";
+import { parseUntilInput } from "@/lib/membership";
+import { extendMembership } from "@/lib/membership-ops";
 
 /** Имя администратора для записи в историю: он может уволиться, а история остаётся */
 async function adminName(id: string): Promise<string> {
@@ -37,26 +38,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const amount = Number.isFinite(Number(body.amount)) ? Math.max(0, Math.round(Number(body.amount))) : 0;
-  const until = extendedUntil(user.paidUntil, count);
-
-  const updated = await prisma.user.update({
-    where: { id },
-    data: { paidUntil: until, ...(tariffId ? { tariffId } : {}) },
-    include: { tariff: true },
-  });
-
-  await prisma.membershipLog.create({
-    data: {
-      userId: id,
-      from: user.paidUntil,
-      until,
-      months: count,
-      amount,
-      tariffId,
-      source: "manual",
-      adminName: await adminName(session.id),
-      note: String(body.note ?? "").trim(),
-    },
+  const updated = await extendMembership(id, {
+    months: count, tariffId, amount, note: String(body.note ?? "").trim(), adminName: await adminName(session.id),
   });
 
   return NextResponse.json(updated);

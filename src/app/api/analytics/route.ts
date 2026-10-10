@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildRevenue, type RevenueSource } from "@/lib/revenue";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessAnalytics } from "@/lib/auth";
 import { membershipState } from "@/lib/membership";
+import { isPaying } from "@/lib/resident-state";
 import { mskParts } from "@/lib/msk";
 import { stageLabel } from "@/lib/pipeline";
 
@@ -35,8 +36,8 @@ function lastMonths(n: number, now: Date): string[] {
 }
 
 export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const denied = await denyUnlessAnalytics();
+  if (denied) return denied;
 
   const now = new Date();
   const monthsBack = Math.min(24, Math.max(1, Number(req.nextUrl.searchParams.get("months")) || 6));
@@ -87,6 +88,9 @@ export async function GET(req: NextRequest) {
   const inClub = users.filter(u => u.stage !== "left" && u.status === "active");
   const stateOf = (u: (typeof users)[number]) => membershipState(u.paidUntil, now);
   const residents = {
+    /** Резиденты в собственном смысле — у кого членство оплачено на сегодня */
+    // Сотрудников в выборке нет (isStaff: false в запросе), Telegram ID для оплаты не важен
+    paying: users.filter(u => isPaying({ ...u, isStaff: false, telegramId: null }, now)).length,
     total: inClub.length,
     onboarding: inClub.filter(u => u.stage === "onboarding").length,
     active: inClub.filter(u => stateOf(u) === "active").length,
@@ -102,6 +106,19 @@ export async function GET(req: NextRequest) {
     bySource: countBy(inClub, u => ({ manual: "Вручную", excel: "Импорт", bot_group: "Из чата", bot_start: "Сам написал боту", sales: "Продажи" } as Record<string, string>)[u.source] ?? u.source),
     byField: countBy(inClub.filter(u => u.bizField), u => u.bizField!.trim()).slice(0, 12),
     leaveReasons: countBy(users.filter(u => u.stage === "left"), u => u.leftReason ?? "Не указана"),
+    // Численность клуба на конец каждого месяца: вошёл до этой даты и ещё не
+    // вышел. Вход — дата вступления, а без неё — дата карточки. Раньше это
+    // считалось в блоке кофе, а страница брала из резидентов — undefined
+    // ронял вкладку «Резиденты и группы» целиком
+    inClubByMonth: months.map(k => {
+      const [y, m] = k.split("-").map(Number);
+      const end = new Date(`${y + (m === 12 ? 1 : 0)}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01T00:00:00+03:00`);
+      const at = end > now ? now : end;
+      return {
+        key: k, label: monthLabel(k),
+        value: users.filter(u => (u.joinedAt ?? u.createdAt) < at && (!u.leftAt || u.leftAt >= at) && (u.stage !== "left" || u.leftAt)).length,
+      };
+    }),
     /** Кто не был ни на одном мероприятии за 90 дней и не писал боту — риск оттока */
     atRisk: inClub
       .filter(u => {
@@ -238,17 +255,6 @@ export async function GET(req: NextRequest) {
     proposed: coffee.filter(c => c.status === "proposed").length,
     avgRating: rated.length ? Math.round((rated.reduce((s, c) => s + (c.rating ?? 0), 0) / rated.length) * 10) / 10 : null,
     byMonth: byMonth(coffee.filter(c => c.status === "introduced"), c => c.introducedAt ?? c.createdAt),
-    // Численность клуба на конец каждого месяца: вошёл до этой даты и ещё не
-    // вышел. Вход — дата вступления, а без неё — дата карточки
-    inClubByMonth: months.map(k => {
-      const [y, m] = k.split("-").map(Number);
-      const end = new Date(`${y + (m === 12 ? 1 : 0)}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01T00:00:00+03:00`);
-      const at = end > now ? now : end;
-      return {
-        key: k, label: monthLabel(k),
-        value: users.filter(u => (u.joinedAt ?? u.createdAt) < at && (!u.leftAt || u.leftAt >= at) && (u.stage !== "left" || u.leftAt)).length,
-      };
-    }),
     residentsWithCoffee: pct(inClub.filter(u => [...u.coffeeAsA, ...u.coffeeAsB].some(c => c.status === "introduced")).length, inClub.length),
   };
   const openTasks = tasks.filter(t => !t.doneAt);
