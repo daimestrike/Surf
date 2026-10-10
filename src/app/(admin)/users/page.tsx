@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CardLink, useCards } from "@/components/admin/pipeline/card-provider";
+import { useCards } from "@/components/admin/pipeline/card-provider";
 import { SquareKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InviteLink } from "@/components/ui/invite-link";
@@ -13,17 +13,26 @@ import { MembershipBadge } from "@/components/ui/membership-badge";
 import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { UserForm, userFormValues, emptyUserForm, reasonOf, type UserFormValues } from "@/components/admin/user-form";
 import { QuickAddResident } from "@/components/admin/quick-add-resident";
-import { plural } from "@/lib/membership";
+import { membershipState, formatUntil, daysLeft, days } from "@/lib/membership";
 import {
   residentState, membershipFilterState, tracksMembership, canToggleAccess, isPaying,
   STATE_INFO, STATE_ORDER, IN_CLUB, type ResidentState,
 } from "@/lib/resident-state";
-import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, ChevronRight, Download, Ban, UserCheck, Briefcase, Link2, Shield } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, Download, Ban, UserCheck, Briefcase, Link2, Shield, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { formatDate } from "@/lib/utils";
 
 /** Фильтр «Кто»: все, платящие, все в клубе, одно состояние или модераторы */
 type Who = "all" | "paying" | "in_club" | "moderators" | ResidentState;
 const WHO_VALUES: readonly Who[] = ["all", "paying", "in_club", "moderators", ...STATE_ORDER];
+
+/** Вкладки над списком — самые частые значения «Кто». Остальные — в «Фильтрах» */
+const TABS: ReadonlyArray<readonly [Who, string, "warn" | undefined]> = [
+  ["paying", "Платят", undefined],
+  ["in_club", "В клубе", undefined],
+  ["invited", "Не вошли в бот", "warn"],
+  ["all", "Все карточки", undefined],
+];
 import { PageHelp } from "@/components/ui/page-help";
 
 interface JoinRequest {
@@ -137,65 +146,110 @@ function Stat({ n, label, tone }: { n: number; label: string; tone: string }) {
   );
 }
 
-function PageHeader({ count, total, inClub, paying, onShowPaying, onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
-  count: number; total: number; inClub: number; importing: boolean;
-  /** Резиденты в собственном смысле — у кого членство оплачено на сегодня */
-  paying: number; onShowPaying: () => void; fileRef: React.RefObject<HTMLInputElement | null>;
+/**
+ * Шапка: заголовок и одна главная кнопка. Раньше рядом стояли ещё четыре —
+ * ссылка в клуб, экспорт, импорт, добавить, — и на телефоне «Добавить»
+ * уезжала за край экрана. Редкие действия теперь в меню «⋯».
+ */
+function PageHeader({ onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
+  importing: boolean; fileRef: React.RefObject<HTMLInputElement | null>;
   onImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onExport: () => void; onCreate: () => void;
   hasClubLink: boolean; linkOpen: boolean; onToggleLink: () => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <div>
-        <div className="flex items-center gap-2">
-          <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Резиденты</h1>
-          <PageHelp
-            title="Резиденты"
-            description="Управление участниками бизнес-клуба. Здесь хранится база всех резидентов, их контакты и статусы."
-            sections={[
-              { icon: "👤", title: "Добавить резидента", body: "Нажмите «Добавить»: достаточно имени и одного контакта — телефона или @ника. Там же сразу выберите тариф и группу, а для новичка запустится внедрение. Анкету и юрлицо можно дописать в карточке позже." },
-              { icon: "📥", title: "Импорт из Excel", body: "Загрузите рабочий файл как есть — нужный лист и колонки система найдёт сама, а заголовки разделов и повторы отсеет. Перед записью покажет, кого заведёт и кого дополнит: спорные строки решаете вы." },
-              { icon: "📤", title: "Экспорт", body: "Скачайте текущую базу резидентов в формате Excel для работы вне системы." },
-              { icon: "✏️", title: "Редактирование", body: "Кликните на резидента чтобы открыть его карточку и внести изменения." },
-              { icon: "💳", title: "Сколько резидентов", body: "Резидент — тот, у кого членство оплачено на сегодня (в том числе истекающее). Это главное число в шапке; по клику — список платящих. Остальные карточки — в «всего»: должники, те, кому членство не заводили, сотрудники и вышедшие." },
-              { icon: "🏷️", title: "Кто есть кто", body: "У каждого человека одно состояние: «В клубе», «Внедрение», «Не вошёл в бот» (нужно отправить ссылку), «Доступ закрыт» (бот ему не отвечает, но из клуба он не выходил), «Вышел из клуба» или «Сотрудник». Вышедшие и сотрудники стоят в конце списка, и срок членства у них не считается." },
-              { icon: "🔍", title: "Поиск", body: "Используйте строку поиска для быстрого нахождения резидента по имени, телефону или username." },
-            ]}
-          />
-        </div>
-        {/* Резиденты — это те, кто платит. Раньше главным числом было «в клубе»,
-            и туда попадали и должники, и те, кому членство не заводили.
-            Остальные — в «всего»; число платящих — ссылка на их список */}
-        <p className="text-[12px] text-[#888] mt-0.5">
-          <button onClick={onShowPaying} className="font-semibold text-[#111] hover:underline underline-offset-2" title="Показать только платящих">
-            {paying} {plural(paying, "резидент платит", "резидента платят", "резидентов платят")}
-          </button>
-          {` · в клубе ${inClub} · всего ${total} ${plural(total, "карточка", "карточки", "карточек")}`}
-          {count !== total && ` · показано ${count}`}
-        </p>
+      <div className="flex items-center gap-2 min-w-0">
+        <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Резиденты</h1>
+        <PageHelp
+          title="Резиденты"
+          description="Управление участниками бизнес-клуба. Здесь хранится база всех резидентов, их контакты и статусы."
+          sections={[
+            { icon: "💳", title: "Сколько резидентов", body: "Резидент — тот, у кого членство оплачено на сегодня (в том числе истекающее). Вкладки над списком: «Платят», «В клубе» (все, кто не вышел), «Не вошли в бот» (нужно отправить ссылку) и «Все карточки»." },
+            { icon: "👤", title: "Добавить резидента", body: "Нажмите «Добавить»: достаточно имени и одного контакта — телефона или @ника. Там же сразу выберите тариф и группу, а для новичка запустится внедрение. Анкету и юрлицо можно дописать в карточке позже." },
+            { icon: "📥", title: "Импорт и экспорт", body: "В меню «⋯» рядом с «Добавить». Загрузите рабочий файл как есть — нужный лист и колонки система найдёт сама и перед записью покажет, кого заведёт и кого дополнит. Там же — выгрузка базы в Excel и общая ссылка в клуб." },
+            { icon: "✏️", title: "Действия с человеком", body: "Клик по строке открывает карточку. Кнопка «⋯» в строке — правка, модератор, сотрудник, доступ к боту и удаление." },
+            { icon: "🏷️", title: "Кто есть кто", body: "У каждого человека одно состояние: «В клубе», «Внедрение», «Не вошёл в бот», «Доступ закрыт» (бот ему не отвечает, но из клуба он не выходил), «Вышел из клуба» или «Сотрудник». Точнее отобрать — кнопкой «Фильтры» рядом с поиском." },
+          ]}
+        />
       </div>
-      <div className="flex items-center gap-1.5">
-        {/* Общая ссылка нужна раз в неделю, а занимала верх страницы при каждом
-            заходе — теперь она под кнопкой */}
-        {hasClubLink && (
-          <Button variant={linkOpen ? "secondary" : "ghost"} size="sm" onClick={onToggleLink} title="Общая ссылка-приглашение в клуб">
-            <Link2 className="h-3.5 w-3.5" />Ссылка в клуб
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" onClick={onExport} title="Экспорт в Excel">
-          <Download className="h-3.5 w-3.5" />
-        </Button>
+      <div className="flex items-center gap-1.5 shrink-0">
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onImport} className="hidden" />
-        <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={importing}>
-          {importing ? <div className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-          {importing ? "Импорт…" : "Excel"}
-        </Button>
-        <Button size="sm" onClick={onCreate}>
-          <Plus className="h-3.5 w-3.5" />Добавить
+        <Menu
+          trigger={
+            <Button variant="outline" size="icon" className="h-9 w-9" title="Импорт, экспорт, ссылка в клуб" disabled={importing}>
+              {importing
+                ? <div className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                : <MoreHorizontal className="h-4 w-4" />}
+            </Button>
+          }
+        >
+          <MenuItem icon={FileSpreadsheet} onSelect={() => fileRef.current?.click()} hint="Покажет, что изменится, до записи">
+            Загрузить из Excel
+          </MenuItem>
+          <MenuItem icon={Download} onSelect={onExport}>Скачать базу в Excel</MenuItem>
+          {hasClubLink && <>
+            <MenuSeparator />
+            <MenuItem icon={Link2} onSelect={onToggleLink} hint="Одна ссылка для всех — бот найдёт человека по телефону">
+              {linkOpen ? "Скрыть ссылку в клуб" : "Общая ссылка в клуб"}
+            </MenuItem>
+          </>}
+        </Menu>
+        <Button onClick={onCreate}>
+          <Plus className="h-4 w-4" />Добавить
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Ник или телефон — то, по чему с человеком связываются */
+const contactOf = (u: User) => (u.username ? `@${u.username}` : u.phone) || "";
+
+/** Кружок с инициалами. Зелёная точка — платит: главное, что про человека надо знать */
+function Avatar({ u }: { u: User }) {
+  return (
+    <div className="relative w-9 h-9 rounded-full bg-black/[0.06] flex items-center justify-center text-[12px] font-semibold text-[#3a3a3c] shrink-0">
+      {u.firstName[0]}{u.lastName?.[0] || ""}
+      {isPaying(u) && <span title="Членство оплачено" className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />}
+    </div>
+  );
+}
+
+/**
+ * Членство словами, а не значком: «до 12.03.2027», «осталось 5 дней»,
+ * «просрочено». У сотрудника и вышедшего срока нет — там прочерк, а не
+ * красное «просрочено», которое читалось бы как долг.
+ */
+function MembershipCell({ u }: { u: User }) {
+  if (!tracksMembership(u)) return <span className="text-[12px] text-[#c7c7cc]">{u.isStaff ? "не нужно" : "—"}</span>;
+  const state = membershipState(u.paidUntil);
+  if (state === "none" || !u.paidUntil) return <span className="text-[12px] text-[#aeaeb2]">не заведено</span>;
+  const left = daysLeft(u.paidUntil);
+  return (
+    <div className="leading-tight">
+      <p className={`text-[12px] font-medium ${state === "expired" ? "text-red-600" : state === "expiring" ? "text-amber-700" : "text-[#1d1d1f]"}`}>
+        {state === "expired" ? "просрочено" : `до ${formatUntil(u.paidUntil)}`}
+      </p>
+      <p className="text-[10.5px] text-[#aeaeb2]">
+        {state === "expired" ? `с ${formatUntil(u.paidUntil)}` : state === "expiring" ? (left === 0 ? "последний день" : `осталось ${days(left)}`) : "оплачено"}
+      </p>
+    </div>
+  );
+}
+
+/** Вкладка-счётчик над списком: главный вопрос «кого показать» — одним нажатием */
+function Tab({ on, onClick, label, n, tone }: { on: boolean; onClick: () => void; label: string; n: number; tone?: "warn" }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`shrink-0 flex items-baseline gap-1.5 rounded-xl px-3 py-2 text-[13px] transition-colors ${
+        on ? "bg-[#111] text-white" : "text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#111]"
+      }`}
+    >
+      <span className="font-medium">{label}</span>
+      <span className={`tabular-nums text-[12px] ${on ? "text-white/60" : tone === "warn" && n > 0 ? "text-amber-600" : "text-[#aeaeb2]"}`}>{n}</span>
+    </button>
   );
 }
 
@@ -311,8 +365,10 @@ export default function UsersPage() {
   const countIf = (group: keyof Filters, value: string) =>
     allUsers.filter(u => matches(u, { ...current, [group]: value })).length;
 
-  const inClubCount = allUsers.filter(u => IN_CLUB.includes(residentState(u))).length;
-  const payingCount = allUsers.filter(u => isPaying(u)).length;
+  /** Сколько тонких фильтров включено помимо вкладки — число на кнопке «Фильтры» */
+  const extraFilters = [profileFilter !== "all", dueFilter !== "all", !TABS.some(([k]) => k === whoFilter)].filter(Boolean).length;
+  // Включённый по ссылке фильтр должен быть виден, иначе непонятно, почему список короткий
+  const [filtersOpen, setFiltersOpen] = useState(() => extraFilters > 0);
   const anyFilter = profileFilter !== "all" || dueFilter !== "all" || whoFilter !== "all";
   const resetFilters = () => {
     setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all");
@@ -359,7 +415,7 @@ export default function UsersPage() {
   };
 
   // Перечитываем и после действий в карточке воронки: этап или группа могли смениться
-  const { version } = useCards();
+  const { version, openCard } = useCards();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [version]);
 
@@ -492,8 +548,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader count={users.length} total={allUsers.length} inClub={inClubCount} paying={payingCount}
-        onShowPaying={() => { resetFilters(); setWhoFilter("paying"); }} importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
+      <PageHeader importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
         hasClubLink={!!clubLink} linkOpen={linkOpen} onToggleLink={() => setLinkOpen(v => !v)} />
 
       {importResult && (
@@ -513,71 +568,88 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
-        <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск по имени, username, направлению…" className="pl-8" />
+      {/*
+        Вкладки — главный вопрос «кого показать», с числами. Они же заменили
+        строку «1 резидент платит · в клубе 57 · всего 58» под заголовком:
+        числа те же, но по ним можно нажать. Первая — платящие: это и есть
+        резиденты клуба
+      */}
+      <div className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-0.5">
+        {TABS.map(([key, label, tone]) => (
+          <Tab key={key} on={whoFilter === key} onClick={() => setWhoFilter(key)} label={label} n={countIf("who", key)} tone={tone} />
+        ))}
       </div>
 
-      {/*
-        Все четыре набора — одной строкой. Рядами кнопок они занимали пол-экрана,
-        а три ряда ещё и начинались с почти одинакового «Все · 72»: по кнопке
-        было не понять, что именно она сбрасывает. Здесь у каждого списка своя
-        подпись, а число рядом с вариантом — сколько людей останется, если его
-        выбрать.
-      */}
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterSelect
-          label="Анкета"
-          value={profileFilter}
-          onChange={setProfileFilter}
-          options={[
-            ["all", "Любая", null],
-            ["filled", "Заполнена", countIf("profile", "filled")],
-            ["empty", "Пустая", countIf("profile", "empty")],
-          ]}
-        />
+      {/* Поиск и фильтры одной строкой. Тонкие фильтры свёрнуты: нужны редко,
+          а три одинаковых выпадающих списка на виду сбивали с толку */}
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+            <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Имя, телефон, ник или направление" className="pl-8" />
+          </div>
+          <Button variant={filtersOpen || extraFilters > 0 ? "secondary" : "outline"} onClick={() => setFiltersOpen(v => !v)} className="shrink-0">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Фильтры</span>
+            {extraFilters > 0 && <span className="rounded-full bg-[#111] text-white text-[10px] min-w-4 h-4 px-1 flex items-center justify-center">{extraFilters}</span>}
+          </Button>
+        </div>
 
-        {/* Кто это для клуба. Первым — главный вопрос: кто в клубе, а кто
-            нет. Раньше на это отвечали два фильтра, «Статус» и «Роль», и
-            вышедший резидент числился «заблокированным» */}
-        <FilterSelect
-          label="Кто"
-          value={whoFilter}
-          onChange={setWhoFilter}
-          options={[
-            ["all", "Все", null],
-            ["paying", "Платят за членство", countIf("who", "paying")],
-            ["in_club", "Все в клубе", countIf("who", "in_club")],
-            ["moderators", "Модераторы", countIf("who", "moderators")],
-            ...STATE_ORDER.map(st => [st, STATE_INFO[st].plural, countIf("who", st)] as const),
-          ]}
-        />
+        {filtersOpen && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Кто это для клуба — подробно: модераторы, сотрудники, вышедшие.
+                Раньше на это отвечали два фильтра, «Статус» и «Роль», и
+                вышедший резидент числился «заблокированным» */}
+            <FilterSelect
+              label="Кто"
+              value={whoFilter}
+              onChange={setWhoFilter}
+              options={[
+                ["all", "Все", null],
+                ["paying", "Платят за членство", countIf("who", "paying")],
+                ["in_club", "Все в клубе", countIf("who", "in_club")],
+                ["moderators", "Модераторы", countIf("who", "moderators")],
+                ...STATE_ORDER.map(st => [st, STATE_INFO[st].plural, countIf("who", st)] as const),
+              ]}
+            />
 
-        {/* Кого звать продлеваться. Только среди тех, кто в клубе: у сотрудника
-            членства нет, а у вышедшего «просрочено» — не долг */}
-        <FilterSelect
-          label="Членство"
-          value={dueFilter}
-          onChange={setDueFilter}
-          options={[
-            ["all", "Любое", null],
-            // Раньше этого пункта не было, и люди с действующим членством
-            // не попадали ни в один вариант: 0 + 0 + 70 из 72
-            ["active", "Действует", countIf("due", "active")],
-            ["expiring", "Истекает", countIf("due", "expiring")],
-            ["expired", "Просрочено", countIf("due", "expired")],
-            ["none", "Не заведено", countIf("due", "none")],
-          ]}
-        />
+            {/* Кого звать продлеваться. Только среди тех, кто в клубе: у сотрудника
+                членства нет, а у вышедшего «просрочено» — не долг */}
+            <FilterSelect
+              label="Членство"
+              value={dueFilter}
+              onChange={setDueFilter}
+              options={[
+                ["all", "Любое", null],
+                // Раньше этого пункта не было, и люди с действующим членством
+                // не попадали ни в один вариант: 0 + 0 + 70 из 72
+                ["active", "Действует", countIf("due", "active")],
+                ["expiring", "Истекает", countIf("due", "expiring")],
+                ["expired", "Просрочено", countIf("due", "expired")],
+                ["none", "Не заведено", countIf("due", "none")],
+              ]}
+            />
 
-        {anyFilter && (
-          <button
-            onClick={resetFilters}
-            className="flex items-center gap-1 text-[12px] text-[#8e8e93] hover:text-[#1d1d1f] transition-colors px-1"
-          >
-            <X className="h-3 w-3" />Сбросить
-          </button>
+            <FilterSelect
+              label="Анкета"
+              value={profileFilter}
+              onChange={setProfileFilter}
+              options={[
+                ["all", "Любая", null],
+                ["filled", "Заполнена", countIf("profile", "filled")],
+                ["empty", "Пустая", countIf("profile", "empty")],
+              ]}
+            />
+
+            {anyFilter && (
+              <button
+                onClick={resetFilters}
+                className="flex items-center gap-1 text-[12px] text-[#8e8e93] hover:text-[#1d1d1f] transition-colors px-1"
+              >
+                <X className="h-3 w-3" />Сбросить
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -755,82 +827,82 @@ export default function UsersPage() {
               )}
             </div>
           ) : (
-            <div className="divide-y divide-black/[0.04]">
-              {users.map((u) => (
-                /* Строка ведёт в карточку: там вся история человека сразу,
-                   раньше вместо неё раскрывался куцый блок с той же анкетой */
-                <Link
-                  key={u.id}
-                  href={`/users/${u.id}?from=${encodeURIComponent(backHere())}`}
-                  className="group flex items-center gap-3 px-4 py-2.5 hover:bg-black/[0.02] transition-colors"
-                >
-                  <div className="w-8 h-8 rounded-full bg-black/6 flex items-center justify-center text-[12px] font-semibold shrink-0">
-                    {u.firstName[0]}{u.lastName?.[0] || ""}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-medium text-[#111] truncate">{u.firstName} {u.lastName}</p>
-                    {/* Одна строка под именем: направление, а без него — контакт.
-                        По направлению менеджер узнаёт человека; ник и телефон
-                        видны в карточке, на списке они только шумели */}
-                    <p className="text-[11px] text-[#999] truncate">
-                      {u.bizField || (u.username ? `@${u.username}` : u.phone) || <span className="text-[#c8c8c8]">анкета не заполнена</span>}
+            <>
+              {/* Колонки вместо меток в конце строки: справа было пустое поле
+                  и ряд непонятных иконок. Теперь там то, ради чего смотрят
+                  список — чем занимается, в каком состоянии, до когда оплачено */}
+              <div className="hidden md:grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] gap-x-4 px-4 py-2 border-b border-black/[0.05] text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">
+                <span>Резидент</span><span>Направление</span><span>Состояние</span><span>Членство</span><span />
+              </div>
+              <div className="divide-y divide-black/[0.04]">
+                {users.map(u => (
+                  <div key={u.id}
+                    className="group relative grid grid-cols-[minmax(0,1fr)_32px] md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-4 px-4 py-2.5 hover:bg-black/[0.02] transition-colors">
+                    {/* Вся строка ведёт в карточку: ссылка растянута на строку
+                        через after:, а меню «⋯» лежит поверх неё */}
+                    <Link href={`/users/${u.id}?from=${encodeURIComponent(backHere())}`}
+                      className="flex items-center gap-3 min-w-0 after:absolute after:inset-0 after:content-['']">
+                      <Avatar u={u} />
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 text-[13px] font-medium text-[#111]">
+                          <span className="truncate">{u.firstName} {u.lastName}</span>
+                          {u.isModerator && <ModeratorBadge className="shrink-0" />}
+                        </p>
+                        {/* На широком экране направление — своя колонка, под именем контакт.
+                            На телефоне колонок нет: под именем то, по чему узнают человека */}
+                        <p className="text-[11.5px] text-[#999] truncate">
+                          <span className="md:hidden">{u.bizField || contactOf(u) || "контактов нет"}</span>
+                          <span className="hidden md:inline">{contactOf(u) || <span className="text-[#c7c7cc]">контактов нет</span>}</span>
+                        </p>
+                        <div className="md:hidden flex flex-wrap items-center gap-1 mt-1 empty:hidden">
+                          <ResidentBadge user={u} quiet />
+                          {tracksMembership(u) && <MembershipBadge paidUntil={u.paidUntil} />}
+                        </div>
+                      </div>
+                    </Link>
+
+                    <p className="hidden md:block text-[12px] text-[#555] truncate" title={u.bizField ?? undefined}>
+                      {u.bizField || <span className="text-[#c7c7cc]">анкета не заполнена</span>}
                     </p>
-                  </div>
+                    <div className="hidden md:block"><ResidentBadge user={u} /></div>
+                    <div className="hidden md:block"><MembershipCell u={u} /></div>
 
-                  {/* Метки — только исключения: одно состояние человека и срок
-                      членства. Раньше у вышедшего висело сразу «вышел», «Заблок.»
-                      и красное «Просрочено» — три значка про одно событие */}
-                  <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                    {u.isModerator && <ModeratorBadge />}
-                    <ResidentBadge user={u} quiet />
-                    {tracksMembership(u) && <MembershipBadge paidUntil={u.paidUntil} />}
+                    <div className="relative z-10 flex justify-end">
+                      <Menu trigger={
+                        <button aria-label={`Действия: ${u.firstName} ${u.lastName ?? ""}`.trim()}
+                          className="w-8 h-8 flex items-center justify-center rounded-lg text-[#aeaeb2] hover:text-[#111] hover:bg-black/[0.06] data-[state=open]:bg-black/[0.06] data-[state=open]:text-[#111] transition-colors">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                      }>
+                        {!u.isStaff && (
+                          <MenuItem icon={SquareKanban} onSelect={() => openCard("user", u.id)} hint="Этап, группа и задачи — не уходя из списка">
+                            Быстрый просмотр
+                          </MenuItem>
+                        )}
+                        <MenuItem icon={Edit2} onSelect={() => openEdit(u)}>Редактировать</MenuItem>
+                        <MenuSeparator />
+                        <MenuItem icon={Shield} onSelect={() => patchUser(u, { isModerator: !u.isModerator }, "Не удалось изменить отметку")}>
+                          {u.isModerator ? "Снять «Модератор»" : "Сделать модератором"}
+                        </MenuItem>
+                        <MenuItem icon={Briefcase} onSelect={() => toggleStaff(u)}>
+                          {u.isStaff ? "Снять «Сотрудник»" : "Отметить сотрудником"}
+                        </MenuItem>
+                        {/* Вышедшему доступ открывают возвратом в клуб, а не этой кнопкой */}
+                        {canToggleAccess(u) && (
+                          <MenuItem icon={u.status === "active" ? Ban : UserCheck}
+                            onSelect={() => setStatus(u, u.status === "active" ? "blocked" : "active")}
+                            hint={u.status === "active" ? "Бот перестанет отвечать. Из клуба человек не выйдет" : undefined}>
+                            {u.status === "active" ? "Закрыть доступ к боту" : "Открыть доступ к боту"}
+                          </MenuItem>
+                        )}
+                        <MenuSeparator />
+                        <MenuItem icon={Trash2} danger onSelect={() => handleDelete(u)}>Удалить карточку</MenuItem>
+                      </Menu>
+                    </div>
                   </div>
-
-                  {/* Действия по наведению: на 60 строк по пять иконок, да ещё
-                      красная корзина в каждой, были главным шумом страницы.
-                      На телефоне наведения нет — там они видны всегда */}
-                  <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                    {!u.isStaff && (
-                      <CardLink kind="user" id={u.id} title="Открыть панель поверх списка: этап, группа, задачи"
-                        className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                        <SquareKanban className="h-3.5 w-3.5 text-[#999]" />
-                      </CardLink>
-                    )}
-                    <button onClick={e => { e.preventDefault(); openEdit(u); }}
-                      title="Редактировать"
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      <Edit2 className="h-3.5 w-3.5 text-[#999]" />
-                    </button>
-                    <button onClick={e => { e.preventDefault(); patchUser(u, { isModerator: !u.isModerator }, "Не удалось изменить отметку"); }}
-                      title={u.isModerator ? "Снять плашку «Модератор»" : "Отметить модератором"}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      <Shield className={`h-3.5 w-3.5 ${u.isModerator ? "text-violet-600" : "text-[#bbb]"}`} />
-                    </button>
-                    <button onClick={e => { e.preventDefault(); toggleStaff(u); }}
-                      title={u.isStaff ? "Снять отметку «сотрудник»" : "Отметить как сотрудника клуба"}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      <Briefcase className={`h-3.5 w-3.5 ${u.isStaff ? "text-[#111]" : "text-[#bbb]"}`} />
-                    </button>
-                    {/* Вышедшему доступ открывают возвратом в клуб, а не этой кнопкой */}
-                    {canToggleAccess(u) && (
-                      <button onClick={e => { e.preventDefault(); setStatus(u, u.status === "active" ? "blocked" : "active"); }}
-                        title={u.status === "active" ? "Закрыть доступ к боту — из клуба человек не выйдет, история сохранится" : "Открыть доступ к боту"}
-                        className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                        {u.status === "active"
-                          ? <Ban className="h-3.5 w-3.5 text-[#999]" />
-                          : <UserCheck className="h-3.5 w-3.5 text-emerald-600" />}
-                      </button>
-                    )}
-                    <button onClick={e => { e.preventDefault(); handleDelete(u); }}
-                      title="Удалить карточку"
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">
-                      <Trash2 className="h-3.5 w-3.5 text-[#bbb] hover:text-red-500" />
-                    </button>
-                  </div>
-                  <ChevronRight className="h-3.5 w-3.5 text-[#ccc] shrink-0" />
-                </Link>
-              ))}
-            </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}
