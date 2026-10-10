@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { SquareKanban, Search, Settings2, Loader2, ChevronDown, ChevronRight } from "lucide-react";
+import { SquareKanban, Search, Settings2, Loader2, ChevronDown, ChevronRight, Columns3, Rows3 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PageHelp } from "@/components/ui/page-help";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,31 @@ import { type BoardCard, type Column } from "@/components/admin/pipeline/types";
  * становится карточкой резидента. Всё остальное (группы, задачи, договоры,
  * диалоги) открывается из карточки, чтобы не бегать по разделам.
  */
+/**
+ * Вид доски: колонки слева направо или этапы сверху вниз. Одиннадцать колонок
+ * не помещаются в экран, и листать вбок неудобно — особенно колесом мыши и
+ * на ноутбуке. Выбор запоминается в браузере; без хранилища — до перезагрузки
+ */
+type View = "board" | "list";
+const VIEW_KEY = "pipeline-view";
+let memoryView: View = "board";
+const readView = (): View => {
+  try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : localStorage.getItem(VIEW_KEY) === "board" ? "board" : memoryView; }
+  catch { return memoryView; }
+};
+const subscribeView = (notify: () => void) => {
+  window.addEventListener("storage", notify);
+  window.addEventListener(VIEW_KEY, notify);
+  return () => { window.removeEventListener("storage", notify); window.removeEventListener(VIEW_KEY, notify); };
+};
+function saveView(v: View) {
+  memoryView = v;
+  try { localStorage.setItem(VIEW_KEY, v); } catch { /* приватный режим — останется в памяти */ }
+  window.dispatchEvent(new Event(VIEW_KEY));
+}
+
 export default function PipelinePage() {
+  const view = useSyncExternalStore(subscribeView, readView, () => "board" as View);
   const { board, reload, openCard, requestMove } = useCards();
   const [q, setQ] = useState("");
   const [groupId, setGroupId] = useState("");
@@ -142,13 +166,29 @@ export default function PipelinePage() {
           <option value="none">Без ответственного</option>
           {board.admins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
+        <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Вид доски">
+          {([["board", "Колонками", Columns3], ["list", "Списком", Rows3]] as const).map(([key, label, Icon]) => (
+            <button key={key} onClick={() => saveView(key)} title={key === "board" ? "Этапы слева направо" : "Этапы сверху вниз — листать вниз, а не вбок"}
+              className={cn("h-7 px-2 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+              <Icon className="h-3.5 w-3.5" /><span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
         <Link href="/pipeline/settings" className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 text-[12.5px] text-[#555] hover:bg-white">
           <Settings2 className="h-3.5 w-3.5" />Настройки
         </Link>
       </div>
 
+      {view === "list" && (
+        <ListView
+          work={work} terminal={terminal} byColumn={byColumn} over={over} dragging={dragging}
+          canDropOn={col => (dragging ? !!dropTarget(dragging, col) && col.key !== dragging.column : false)}
+          onPointerDown={startDrag}
+        />
+      )}
+
       {/* Доска */}
-      <div className="-mx-5 lg:-mx-6 px-5 lg:px-6 overflow-x-auto pb-3">
+      {view === "board" && <div className="-mx-5 lg:-mx-6 px-5 lg:px-6 overflow-x-auto pb-3">
         <div className="flex gap-3 min-w-max items-start">
           {work.map((col, i) => {
             const isBoundary = i > 0 && work[i - 1].side !== col.side;
@@ -205,8 +245,7 @@ export default function PipelinePage() {
             })}
           </div>
         </div>
-      </div>
-
+      </div>}
 
       {dragging && ghost && (
         <div className="fixed z-[60] pointer-events-none surface px-3 py-2 shadow-xl rotate-[2deg] w-[200px]" style={{ left: ghost.x + 12, top: ghost.y - 16 }}>
@@ -252,7 +291,88 @@ function ColumnView({
   );
 }
 
+/**
+ * Этапы сверху вниз: заявки, затем резиденты, внизу — отказ и выход.
+ * Карточки внутри этапа — сеткой. Пустой этап свёрнут в строку, но карточку
+ * на него бросить можно: перетаскивание то же, что на доске
+ */
+function ListView({ work, terminal, byColumn, over, dragging, canDropOn, onPointerDown }: {
+  work: Column[]; terminal: Column[]; byColumn: Map<string, BoardCard[]>;
+  over: string | null; dragging: BoardCard | null;
+  canDropOn: (col: Column) => boolean;
+  onPointerDown: (c: BoardCard, e: React.PointerEvent) => void;
+}) {
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [showTerminal, setShowTerminal] = useState(false);
+  const toggle = (key: string) => setClosed(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+
+  const stage = (col: Column) => {
+    const list = byColumn.get(col.key) ?? [];
+    const open = list.length > 0 && !closed.has(col.key);
+    return (
+      <section key={col.key} data-column={col.key}
+        className={cn("rounded-2xl transition-all", over === col.key ? "bg-black/[0.06] ring-2 ring-[#111]/20" : "bg-black/[0.025]", dragging && !canDropOn(col) && "opacity-40")}>
+        <button onClick={() => list.length && toggle(col.key)} className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left">
+          {list.length > 0
+            ? (open ? <ChevronDown className="h-3.5 w-3.5 text-[#aaa] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#aaa] shrink-0" />)
+            : <span className="w-3.5 shrink-0" />}
+          <span className={cn("text-[11.5px] font-semibold px-2 py-0.5 rounded-full shrink-0", col.tone)}>{col.label}</span>
+          <span className="text-[12px] text-[#999] tabular-nums shrink-0">{list.length}</span>
+          <span className="text-[11px] text-[#aaa] truncate hidden sm:block">{list.length ? col.hint : "пусто"}</span>
+        </button>
+        {open && (
+          <div className="px-2.5 pb-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {list.map(c => (
+              <PipelineCard key={c.kind + c.id} card={c} dragging={dragging?.id === c.id && dragging.kind === c.kind}
+                onPointerDown={e => onPointerDown(c, e)} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const leads = work.filter(c => c.side !== "user");
+  const users = work.filter(c => c.side === "user");
+  return (
+    <div className="space-y-5">
+      {([["Заявки", leads], ["Резиденты", users]] as const).map(([title, cols]) => {
+        if (!cols.length) return null;
+        const empty = cols.filter(c => !(byColumn.get(c.key)?.length));
+        return (
+          <div key={title} className="space-y-2">
+            <p className="text-[11px] uppercase tracking-wide text-[#aeaeb2] font-medium px-1">{title}</p>
+            {/* Пустые этапы — одной строкой плашек: семь пустых полос занимали
+                пол-экрана. Бросить карточку на плашку можно, как на колонку */}
+            {empty.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-1">
+                <span className="text-[11px] text-[#bbb] mr-0.5">пусто:</span>
+                {empty.map(col => (
+                  <span key={col.key} data-column={col.key} title={col.hint}
+                    className={cn("text-[11px] font-semibold px-2 py-1 rounded-full transition-all", col.tone,
+                      over === col.key && "ring-2 ring-[#111]/30 scale-105", dragging && !canDropOn(col) && "opacity-40")}>
+                    {col.label}
+                  </span>
+                ))}
+              </div>
+            )}
+            {cols.filter(c => byColumn.get(c.key)?.length).map(stage)}
+          </div>
+        );
+      })}
+      <div className="space-y-2">
+        <button onClick={() => setShowTerminal(s => !s)} className="flex items-center gap-1.5 text-[12px] text-[#888] hover:text-[#111] px-1">
+          {showTerminal ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          Отказ {byColumn.get("rejected")?.length ?? 0} · Вышли {byColumn.get("left")?.length ?? 0}
+        </button>
+        {(showTerminal || dragging) && terminal.map(stage)}
+      </div>
+    </div>
+  );
+}
+
 const HELP = [
+  { icon: "↕️", title: "Колонками или списком", body: "Переключатель вверху справа. «Списком» — этапы сверху вниз, листать вниз, а не вбок; перетаскивание работает так же. Выбор запоминается в этом браузере." },
   { icon: "🧭", title: "Слева заявки, справа резиденты", body: "Пунктирная линия — граница клуба. Заявка, перетянутая во «Внедрение», становится резидентом: заводится карточка, начисляется срок по тарифу, отправляется ссылка в клубного бота." },
   { icon: "🖱️", title: "Перетаскивание", body: "Тяните карточку в колонку. Отказ и выход спросят причину, встреча — дату. Колонка «Истекает» вычисляется по дате оплаты — в неё ничего не бросить, продлите членство в карточке." },
   { icon: "👤", title: "Ответственный", body: "У каждой карточки есть сотрудник. Передача — в карточке; если у сотрудника указан Telegram ID (в «Администраторах»), он получит уведомление." },
