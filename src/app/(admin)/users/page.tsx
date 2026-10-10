@@ -259,7 +259,8 @@ export default function UsersPage() {
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [adding, setAdding] = useState(false);
+  // ?add=1 — пришли по отсылке «Добавить резидента» из задачи
+  const [adding, setAdding] = useState(() => params.get("add") === "1");
   const [editing, setEditing] = useState<User | null>(null);
   const [form, setForm] = useState<UserFormValues>(emptyUserForm);
   const [importResult, setImportResult] = useState<{ created: number; updated: number; skipped: number; errors?: string[] } | null>(null);

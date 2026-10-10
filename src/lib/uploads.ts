@@ -10,7 +10,7 @@ import { isHttpUrl } from "./user-input";
  */
 
 /** Виды хранимых файлов — каждому свой подкаталог */
-export type UploadKind = "payments" | "proofs" | "dialogs" | "video-notes" | "documents";
+export type UploadKind = "payments" | "proofs" | "dialogs" | "video-notes" | "documents" | "tasks";
 
 /** Договоры и счета: PDF, DOCX, картинки */
 export const ALLOWED_DOCUMENT_TYPES: Record<string, string> = {
@@ -24,6 +24,25 @@ export const ALLOWED_DOCUMENT_TYPES: Record<string, string> = {
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 };
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Вложения задач: всё, что носят коллеге, — скриншоты, макеты, таблицы,
+ * презентации, архивы. Расширение берём из этого списка, а не из имени файла
+ */
+export const ALLOWED_TASK_FILE_TYPES: Record<string, string> = {
+  ...ALLOWED_DOCUMENT_TYPES,
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "text/plain": "txt",
+  "text/csv": "csv",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "application/zip": "zip",
+  "video/mp4": "mp4",
+  "audio/mpeg": "mp3",
+  "audio/ogg": "ogg",
+};
+export const MAX_TASK_FILE_BYTES = 25 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",

@@ -60,6 +60,9 @@ test("Объединение дублей", async t => {
     await prisma.stageLog.create({ data: { userId: del.id, from: "onboarding", to: "active" } });
     await prisma.task.create({ data: { userId: del.id, title: "Позвонить" } });
     await prisma.task.create({ data: { title: "Чужая задача", assigneeId: del.id } });
+    // Участник задач: в одной уже есть и оставшаяся карточка — дубля участия быть не должно
+    const shared = await prisma.task.create({ data: { title: "Общая", members: { create: [{ userId: del.id }, { userId: keep.id }] } } });
+    await prisma.task.create({ data: { title: "Только у дубля", members: { create: [{ userId: del.id }] } } });
     await prisma.mastermindRegistration.create({ data: { meetingId: meeting.id, userId: del.id } });
     await prisma.clubGroup.update({ where: { id: group.id }, data: { curatorId: del.id } });
     await prisma.user.update({ where: { id: other.id }, data: { assigneeId: del.id } });
@@ -95,6 +98,8 @@ test("Объединение дублей", async t => {
     assert.equal(await prisma.stageLog.count({ where: { userId: keep.id } }), 1);
     assert.equal(await prisma.task.count({ where: { userId: keep.id } }), 1);
     assert.equal(await prisma.task.count({ where: { assigneeId: keep.id } }), 1);
+    assert.equal(await prisma.taskMember.count({ where: { userId: keep.id } }), 2);
+    assert.equal(await prisma.taskMember.count({ where: { taskId: shared.id } }), 1);
     assert.equal(await prisma.mastermindRegistration.count({ where: { userId: keep.id } }), 1);
     assert.equal((await prisma.clubGroup.findUniqueOrThrow({ where: { id: group.id } })).curatorId, keep.id);
     assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: other.id } })).assigneeId, keep.id);
