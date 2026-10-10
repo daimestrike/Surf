@@ -71,7 +71,7 @@ export function onBoard(task: { boardId: string | null }, boardId: string, defau
  * заново по присланному списку — так не нужно изобретать дробные позиции.
  * Колонка «готово» ставит отметку выполнения, уход из неё — снимает
  */
-export async function moveTask(taskId: string, columnId: string, orderedIds: string[]) {
+export async function moveTask(taskId: string, columnId: string, orderedIds: string[], by = "") {
   const column = await prisma.taskColumn.findUnique({ where: { id: columnId } });
   if (!column) throw new Error("Колонка не найдена");
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { doneAt: true } });
@@ -83,6 +83,8 @@ export async function moveTask(taskId: string, columnId: string, orderedIds: str
       data: {
         boardId: column.boardId, columnId,
         doneAt: column.isDone ? (task.doneAt ?? new Date()) : null,
+        ...(column.isDone && !task.doneAt ? { doneBy: by } : {}),
+        ...(!column.isDone ? { doneBy: "" } : {}),
       },
     }),
     // Соседи тоже закрепляются в колонке: задачи автоматики стояли в ней
@@ -187,6 +189,16 @@ export function visibleWhere(scope: TaskScope) {
   if (scope.all) return {};
   if (!scope.staff) return { id: "__none__" };
   return { OR: [{ assigneeId: scope.staff.id }, { members: { some: { userId: scope.staff.id } } }] };
+}
+
+/**
+ * «Мои задачи»: где я ответственный или участник (через сотрудника, к
+ * которому привязан аккаунт) или которые я поставил сам
+ */
+export function mineWhere(session: { id: string }, scope: TaskScope) {
+  const or: Record<string, unknown>[] = [{ createdById: session.id }];
+  if (scope.staff) or.push({ assigneeId: scope.staff.id }, { members: { some: { userId: scope.staff.id } } });
+  return { OR: or };
 }
 
 export async function canTouch(scope: TaskScope, taskId: string): Promise<boolean> {

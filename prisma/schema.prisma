@@ -1177,6 +1177,10 @@ model Task {
   createdBy   String  @default("")
   /// Срочность: "urgent" — срочно, "normal" — обычно, "low" — не срочно
   priority    String  @default("normal")
+  /// Аккаунт панели, поставивший задачу: она у него в «Моих», даже если делает другой
+  createdById String  @default("")
+  /// Кто отметил выполненной — имя сотрудника панели. Пусто — отметила автоматика
+  doneBy      String  @default("")
 
   user     User?         @relation("TaskUser", fields: [userId], references: [id], onDelete: Cascade)
   lead     Lead?         @relation(fields: [leadId], references: [id], onDelete: Cascade)

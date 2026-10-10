@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { staffSelect, staffRef } from "@/lib/staff";
 import { notifyTaskAssignee, taskScope } from "@/lib/tasks";
-import { addMembers, columnOf, parseDue, parsePriority, listBoards, mentionedStaff, notifyMentioned, onBoard, visibleWhere } from "@/lib/task-board";
+import { addMembers, columnOf, mineWhere, parseDue, parsePriority, listBoards, mentionedStaff, notifyMentioned, onBoard, visibleWhere } from "@/lib/task-board";
 
 const personSelect = { id: true, firstName: true, lastName: true } as const;
 
@@ -33,8 +33,12 @@ export async function GET(req: NextRequest) {
       // Напоминания, которые бот шлёт резиденту, сотруднику делать не надо
       where: {
         forWhom: "manager",
-        ...(board.id === boards[0].id ? { OR: [{ boardId: board.id }, { boardId: null }] } : { boardId: board.id }),
-        ...visibleWhere(scope),
+        AND: [
+          board.id === boards[0].id ? { OR: [{ boardId: board.id }, { boardId: null }] } : { boardId: board.id },
+          visibleWhere(scope),
+          // ?mine=1 — «Мои задачи»; «Все» доступны супер-админу
+          q.get("mine") === "1" || !scope.all ? mineWhere(session, scope) : {},
+        ],
       },
       orderBy: [{ position: "asc" }, { createdAt: "desc" }],
       include: {
@@ -109,6 +113,7 @@ export async function POST(req: NextRequest) {
       position: -Date.now() / 1000,
       doneAt: column?.isDone ? new Date() : null,
       createdBy: by,
+      createdById: session.id,
       priority: parsePriority(b.priority) ?? "normal",
     },
   });

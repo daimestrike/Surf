@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Plus, Check, CalendarClock, MessageSquare, Paperclip, MoreHorizontal, Search, Pencil, Trash2,
-  ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, ListChecks, Flag, Columns3, CalendarRange, Undo2, CalendarX2, ExternalLink,
+  ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, ListChecks, Flag, Columns3, CalendarRange, Undo2, CalendarX2, ExternalLink, BarChart3, User, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { type PickableResident } from "@/components/admin/resident-picker";
 import { useCards } from "@/components/admin/pipeline/card-provider";
 import { useNow } from "@/components/admin/pipeline/types";
 import { TaskDialog, type Board, type BoardColumn, type Person, type Staff } from "@/components/admin/tasks/task-dialog";
+import { TaskStats } from "@/components/admin/tasks/task-stats";
 import { cn } from "@/lib/utils";
 import { mskParts } from "@/lib/msk";
 import { DUE_BUCKETS, PRIORITY_INFO, bucketOf, dueForBucket, hasTime, shiftDue, type DueBucket } from "@/lib/task-due";
@@ -169,6 +170,14 @@ export default function TasksPage() {
   const [scope, setScope] = useState<Scope | null>(null);
   const [q, setQ] = useState("");
   const [who, setWho] = useState("all");
+  /**
+   * Чьи задачи: у каждого по умолчанию свои — где он ответственный, участник
+   * или сам поставил. Супер-админ переключается на «Все» и «Статистику»
+   */
+  const [mode, setMode] = useState<"mine" | "all" | "stats">(() => {
+    const m = params.get("mode");
+    return m === "all" || m === "stats" ? m : "mine";
+  });
   /** Что показывать: все, только в работе, выполненные, просроченные, срочные */
   const [status, setStatus] = useState<Status>("all");
   /** Колонки доски или группы по срокам — там перетаскивание переносит срок */
@@ -191,10 +200,10 @@ export default function TasksPage() {
   }, []);
   const loadCards = useCallback(async () => {
     if (!board) return;
-    const r = await fetch(`/api/tasks?board=${board.id}`);
+    const r = await fetch(`/api/tasks?board=${board.id}${mode === "all" ? "" : "&mine=1"}`);
     if (r.ok) setCards(await r.json());
     setLoading(false);
-  }, [board]);
+  }, [board, mode]);
 
   useEffect(() => {
     loadBoards();
@@ -212,11 +221,12 @@ export default function TasksPage() {
     const p = new URLSearchParams();
     if (board && board.id !== boards[0]?.id) p.set("board", board.id);
     if (view === "due") p.set("view", "due");
+    if (mode !== "mine") p.set("mode", mode);
     if (openId) p.set("task", openId);
     const next = p.toString();
     if (next !== params.toString()) router.replace(next ? `/tasks?${next}` : "/tasks", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board?.id, openId, view]);
+  }, [board?.id, openId, view, mode]);
 
   // Фильтры по человеку и поиску — общие; статус считается поверх них,
   // чтобы числа на кнопках статуса были честными
@@ -358,7 +368,7 @@ export default function TasksPage() {
         <div className="flex items-center gap-2 mr-auto">
           <ListChecks className="h-5 w-5 text-[#111]" />
           <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Задачи</h1>
-          <span className="text-[12px] text-[#999]">{open} открыто{overdue ? <span className="text-red-600"> · {overdue} просрочено</span> : null}</span>
+          {mode !== "stats" && <span className="text-[12px] text-[#999]">{open} открыто{overdue ? <span className="text-red-600"> · {overdue} просрочено</span> : null}</span>}
           <PageHelp title="Задачи" description="Доски с колонками и карточками: кто, что и к какому сроку делает." sections={HELP} />
         </div>
         <div className="relative">
@@ -366,6 +376,16 @@ export default function TasksPage() {
           <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Поиск по задачам" className="h-8 pl-8 w-[190px] text-[12.5px]" />
         </div>
         {scope?.all && (
+          <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Чьи задачи">
+            {([["mine", "Мои", User], ["all", "Все задачи", Users], ["stats", "Статистика", BarChart3]] as const).map(([key, label, Icon]) => (
+              <button key={key} onClick={() => { setMode(key); if (key !== "all") setWho("all"); }}
+                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", mode === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+                <Icon className="h-3.5 w-3.5" />{label}
+              </button>
+            ))}
+          </div>
+        )}
+        {scope?.all && mode === "all" && (
           <select value={who} onChange={e => setWho(e.target.value)} className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]">
             <option value="all">Все сотрудники</option>
             <option value="none">Без ответственного</option>
@@ -375,7 +395,7 @@ export default function TasksPage() {
       </div>
 
       {/* Доски — вкладками; в меню доски — переименовать и удалить */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-black/[0.06]">
+      {mode !== "stats" && <div className="flex items-center gap-1 overflow-x-auto border-b border-black/[0.06]">
         {boards.map(b => (
           <button key={b.id} onClick={() => setBoardId(b.id)}
             className={cn("shrink-0 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors", b.id === board?.id ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#8e8e93] hover:text-[#111]")}>
@@ -390,10 +410,10 @@ export default function TasksPage() {
           </Menu>
         )}
         <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[12.5px] text-[#8e8e93] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
-      </div>
+      </div>}
 
       {/* Вид и статус: колонки или сроки; все, в работе, выполненные, просроченные, срочные */}
-      {!noAccess && (
+      {!noAccess && mode !== "stats" && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Вид">
             {([["board", "Колонки", Columns3], ["due", "По срокам", CalendarRange]] as const).map(([key, label, Icon]) => (
@@ -424,8 +444,16 @@ export default function TasksPage() {
         </div>
       )}
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-700">{error}</p>}
+      {/* Пустые «Мои» у супер-админа — скорее всего, задачи просто не на нём */}
+      {!loading && mode === "mine" && scope?.all && cards.length === 0 && (
+        <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12.5px] text-[#555]">
+          Здесь ваши задачи: где вы ответственный или участник и которые вы поставили. Задачи всей команды — <button onClick={() => setMode("all")} className="underline underline-offset-2">«Все задачи»</button>.
+        </p>
+      )}
 
-      {!board || loading ? (
+      {mode === "stats" && scope?.all ? (
+        <TaskStats onOpen={setOpenId} onPickPerson={id => { setMode("all"); setWho(id ?? "none"); }} />
+      ) : !board || loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>
       ) : !noAccess && view === "due" ? (
         <DueView cards={visible} now={now} over={over?.col ?? null} dragging={dragging}
@@ -546,6 +574,7 @@ function DueView({ cards, now, over, dragging, onPointerDown, onToggle, onPatch,
 }
 
 const HELP = [
+  { icon: "👤", title: "Мои и все задачи", body: "У каждого по умолчанию открыты «Мои» — задачи, где он ответственный или участник, и те, что он поставил сам. Супер-админ переключается на «Все задачи» (с фильтром по сотруднику) и «Статистику»: кто сколько выполнил, процент выполнения и в срок, что просрочено, среднее время и лента — кто что и когда закрыл." },
   { icon: "🗂️", title: "Доски и колонки", body: "Заведите доску на каждое направление — «Клуб», «Мероприятия», «Маркетинг». Колонки настраиваются в меню «⋯» у колонки: переименовать, сдвинуть, отметить «здесь — выполненные». Задачи, которые ставит система (внедрение, оплата), появляются на первой доске." },
   { icon: "🖱️", title: "Перетаскивание", body: "Тяните карточку в другую колонку или выше-ниже в своей. Перенос в колонку «готово» отмечает задачу выполненной. Кружок слева от названия — отметить быстро." },
   { icon: "@", title: "Упоминания и отсылки", body: "В описании и комментариях наберите @ — появится список: сотрудники (получат сообщение в Telegram и станут участниками), резиденты, заявки, мероприятия, группы, все страницы панели и готовые действия: «Создать рассылку», «Заканчивается членство», «Не вошли в бот»." },

@@ -43,7 +43,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Перетаскивание на доске: колонка и новый порядок карточек в ней
   if (typeof b.columnId === "string") {
-    try { await moveTask(id, b.columnId, Array.isArray(b.orderedIds) ? b.orderedIds.map(String) : []); }
+    try { await moveTask(id, b.columnId, Array.isArray(b.orderedIds) ? b.orderedIds.map(String) : [], await adminNameOf(session)); }
     catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 400 }); }
     return NextResponse.json({ ok: true });
   }
@@ -51,6 +51,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const data: Record<string, unknown> = {};
   if (typeof b.done === "boolean") {
     data.doneAt = b.done ? new Date() : null;
+    // Кто закрыл — для статистики «кто когда выполнял»
+    data.doneBy = b.done ? await adminNameOf(session) : "";
     // Колонку раскладка пересчитает сама: «готово» или первая рабочая
     data.columnId = null;
   }

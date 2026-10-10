@@ -21,6 +21,8 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "Task", column: "description", ddl: `ALTER TABLE "Task" ADD COLUMN "description" TEXT NOT NULL DEFAULT ''` },
   { table: "Task", column: "createdBy", ddl: `ALTER TABLE "Task" ADD COLUMN "createdBy" TEXT NOT NULL DEFAULT ''` },
   { table: "Task", column: "priority", ddl: `ALTER TABLE "Task" ADD COLUMN "priority" TEXT NOT NULL DEFAULT 'normal'` },
+  { table: "Task", column: "createdById", ddl: `ALTER TABLE "Task" ADD COLUMN "createdById" TEXT NOT NULL DEFAULT ''` },
+  { table: "Task", column: "doneBy", ddl: `ALTER TABLE "Task" ADD COLUMN "doneBy" TEXT NOT NULL DEFAULT ''` },
 ];
 
 /**
