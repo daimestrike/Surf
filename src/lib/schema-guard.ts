@@ -20,6 +20,7 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "Task", column: "position", ddl: `ALTER TABLE "Task" ADD COLUMN "position" REAL NOT NULL DEFAULT 0` },
   { table: "Task", column: "description", ddl: `ALTER TABLE "Task" ADD COLUMN "description" TEXT NOT NULL DEFAULT ''` },
   { table: "Task", column: "createdBy", ddl: `ALTER TABLE "Task" ADD COLUMN "createdBy" TEXT NOT NULL DEFAULT ''` },
+  { table: "Task", column: "priority", ddl: `ALTER TABLE "Task" ADD COLUMN "priority" TEXT NOT NULL DEFAULT 'normal'` },
 ];
 
 /**

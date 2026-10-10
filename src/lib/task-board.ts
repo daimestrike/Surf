@@ -125,6 +125,9 @@ export function parseDue(v: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+export const PRIORITIES = ["urgent", "normal", "low"] as const;
+export const parsePriority = (v: unknown) => (PRIORITIES as readonly string[]).includes(String(v)) ? String(v) : null;
+
 // ── Отсылки @ ─────────────────────────────────────────────────────────────────
 
 /**

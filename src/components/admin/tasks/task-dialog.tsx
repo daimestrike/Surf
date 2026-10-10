@@ -9,6 +9,7 @@ import { ResidentPicker, type PickableResident } from "@/components/admin/reside
 import { cn } from "@/lib/utils";
 import { toMskInputValue } from "@/lib/msk";
 import { useNow } from "@/components/admin/pipeline/types";
+import { PRIORITY_INFO, dueForBucket, shiftDue } from "@/lib/task-due";
 import { fromTokens, toTokens, type Ref } from "@/lib/task-ref-format";
 import { MentionInput, MentionHint, type MentionInputHandle } from "./mention-input";
 import { RefText } from "./ref-text";
@@ -21,7 +22,7 @@ interface TaskFile { id: string; file: string; name: string; mime: string; size:
 interface Comment { id: string; authorName: string; authorId: string; body: string; createdAt: string; files: TaskFile[] }
 interface Detail {
   id: string; title: string; description: string; message: string; kind: string; dueAt: string | null; doneAt: string | null;
-  createdAt: string; createdBy: string; boardId: string | null; columnId: string | null;
+  createdAt: string; createdBy: string; boardId: string | null; columnId: string | null; priority: string;
   user: (Person & { stage: string }) | null; lead: Person | null;
   assignee: Staff | null; members: Person[]; files: TaskFile[]; comments: Comment[];
   canManage: boolean; me: string;
@@ -289,11 +290,35 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </Side>
+          <Side label="Срочность">
+            <div className="flex rounded-lg border border-black/10 p-0.5">
+              {(["urgent", "normal", "low"] as const).map(p => (
+                <button key={p} onClick={() => p !== t.priority && patch({ priority: p })}
+                  className={cn("flex-1 h-7 rounded-md text-[11.5px] transition-colors",
+                    t.priority === p ? (p === "urgent" ? "bg-red-600 text-white" : p === "low" ? "bg-sky-600 text-white" : "bg-[#111] text-white") : "text-[#6e6e73] hover:bg-black/[0.04]")}>
+                  {PRIORITY_INFO[p].label}
+                </button>
+              ))}
+            </div>
+          </Side>
           <Side label="Срок">
             <input type="datetime-local" className={cn(SELECT, overdue && "border-red-300 text-red-600")}
               value={t.dueAt ? toMskInputValue(t.dueAt) : ""}
               onChange={e => patch({ dueAt: e.target.value || null })} />
             {overdue && <p className="text-[10.5px] text-red-600">просрочено</p>}
+            {/* Перенос в одно нажатие — время суток сохраняется */}
+            <div className="flex flex-wrap gap-1">
+              {([
+                ["Сегодня", () => dueForBucket("today", t.dueAt)],
+                ["Завтра", () => dueForBucket("tomorrow", t.dueAt)],
+                ["+3 дня", () => shiftDue(t.dueAt, 3)],
+                ["+неделя", () => shiftDue(t.dueAt, 7)],
+              ] as const).map(([label, value]) => (
+                <button key={label} onClick={() => patch({ dueAt: value() })}
+                  className="h-6 px-2 rounded-md bg-black/[0.04] text-[11px] text-[#555] hover:bg-black/[0.08]">{label}</button>
+              ))}
+              {t.dueAt && <button onClick={() => patch({ dueAt: null })} className="h-6 px-2 rounded-md text-[11px] text-[#aeaeb2] hover:text-red-600">Без срока</button>}
+            </div>
           </Side>
           <Side label="Участники">
             <div className="flex flex-wrap gap-1">

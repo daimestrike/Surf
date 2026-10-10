@@ -43,3 +43,31 @@ test("поиск — по началу слова, без регистра", () 
   assert.ok(refMatches(expiring, "продл"));
   assert.ok(refMatches(ACTION_REFS.find(r => r.href === "/broadcasts?new=1")!, "расс"));
 });
+
+test("сроки: группы по московскому календарю", async () => {
+  const { bucketOf } = await import("../src/lib/task-due");
+  // Суббота 10.10.2026, 10:00 МСК
+  const now = new Date("2026-10-10T07:00:00Z");
+  assert.equal(bucketOf(null, now), "none");
+  assert.equal(bucketOf("2026-10-10T06:00:00Z", now), "overdue");
+  assert.equal(bucketOf("2026-10-10T18:00:00Z", now), "today");
+  assert.equal(bucketOf("2026-10-11T18:00:00Z", now), "tomorrow");
+  assert.equal(bucketOf("2026-10-13T18:00:00Z", now), "nextweek");
+  assert.equal(bucketOf("2026-10-25T18:00:00Z", now), "later");
+});
+
+test("перенос: время суток сохраняется, неделя кончилась — в неё не бросить", async () => {
+  const { dueForBucket, shiftDue } = await import("../src/lib/task-due");
+  const now = new Date("2026-10-10T07:00:00Z"); // суббота
+  const meeting = "2026-10-08T12:00:00Z"; // четверг, 15:00 МСК
+  assert.equal(dueForBucket("today", meeting, now), "2026-10-10T15:00");
+  assert.equal(dueForBucket("tomorrow", null, now), "2026-10-11T21:00");
+  assert.equal(dueForBucket("week", null, now), undefined);
+  assert.equal(dueForBucket("nextweek", null, now), "2026-10-12T21:00");
+  assert.equal(dueForBucket("none", meeting, now), null);
+  assert.equal(dueForBucket("overdue", meeting, now), undefined);
+  // В среду «эта неделя» — пятница
+  assert.equal(dueForBucket("week", null, new Date("2026-10-07T07:00:00Z")), "2026-10-09T21:00");
+  // +1 день от просроченного срока считается от сегодня
+  assert.equal(shiftDue(meeting, 1, now), "2026-10-11T15:00");
+});

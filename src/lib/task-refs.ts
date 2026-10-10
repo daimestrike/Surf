@@ -7,7 +7,7 @@
  * истекает членство. Так задачей можно назначить любую работу в панели.
  */
 
-export type RefKind = "staff" | "resident" | "lead" | "page" | "action" | "filter" | "event" | "group" | "mastermind" | "broadcast";
+export type RefKind = "staff" | "resident" | "lead" | "page" | "action" | "filter" | "stat" | "event" | "group" | "mastermind" | "broadcast";
 
 export interface RefOption {
   kind: RefKind; label: string; href: string; hint?: string;
@@ -16,7 +16,7 @@ export interface RefOption {
 }
 
 export const REF_KIND_LABEL: Record<RefKind, string> = {
-  staff: "Сотрудники", resident: "Резиденты", lead: "Заявки", action: "Действия", filter: "Списки",
+  staff: "Сотрудники", resident: "Резиденты", lead: "Заявки", action: "Действия", filter: "Списки", stat: "Статистика — цифра на сегодня",
   page: "Страницы", event: "Мероприятия", group: "Группы", mastermind: "Мастермайнды", broadcast: "Рассылки",
 };
 
@@ -26,7 +26,11 @@ export const PAGE_REFS: RefOption[] = [
   { kind: "page", label: "Воронка", href: "/pipeline" },
   { kind: "page", label: "Задачи", href: "/tasks" },
   { kind: "page", label: "Диалоги", href: "/dialogs" },
-  { kind: "page", label: "Аналитика", href: "/analytics" },
+  { kind: "page", label: "Аналитика", href: "/analytics", keywords: "статистика отчёт" },
+  { kind: "page", label: "Аналитика · Выручка", href: "/analytics?tab=revenue", keywords: "статистика деньги оплаты доход" },
+  { kind: "page", label: "Аналитика · Воронка продаж", href: "/analytics?tab=funnel", keywords: "статистика заявки конверсия" },
+  { kind: "page", label: "Аналитика · Мероприятия", href: "/analytics?tab=events", keywords: "статистика посещаемость" },
+  { kind: "page", label: "Аналитика · Резиденты и группы", href: "/analytics?tab=residents", keywords: "статистика удержание отток" },
   { kind: "page", label: "Счета и оплаты", href: "/finance" },
   { kind: "page", label: "Резиденты", href: "/users" },
   { kind: "page", label: "Группы", href: "/club-groups" },

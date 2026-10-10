@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, canSeeAnalytics } from "@/lib/auth";
+import { statRefs } from "@/lib/task-stats";
 import { STATIC_REFS, matchesQuery, refMatches, type RefOption } from "@/lib/task-refs";
 
 const name = (p: { firstName: string; lastName: string | null }) => `${p.firstName} ${p.lastName ?? ""}`.trim();
@@ -18,14 +19,17 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 60);
   const hit = (text: string) => !q || matchesQuery(text, q);
+  // Ссылки на аналитику и цифры выручки — только тем, кому она открыта
+  const analytics = await canSeeAnalytics(session);
 
-  const [people, leads, events, groups, meetings, broadcasts] = await Promise.all([
+  const [people, leads, events, groups, meetings, broadcasts, stats] = await Promise.all([
     prisma.user.findMany({ where: { isDuplicate: false }, select: { id: true, firstName: true, lastName: true, username: true, bizField: true, stage: true, isStaff: true }, orderBy: { firstName: "asc" } }),
     q ? prisma.lead.findMany({ where: { status: { notIn: ["paid", "rejected"] } }, select: { id: true, firstName: true, lastName: true, username: true }, orderBy: { createdAt: "desc" }, take: 500 }) : [],
     q ? prisma.event.findMany({ select: { id: true, title: true, date: true }, orderBy: { date: "desc" }, take: 300 }) : [],
     q ? prisma.clubGroup.findMany({ where: { isActive: true }, select: { id: true, name: true } }) : [],
     q ? prisma.mastermindMeeting.findMany({ select: { id: true, title: true, date: true }, orderBy: { date: "desc" }, take: 200 }) : [],
     q ? prisma.broadcast.findMany({ select: { id: true, name: true }, orderBy: { createdAt: "desc" }, take: 200 }) : [],
+    statRefs(q, analytics),
   ]);
   const day = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: "Europe/Moscow" });
   const personHit = (p: { firstName: string; lastName: string | null; username?: string | null }) => hit(`${name(p)} ${p.username ?? ""}`);
@@ -37,7 +41,8 @@ export async function GET(req: NextRequest) {
       .map(r => ({ kind: "resident" as const, label: name(r), href: `/users/${r.id}`, hint: r.stage === "left" ? "вышел из клуба" : r.bizField ?? undefined })),
     ...leads.filter(personHit).slice(0, 5)
       .map(l => ({ kind: "lead" as const, label: name(l), href: `/pipeline?card=lead:${l.id}`, hint: "заявка в воронке" })),
-    ...STATIC_REFS.filter(r => (q ? refMatches(r, q) : r.kind !== "page")),
+    ...stats,
+    ...STATIC_REFS.filter(r => (q ? refMatches(r, q) : r.kind !== "page") && (analytics || !r.href.startsWith("/analytics"))),
     ...events.filter(e => hit(e.title)).slice(0, 5).map(e => ({ kind: "event" as const, label: e.title, href: "/events", hint: day(e.date) })),
     ...groups.filter(g => hit(g.name)).slice(0, 5).map(g => ({ kind: "group" as const, label: g.name, href: "/club-groups" })),
     ...meetings.filter(m => hit(m.title)).slice(0, 5).map(m => ({ kind: "mastermind" as const, label: m.title, href: "/mastermind", hint: day(m.date) })),

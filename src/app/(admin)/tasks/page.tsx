@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Plus, Check, CalendarClock, MessageSquare, Paperclip, MoreHorizontal, Search, Pencil, Trash2,
-  ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, ListChecks,
+  ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, ListChecks, Flag, Columns3, CalendarRange, Undo2, CalendarX2, ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,11 +16,12 @@ import { useNow } from "@/components/admin/pipeline/types";
 import { TaskDialog, type Board, type BoardColumn, type Person, type Staff } from "@/components/admin/tasks/task-dialog";
 import { cn } from "@/lib/utils";
 import { mskParts } from "@/lib/msk";
+import { DUE_BUCKETS, PRIORITY_INFO, bucketOf, dueForBucket, hasTime, shiftDue, type DueBucket } from "@/lib/task-due";
 
 interface Scope { role: string; all: boolean; staff: { id: string; name: string } | null }
 interface Card {
   id: string; title: string; kind: string; dueAt: string | null; doneAt: string | null; createdAt: string;
-  column: string | null; position: number; description: string;
+  column: string | null; position: number; description: string; priority: string;
   assignee: Staff | null; user: Person | null; lead: Person | null; members: Person[];
   _count: { comments: number; files: number };
 }
@@ -36,8 +37,7 @@ function Due({ iso, done, now }: { iso: string; done: boolean; now: number }) {
   const today = mskDay(new Date(now));
   const day = mskDay(d);
   const p = mskParts(d);
-  const hasTime = !(p.hours === 21 && p.minutes === 0) && !(p.hours === 23 && p.minutes === 59);
-  const time = hasTime ? ` ${String(p.hours).padStart(2, "0")}:${String(p.minutes).padStart(2, "0")}` : "";
+  const time = hasTime(d) ? ` ${String(p.hours).padStart(2, "0")}:${String(p.minutes).padStart(2, "0")}` : "";
   const text = day === today ? `сегодня${time}` : day === today + 1 ? `завтра${time}` : `${d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" })}${time}`;
   const overdue = !done && d.getTime() < now;
   return (
@@ -52,16 +52,44 @@ function Avatar({ name, className }: { name: string; className?: string }) {
   return <span title={name} className={cn("h-6 w-6 rounded-full bg-[#111] text-white text-[9.5px] font-semibold flex items-center justify-center ring-2 ring-white", className)}>{initials(name)}</span>;
 }
 
-function TaskCard({ t, dragging, now, onPointerDown, onToggle }: {
+/** Быстрые действия с карточкой — без открытия окна: срок, срочность, готово */
+function CardMenu({ t, onPatch, onOpen }: { t: Card; onPatch: (body: Record<string, unknown>) => void; onOpen: () => void }) {
+  return (
+    <Menu trigger={
+      <button onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label="Быстрые действия"
+        className="h-6 w-6 shrink-0 flex items-center justify-center rounded-md text-[#aeaeb2] opacity-0 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100 hover:bg-black/[0.05] hover:text-[#111]">
+        <MoreHorizontal className="h-3.5 w-3.5" />
+      </button>
+    }>
+      <MenuItem icon={ExternalLink} onSelect={onOpen}>Открыть</MenuItem>
+      <MenuItem icon={t.doneAt ? Undo2 : Check} onSelect={() => onPatch({ done: !t.doneAt })}>{t.doneAt ? "Вернуть в работу" : "Выполнено"}</MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={CalendarClock} onSelect={() => onPatch({ dueAt: dueForBucket("today", t.dueAt) })}>Срок: сегодня</MenuItem>
+      <MenuItem icon={CalendarClock} onSelect={() => onPatch({ dueAt: dueForBucket("tomorrow", t.dueAt) })}>Срок: завтра</MenuItem>
+      <MenuItem icon={CalendarClock} onSelect={() => onPatch({ dueAt: shiftDue(t.dueAt, 7) })} hint={t.dueAt ? "на неделю позже прежнего срока" : undefined}>Перенести на неделю</MenuItem>
+      {t.dueAt && <MenuItem icon={CalendarX2} onSelect={() => onPatch({ dueAt: null })}>Убрать срок</MenuItem>}
+      <MenuSeparator />
+      {(["urgent", "normal", "low"] as const).filter(p => p !== (t.priority || "normal")).map(p => (
+        <MenuItem key={p} icon={Flag} onSelect={() => onPatch({ priority: p })}>{PRIORITY_INFO[p].label}</MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
+function TaskCard({ t, dragging, now, onPointerDown, onToggle, onPatch, onOpen }: {
   t: Card; dragging: boolean; now: number;
   onPointerDown: (e: React.PointerEvent) => void; onToggle: () => void;
+  onPatch: (body: Record<string, unknown>) => void; onOpen: () => void;
 }) {
   const done = !!t.doneAt;
+  const priority = PRIORITY_INFO[t.priority] ? t.priority : "normal";
   const who = t.user ?? t.lead;
   const people = [t.assignee?.name, ...t.members.map(personName).filter(n => n !== t.assignee?.name)].filter(Boolean) as string[];
   return (
     <div data-task={t.id} onPointerDown={onPointerDown}
       className={cn("group rounded-xl bg-white border border-black/[0.06] p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer select-none touch-none transition-shadow hover:shadow-[0_2px_8px_rgba(0,0,0,0.08)]",
+        // Срочная — с красной кромкой: её видно в колонке издалека
+        priority === "urgent" && !done && "border-l-[3px] border-l-red-500",
         dragging && "opacity-30")}>
       <div className="flex items-start gap-2">
         <button onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggle(); }}
@@ -71,9 +99,15 @@ function TaskCard({ t, dragging, now, onPointerDown, onToggle }: {
           {done && <Check className="h-2.5 w-2.5" />}
         </button>
         <p className={cn("min-w-0 flex-1 text-[13px] leading-snug break-words", done ? "text-[#aeaeb2] line-through" : "text-[#111]")}>{t.title}</p>
+        <CardMenu t={t} onPatch={onPatch} onOpen={onOpen} />
       </div>
-      {(who || t.dueAt || t._count.comments > 0 || t._count.files > 0 || KIND_LABEL[t.kind] || people.length > 0 || t.description) && (
+      {(who || t.dueAt || t._count.comments > 0 || t._count.files > 0 || KIND_LABEL[t.kind] || people.length > 0 || priority !== "normal") && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-6">
+          {priority !== "normal" && !done && (
+            <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium", PRIORITY_INFO[priority].tone)}>
+              <Flag className="h-3 w-3" />{PRIORITY_INFO[priority].label}
+            </span>
+          )}
           {t.dueAt && <Due iso={t.dueAt} done={done} now={now} />}
           {who && <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700 truncate"><UserRound className="h-3 w-3 shrink-0" />{personName(who)}</span>}
           {KIND_LABEL[t.kind] && <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] text-violet-700">{KIND_LABEL[t.kind]}</span>}
@@ -135,6 +169,10 @@ export default function TasksPage() {
   const [scope, setScope] = useState<Scope | null>(null);
   const [q, setQ] = useState("");
   const [who, setWho] = useState("all");
+  /** Что показывать: все, только в работе, выполненные, просроченные, срочные */
+  const [status, setStatus] = useState<Status>("all");
+  /** Колонки доски или группы по срокам — там перетаскивание переносит срок */
+  const [view, setView] = useState<"board" | "due">(() => (params.get("view") === "due" ? "due" : "board"));
   const [openId, setOpenId] = useState<string | null>(() => params.get("task"));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -173,18 +211,25 @@ export default function TasksPage() {
   useEffect(() => {
     const p = new URLSearchParams();
     if (board && board.id !== boards[0]?.id) p.set("board", board.id);
+    if (view === "due") p.set("view", "due");
     if (openId) p.set("task", openId);
     const next = p.toString();
     if (next !== params.toString()) router.replace(next ? `/tasks?${next}` : "/tasks", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board?.id, openId]);
+  }, [board?.id, openId, view]);
 
-  const visible = useMemo(() => {
+  // Фильтры по человеку и поиску — общие; статус считается поверх них,
+  // чтобы числа на кнопках статуса были честными
+  const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return cards.filter(t =>
       (!needle || t.title.toLowerCase().includes(needle) || t.description.toLowerCase().includes(needle) || (t.user && personName(t.user).toLowerCase().includes(needle))) &&
       (who === "all" || (who === "none" ? !t.assignee : t.assignee?.id === who || t.members.some(m => m.id === who))));
   }, [cards, q, who]);
+  const isOverdue = (t: Card) => !t.doneAt && !!t.dueAt && new Date(t.dueAt).getTime() < now;
+  const statusOk = (t: Card, st: Status) =>
+    st === "all" ? true : st === "open" ? !t.doneAt : st === "done" ? !!t.doneAt : st === "overdue" ? isOverdue(t) : !t.doneAt && t.priority === "urgent";
+  const visible = filtered.filter(t => statusOk(t, status));
 
   const byColumn = useMemo(() => {
     const m = new Map<string, Card[]>();
@@ -206,6 +251,7 @@ export default function TasksPage() {
   };
 
   const toggle = async (t: Card) => { if (await api(`/api/tasks/${t.id}`, "PATCH", { done: !t.doneAt })) await loadCards(); };
+  const patchCard = async (t: Card, body: Record<string, unknown>) => { if (await api(`/api/tasks/${t.id}`, "PATCH", body)) await loadCards(); };
 
   /**
    * Перетаскивание на pointer-событиях, как на доске воронки: работает и на
@@ -214,6 +260,9 @@ export default function TasksPage() {
    */
   const startDrag = (t: Card, e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    // Нажатие в выпадающем меню карточки долетает сюда через портал — это не перетаскивание
+    if (!(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
+    const mode = view;
     const startX = e.clientX, startY = e.clientY;
     let active = false;
     let target: { col: string; index: number } | null = null;
@@ -243,6 +292,15 @@ export default function TasksPage() {
       if (!active) { setOpenId(t.id); return; }
       setDragging(null); setOver(null); setGhost(null);
       if (!target || !board) return;
+      // По срокам: группа задаёт новую дату, время суток сохраняется
+      if (mode === "due") {
+        const bucket = target.col as DueBucket;
+        if (bucket === bucketOf(t.dueAt, new Date())) return;
+        const dueAt = dueForBucket(bucket, t.dueAt);
+        if (dueAt === undefined) return;
+        await patchCard(t, { dueAt });
+        return;
+      }
       const col = board.columns.find(c => c.id === target!.col);
       if (!col) return;
       const rest = cardsRef.current.filter(c => c.column === col.id && c.id !== t.id).sort((a, b) => a.position - b.position);
@@ -291,8 +349,8 @@ export default function TasksPage() {
   };
 
   const noAccess = scope && !scope.all && !scope.staff;
-  const open = visible.filter(t => !t.doneAt).length;
-  const overdue = visible.filter(t => !t.doneAt && t.dueAt && new Date(t.dueAt).getTime() < now).length;
+  const open = filtered.filter(t => !t.doneAt).length;
+  const overdue = filtered.filter(isOverdue).length;
 
   return (
     <div className="space-y-4">
@@ -334,6 +392,32 @@ export default function TasksPage() {
         <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[12.5px] text-[#8e8e93] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
       </div>
 
+      {/* Вид и статус: колонки или сроки; все, в работе, выполненные, просроченные, срочные */}
+      {!noAccess && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Вид">
+            {([["board", "Колонки", Columns3], ["due", "По срокам", CalendarRange]] as const).map(([key, label, Icon]) => (
+              <button key={key} onClick={() => setView(key)}
+                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+                <Icon className="h-3.5 w-3.5" />{label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {STATUSES.map(([key, label]) => {
+              const n = key === "all" ? filtered.length : filtered.filter(t => statusOk(t, key)).length;
+              const on = status === key;
+              return (
+                <button key={key} onClick={() => setStatus(key)}
+                  className={cn("h-7 px-2.5 rounded-lg text-[12px] transition-colors", on ? "bg-[#111] text-white" : "text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#111]")}>
+                  {label} <span className={cn("tabular-nums", on ? "text-white/60" : key === "overdue" && n ? "text-red-600" : key === "urgent" && n ? "text-red-600" : "text-[#aeaeb2]")}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {noAccess && (
         <div className="surface p-5 text-[13px] text-[#555]">
           Ваш аккаунт не привязан к сотруднику клуба, поэтому задач не видно. Попросите супер-админа указать сотрудника в разделе «Администраторы».
@@ -343,6 +427,9 @@ export default function TasksPage() {
 
       {!board || loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>
+      ) : !noAccess && view === "due" ? (
+        <DueView cards={visible} now={now} over={over?.col ?? null} dragging={dragging}
+          onPointerDown={startDrag} onToggle={toggle} onPatch={patchCard} onOpen={setOpenId} />
       ) : !noAccess && (
         <div className="-mx-5 lg:-mx-6 px-5 lg:px-6 overflow-x-auto pb-3">
           <div className="flex gap-3 items-start min-w-max">
@@ -374,7 +461,7 @@ export default function TasksPage() {
                     {shown.map((t, i) => (
                       <div key={t.id}>
                         {slot === i && <div className="h-1 rounded-full bg-[#111]/30 mb-2" />}
-                        <TaskCard t={t} dragging={false} now={now} onPointerDown={e => startDrag(t, e)} onToggle={() => toggle(t)} />
+                        <TaskCard t={t} dragging={false} now={now} onPointerDown={e => startDrag(t, e)} onToggle={() => toggle(t)} onPatch={b => patchCard(t, b)} onOpen={() => setOpenId(t.id)} />
                       </div>
                     ))}
                     {slot !== -1 && slot >= shown.length && <div className="h-1 rounded-full bg-[#111]/30" />}
@@ -406,11 +493,65 @@ export default function TasksPage() {
   );
 }
 
+type Status = "all" | "open" | "done" | "overdue" | "urgent";
+const STATUSES: ReadonlyArray<readonly [Status, string]> = [
+  ["all", "Все"], ["open", "В работе"], ["done", "Выполнено"], ["overdue", "Просрочено"], ["urgent", "Срочные"],
+];
+
+/**
+ * Задачи по срокам: просрочено, сегодня, завтра, неделя… Перетащил задачу
+ * в «Завтра» — срок перенёсся на завтра с тем же временем. Выполненные здесь
+ * не показываем: срок у них уже ничего не значит
+ */
+function DueView({ cards, now, over, dragging, onPointerDown, onToggle, onPatch, onOpen }: {
+  cards: Card[]; now: number; over: string | null; dragging: Card | null;
+  onPointerDown: (t: Card, e: React.PointerEvent) => void; onToggle: (t: Card) => void;
+  onPatch: (t: Card, body: Record<string, unknown>) => void; onOpen: (id: string) => void;
+}) {
+  const at = new Date(now);
+  const open = cards.filter(t => !t.doneAt);
+  const groups = DUE_BUCKETS.map(b => ({
+    ...b,
+    list: open.filter(t => bucketOf(t.dueAt, at) === b.key)
+      // Внутри группы — по сроку, срочные выше при равном
+      .sort((x, y) => (x.dueAt ?? "").localeCompare(y.dueAt ?? "") || (x.priority === "urgent" ? -1 : 0) - (y.priority === "urgent" ? -1 : 0)),
+    droppable: dueForBucket(b.key, null, at) !== undefined,
+  })).filter(g => g.list.length > 0 || g.droppable);
+
+  return (
+    <div className="-mx-5 lg:-mx-6 px-5 lg:px-6 overflow-x-auto pb-3">
+      <div className="flex gap-3 items-start min-w-max">
+        {groups.map(g => (
+          <div key={g.key} data-col={g.key}
+            className={cn("w-[260px] shrink-0 rounded-2xl flex flex-col max-h-[calc(100vh-250px)] transition-colors",
+              over === g.key && g.droppable ? "bg-black/[0.07] ring-2 ring-[#111]/15" : g.key === "overdue" && g.list.length ? "bg-red-50/60" : "bg-black/[0.03]",
+              dragging && !g.droppable && "opacity-50")}>
+            <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
+              <span className={cn("text-[12.5px] font-semibold", g.tone)}>{g.label}</span>
+              <span className="text-[11.5px] text-[#aeaeb2] tabular-nums">{g.list.length}</span>
+            </div>
+            <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[48px]">
+              {g.list.map(t => (
+                <TaskCard key={t.id} t={t} dragging={dragging?.id === t.id} now={now}
+                  onPointerDown={e => onPointerDown(t, e)} onToggle={() => onToggle(t)}
+                  onPatch={b => onPatch(t, b)} onOpen={() => onOpen(t.id)} />
+              ))}
+              {!g.list.length && <p className="py-3 text-center text-[11px] text-[#c7c7cc]">{dragging ? "отпустите — срок перенесётся" : "пусто"}</p>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const HELP = [
   { icon: "🗂️", title: "Доски и колонки", body: "Заведите доску на каждое направление — «Клуб», «Мероприятия», «Маркетинг». Колонки настраиваются в меню «⋯» у колонки: переименовать, сдвинуть, отметить «здесь — выполненные». Задачи, которые ставит система (внедрение, оплата), появляются на первой доске." },
   { icon: "🖱️", title: "Перетаскивание", body: "Тяните карточку в другую колонку или выше-ниже в своей. Перенос в колонку «готово» отмечает задачу выполненной. Кружок слева от названия — отметить быстро." },
   { icon: "@", title: "Упоминания и отсылки", body: "В описании и комментариях наберите @ — появится список: сотрудники (получат сообщение в Telegram и станут участниками), резиденты, заявки, мероприятия, группы, все страницы панели и готовые действия: «Создать рассылку», «Заканчивается членство», «Не вошли в бот»." },
   { icon: "📎", title: "Файлы и комментарии", body: "К задаче и к каждому комментарию можно приложить картинки, PDF, таблицы, презентации, архивы — до 25 МБ. Картинки видны прямо в обсуждении." },
+  { icon: "🚩", title: "Срочность и статус", body: "У задачи три уровня: «Срочно» (красная кромка и метка), «Обычно», «Не срочно». Кнопки над доской показывают все задачи, только в работе, выполненные, просроченные или срочные — с числом в каждой группе." },
+  { icon: "📆", title: "По срокам и перенос", body: "Вид «По срокам» раскладывает задачи на «Просрочено», «Сегодня», «Завтра», «На этой неделе» и дальше. Перетащите задачу в другую группу — срок перенесётся, время суток сохранится. Быстро перенести можно и из меню «⋯» на карточке: на сегодня, на завтра, на неделю." },
   { icon: "⏰", title: "Срок, ответственный, участники", body: "Срок — дата и время по Москве; просроченные горят красным. Ответственному приходит сообщение в Telegram. Участники видят задачу, даже если делают её не они." },
   { icon: "🔗", title: "Ссылка на задачу", body: "Адрес открытой задачи можно скопировать и отправить — откроется сразу она. По этой же ссылке ведут уведомления об упоминаниях." },
 ];

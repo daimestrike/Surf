@@ -1,13 +1,13 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, FileText, Filter, Hash, CalendarDays, UserRound, Users, Zap, Megaphone, UsersRound, Briefcase } from "lucide-react";
+import { AtSign, FileText, Filter, Hash, CalendarDays, UserRound, Users, Zap, Megaphone, UsersRound, Briefcase, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { REF_KIND_LABEL, type RefKind, type RefOption } from "@/lib/task-refs";
 import type { Ref } from "@/lib/task-ref-format";
 
 const KIND_ICON: Record<RefKind, React.ElementType> = {
-  staff: Briefcase, resident: UserRound, lead: Users, page: FileText, action: Zap, filter: Filter,
+  staff: Briefcase, resident: UserRound, lead: Users, page: FileText, action: Zap, filter: Filter, stat: BarChart3,
   event: CalendarDays, group: UsersRound, mastermind: Hash, broadcast: Megaphone,
 };
 
@@ -151,7 +151,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
 export function MentionHint() {
   return (
     <p className="flex items-center gap-1 text-[10.5px] text-[#aeaeb2]">
-      <AtSign className="h-3 w-3" />сотрудник, резидент, мероприятие, страница или действие — например «@расс» или «@продл»
+      <AtSign className="h-3 w-3" />сотрудник, резидент, страница, действие или цифра — например «@расс», «@продл», «@стат»
     </p>
   );
 }

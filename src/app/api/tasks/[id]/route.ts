@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { staffSelect, staffRef } from "@/lib/staff";
 import { notifyTaskAssignee, taskScope } from "@/lib/tasks";
-import { addMembers, canTouch, mentionedStaff, moveTask, notifyMentioned, parseDue } from "@/lib/task-board";
+import { addMembers, canTouch, mentionedStaff, moveTask, notifyMentioned, parseDue, parsePriority } from "@/lib/task-board";
 import { unlinkTaskFiles } from "@/lib/task-files";
 
 const personSelect = { id: true, firstName: true, lastName: true } as const;
@@ -58,6 +58,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof b.message === "string") data.message = b.message.trim();
   if (typeof b.description === "string") data.description = b.description.trim().slice(0, 20000);
   if (b.dueAt !== undefined) data.dueAt = parseDue(b.dueAt);
+  if (b.priority !== undefined) {
+    const p = parsePriority(b.priority);
+    if (!p) return NextResponse.json({ error: "Неизвестная срочность" }, { status: 400 });
+    data.priority = p;
+  }
   // Привязка к резиденту или заявке — карточка открывается из задачи
   if (b.userId !== undefined) data.userId = b.userId ? String(b.userId) : null;
   if (b.leadId !== undefined) data.leadId = b.leadId ? String(b.leadId) : null;

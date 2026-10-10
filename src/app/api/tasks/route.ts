@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { staffSelect, staffRef } from "@/lib/staff";
 import { notifyTaskAssignee, taskScope } from "@/lib/tasks";
-import { addMembers, columnOf, parseDue, listBoards, mentionedStaff, notifyMentioned, onBoard, visibleWhere } from "@/lib/task-board";
+import { addMembers, columnOf, parseDue, parsePriority, listBoards, mentionedStaff, notifyMentioned, onBoard, visibleWhere } from "@/lib/task-board";
 
 const personSelect = { id: true, firstName: true, lastName: true } as const;
 
@@ -109,6 +109,7 @@ export async function POST(req: NextRequest) {
       position: -Date.now() / 1000,
       doneAt: column?.isDone ? new Date() : null,
       createdBy: by,
+      priority: parsePriority(b.priority) ?? "normal",
     },
   });
 

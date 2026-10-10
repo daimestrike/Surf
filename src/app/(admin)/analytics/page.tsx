@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
 import { BarChart3, Loader2 } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
@@ -62,7 +63,9 @@ const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
  */
 export default function AnalyticsPage() {
   const [months, setMonths] = useState(6);
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("overview");
+  // ?tab= — ссылка из задачи или заметки ведёт сразу на нужную вкладку
+  const linked = useSearchParams().get("tab");
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(() => TABS.find(t => t.key === linked)?.key ?? "overview");
   const [d, setD] = useState<Data | null>(null);
 
   const load = useCallback(async () => {
