@@ -18,7 +18,7 @@ import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { residentState, tracksMembership, STATE_INFO } from "@/lib/resident-state";
 import { UserJourney } from "@/components/admin/pipeline/user-journey";
 import { useCards } from "@/components/admin/pipeline/card-provider";
-import { UserForm, userFormValues, reasonOf } from "@/components/admin/user-form";
+import { UserForm, userFormValues, reasonOf, type UserFormSection } from "@/components/admin/user-form";
 import { CompanyCheckPanel } from "@/components/admin/company-check";
 import { DocumentsArchive } from "@/components/admin/documents";
 import { parseCompanyCheck } from "@/lib/company-check";
@@ -181,7 +181,8 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
   const [card, setCard] = useState<Card | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [editing, setEditing] = useState(false);
+  /** Открытая форма и раздел, ради которого её открыли. null — закрыта, "" — только контакты */
+  const [editing, setEditing] = useState<UserFormSection | "" | null>(null);
   const [extendOpen, setExtendOpen] = useState(false);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [botUsername, setBotUsername] = useState("");
@@ -289,7 +290,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            <Button size="sm" variant="outline" onClick={() => setEditing("")}>
               <Edit2 className="h-3.5 w-3.5" />Изменить
             </Button>
           </div>
@@ -378,6 +379,9 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
           initial={parseCompanyCheck(card.companyCheck)} checkedAt={card.companyCheckedAt}
           // Проверка сохранила ИНН, а пустые тип и название — из реестра: перечитываем карточку
           onChecked={() => load()} />
+        <Button size="sm" variant="ghost" onClick={() => setEditing("legal")} className="h-7 text-[11.5px]">
+          <Edit2 className="h-3 w-3" />Реквизиты и юрлицо вручную
+        </Button>
         {card.requisites && <details>
           <summary className="cursor-pointer text-[11.5px] text-[#888]">Реквизиты</summary>
           <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-black/[0.03] px-3 py-2 text-[11px] text-[#666]">{card.requisites}</pre>
@@ -427,9 +431,14 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
               </div>
             ) : (
               <p className="text-[12px] text-[#bbb]">
-                Анкета не заполнена — подбор пары в Квантум Кофе будет неточным. Нажмите «Изменить».
+                Анкета не заполнена — подбор пары в Квантум Кофе будет неточным.
               </p>
             )}
+            {/* Правка анкеты открывает ту же форму, но сразу на анкете — без
+                пролистывания контактов и юрлица */}
+            <Button size="sm" variant="ghost" onClick={() => setEditing("profile")}>
+              <Edit2 className="h-3 w-3" />{hasProfile ? "Изменить анкету" : "Заполнить анкету"}
+            </Button>
 
             {card.networkingProfile?.interest && (
               <div className="rounded-[10px] bg-black/[0.03] px-3 py-2">
@@ -527,13 +536,14 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
         </div>
       </div>
 
-      <Modal open={editing} onClose={() => setEditing(false)} title="Редактировать резидента" width="lg">
-        <UserForm
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Редактировать резидента" width="lg">
+        {editing !== null && <UserForm
           userId={card.id}
+          section={editing || undefined}
           initial={userFormValues(card as unknown as Record<string, string | boolean | null>)}
-          onCancel={() => setEditing(false)}
-          onSaved={() => { setEditing(false); load(); }}
-        />
+          onCancel={() => setEditing(null)}
+          onSaved={() => { setEditing(null); load(); }}
+        />}
       </Modal>
 
       <ExtendMembership

@@ -12,17 +12,18 @@ import { Modal } from "@/components/ui/modal";
 import { MembershipBadge } from "@/components/ui/membership-badge";
 import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { UserForm, userFormValues, emptyUserForm, reasonOf, type UserFormValues } from "@/components/admin/user-form";
+import { QuickAddResident } from "@/components/admin/quick-add-resident";
 import { plural } from "@/lib/membership";
 import {
-  residentState, membershipFilterState, tracksMembership, canToggleAccess,
+  residentState, membershipFilterState, tracksMembership, canToggleAccess, isPaying,
   STATE_INFO, STATE_ORDER, IN_CLUB, type ResidentState,
 } from "@/lib/resident-state";
 import { Plus, Search, Edit2, Trash2, X, Check, Users, FileSpreadsheet, ChevronRight, Download, Ban, UserCheck, Briefcase, Link2, Shield } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
-/** Фильтр «Кто»: все, все в клубе, одно состояние или модераторы */
-type Who = "all" | "in_club" | "moderators" | ResidentState;
-const WHO_VALUES: readonly Who[] = ["all", "in_club", "moderators", ...STATE_ORDER];
+/** Фильтр «Кто»: все, платящие, все в клубе, одно состояние или модераторы */
+type Who = "all" | "paying" | "in_club" | "moderators" | ResidentState;
+const WHO_VALUES: readonly Who[] = ["all", "paying", "in_club", "moderators", ...STATE_ORDER];
 import { PageHelp } from "@/components/ui/page-help";
 
 interface JoinRequest {
@@ -136,8 +137,10 @@ function Stat({ n, label, tone }: { n: number; label: string; tone: string }) {
   );
 }
 
-function PageHeader({ count, total, inClub, onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
-  count: number; total: number; inClub: number; importing: boolean; fileRef: React.RefObject<HTMLInputElement | null>;
+function PageHeader({ count, total, inClub, paying, onShowPaying, onImport, onExport, importing, fileRef, onCreate, hasClubLink, linkOpen, onToggleLink }: {
+  count: number; total: number; inClub: number; importing: boolean;
+  /** Резиденты в собственном смысле — у кого членство оплачено на сегодня */
+  paying: number; onShowPaying: () => void; fileRef: React.RefObject<HTMLInputElement | null>;
   onImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onExport: () => void; onCreate: () => void;
   hasClubLink: boolean; linkOpen: boolean; onToggleLink: () => void;
@@ -151,21 +154,25 @@ function PageHeader({ count, total, inClub, onImport, onExport, importing, fileR
             title="Резиденты"
             description="Управление участниками бизнес-клуба. Здесь хранится база всех резидентов, их контакты и статусы."
             sections={[
-              { icon: "👤", title: "Добавить резидента", body: "Нажмите «+» чтобы вручную создать нового участника. Укажите имя, телефон и Telegram ID." },
+              { icon: "👤", title: "Добавить резидента", body: "Нажмите «Добавить»: достаточно имени и одного контакта — телефона или @ника. Там же сразу выберите тариф и группу, а для новичка запустится внедрение. Анкету и юрлицо можно дописать в карточке позже." },
               { icon: "📥", title: "Импорт из Excel", body: "Загрузите рабочий файл как есть — нужный лист и колонки система найдёт сама, а заголовки разделов и повторы отсеет. Перед записью покажет, кого заведёт и кого дополнит: спорные строки решаете вы." },
               { icon: "📤", title: "Экспорт", body: "Скачайте текущую базу резидентов в формате Excel для работы вне системы." },
               { icon: "✏️", title: "Редактирование", body: "Кликните на резидента чтобы открыть его карточку и внести изменения." },
+              { icon: "💳", title: "Сколько резидентов", body: "Резидент — тот, у кого членство оплачено на сегодня (в том числе истекающее). Это главное число в шапке; по клику — список платящих. Остальные карточки — в «всего»: должники, те, кому членство не заводили, сотрудники и вышедшие." },
               { icon: "🏷️", title: "Кто есть кто", body: "У каждого человека одно состояние: «В клубе», «Внедрение», «Не вошёл в бот» (нужно отправить ссылку), «Доступ закрыт» (бот ему не отвечает, но из клуба он не выходил), «Вышел из клуба» или «Сотрудник». Вышедшие и сотрудники стоят в конце списка, и срок членства у них не считается." },
               { icon: "🔍", title: "Поиск", body: "Используйте строку поиска для быстрого нахождения резидента по имени, телефону или username." },
             ]}
           />
         </div>
-        {/* Раньше здесь стояло отфильтрованное число рядом с общим числом
-            активных — при включённом фильтре получалось «3 участников · 24
-            активных». Теперь либо общее число, либо честное «N из M» */}
+        {/* Резиденты — это те, кто платит. Раньше главным числом было «в клубе»,
+            и туда попадали и должники, и те, кому членство не заводили.
+            Остальные — в «всего»; число платящих — ссылка на их список */}
         <p className="text-[12px] text-[#888] mt-0.5">
-          {count === total ? `${total} ${plural(total, "карточка", "карточки", "карточек")}` : `Показано ${count} из ${total}`}
-          {` · в клубе ${inClub}`}
+          <button onClick={onShowPaying} className="font-semibold text-[#111] hover:underline underline-offset-2" title="Показать только платящих">
+            {paying} {plural(paying, "резидент платит", "резидента платят", "резидентов платят")}
+          </button>
+          {` · в клубе ${inClub} · всего ${total} ${plural(total, "карточка", "карточки", "карточек")}`}
+          {count !== total && ` · показано ${count}`}
         </p>
       </div>
       <div className="flex items-center gap-1.5">
@@ -198,6 +205,7 @@ export default function UsersPage() {
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [form, setForm] = useState<UserFormValues>(emptyUserForm);
   const [importResult, setImportResult] = useState<{ created: number; updated: number; skipped: number; errors?: string[] } | null>(null);
@@ -277,6 +285,8 @@ export default function UsersPage() {
     if (f.due !== "all" && membershipFilterState(u) !== f.due) return false;
     if (f.who === "moderators") {
       if (!u.isModerator) return false;
+    } else if (f.who === "paying") {
+      if (!isPaying(u)) return false;
     } else if (f.who !== "all") {
       const state = residentState(u);
       if (f.who === "in_club" ? !IN_CLUB.includes(state) : state !== f.who) return false;
@@ -302,6 +312,7 @@ export default function UsersPage() {
     allUsers.filter(u => matches(u, { ...current, [group]: value })).length;
 
   const inClubCount = allUsers.filter(u => IN_CLUB.includes(residentState(u))).length;
+  const payingCount = allUsers.filter(u => isPaying(u)).length;
   const anyFilter = profileFilter !== "all" || dueFilter !== "all" || whoFilter !== "all";
   const resetFilters = () => {
     setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all");
@@ -359,7 +370,7 @@ export default function UsersPage() {
   const order = (u: User) => STATE_ORDER.indexOf(residentState(u));
   const users = allUsers.filter(u => matches(u, current)).sort((a, b) => order(a) - order(b));
 
-  const openCreate = () => { setEditing(null); setForm(emptyUserForm); setShowForm(true); };
+  const openCreate = () => setAdding(true);
   const openEdit = (u: User) => {
     setEditing(u);
     setForm(userFormValues(u as unknown as Record<string, string | boolean | null>));
@@ -481,7 +492,8 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader count={users.length} total={allUsers.length} inClub={inClubCount} importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
+      <PageHeader count={users.length} total={allUsers.length} inClub={inClubCount} paying={payingCount}
+        onShowPaying={() => { resetFilters(); setWhoFilter("paying"); }} importing={importing} fileRef={fileRef} onImport={handleImport} onExport={() => { window.location.href = "/api/users/export"; }} onCreate={openCreate}
         hasClubLink={!!clubLink} linkOpen={linkOpen} onToggleLink={() => setLinkOpen(v => !v)} />
 
       {importResult && (
@@ -535,6 +547,7 @@ export default function UsersPage() {
           onChange={setWhoFilter}
           options={[
             ["all", "Все", null],
+            ["paying", "Платят за членство", countIf("who", "paying")],
             ["in_club", "Все в клубе", countIf("who", "in_club")],
             ["moderators", "Модераторы", countIf("who", "moderators")],
             ...STATE_ORDER.map(st => [st, STATE_INFO[st].plural, countIf("who", st)] as const),
@@ -651,12 +664,23 @@ export default function UsersPage() {
         </Modal>
       )}
 
+      {/* Новый человек — короткой формой: имя, контакт, тариф, группа. Всё
+          остальное дописывают в карточке, она открывается сразу после добавления */}
+      <Modal open={adding} onClose={() => setAdding(false)} title="Новый резидент">
+        {adding && (
+          <QuickAddResident
+            onCancel={() => setAdding(false)}
+            onCreated={u => { setAdding(false); router.push(`/users/${u.id}?from=${encodeURIComponent(backHere())}`); }}
+          />
+        )}
+      </Modal>
+
       {/* Окном, а не сверху страницы: резидентов десятки, и ради правки одного
           из конца списка пришлось бы каждый раз листать наверх */}
       <Modal
         open={showForm}
         onClose={() => setShowForm(false)}
-        title={editing ? "Редактировать резидента" : "Новый резидент"}
+        title="Редактировать резидента"
         width="lg"
       >
         <UserForm

@@ -22,7 +22,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const target = await prisma.admin.findUnique({ where: { id } });
   if (!target) return NextResponse.json({ error: "Администратор не найден" }, { status: 404 });
 
-  const data: Record<string, string | null> = {};
+  const data: Record<string, string | boolean | null> = {};
+
+  // Доступ к аналитике выдаёт и отзывает только супер-админ — проверка выше
+  if (body.canSeeAnalytics !== undefined) data.canSeeAnalytics = body.canSeeAnalytics === true;
 
   // Привязка к сотруднику: по ней ассистент видит свои задачи
   if (body.staffUserId !== undefined) {

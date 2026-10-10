@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessAnalytics } from "@/lib/auth";
 import { buildRevenue, monthKey, SOURCE_LABELS, type RevenueSource } from "@/lib/revenue";
 import { mskParts } from "@/lib/msk";
 
@@ -23,8 +23,8 @@ const startOf = (key: string) => new Date(`${key}-01T00:00:00+03:00`);
  * запись — поправилась и аналитика, отдельных «отчётных» цифр нет.
  */
 export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const denied = await denyUnlessAnalytics();
+  if (denied) return denied;
 
   const n = Math.min(36, Math.max(1, Number(req.nextUrl.searchParams.get("months")) || 6));
   const months = lastMonths(n);
@@ -62,8 +62,8 @@ export async function GET(req: NextRequest) {
  * своих разделах: там правка задним числом ломала бы сверку с банком.
  */
 export async function PATCH(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const denied = await denyUnlessAnalytics();
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const id = String(body.id ?? "");

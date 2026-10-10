@@ -57,3 +57,17 @@ test("у каждого состояния есть подпись и место
   for (const st of STATE_ORDER) assert.ok(STATE_INFO[st].label && STATE_INFO[st].hint);
   assert.equal(STATE_ORDER.at(-1), "left");
 });
+
+test("платящий — только с оплаченным на сегодня членством", async () => {
+  const { isPaying } = await import("../src/lib/resident-state");
+  const soon = new Date("2026-10-10T09:00:00Z");
+  const later = new Date("2027-03-01T09:00:00Z");
+  assert.equal(isPaying({ ...base, paidUntil: later }, now), true);
+  // «Истекает» — ещё оплачено
+  assert.equal(isPaying({ ...base, paidUntil: soon }, now), true);
+  assert.equal(isPaying({ ...base, paidUntil: longAgo }, now), false);
+  assert.equal(isPaying({ ...base, paidUntil: null }, now), false);
+  // Сотрудник и вышедший — не резиденты, даже с датой в будущем
+  assert.equal(isPaying({ ...base, isStaff: true, paidUntil: later }, now), false);
+  assert.equal(isPaying({ ...base, stage: "left", paidUntil: later }, now), false);
+});

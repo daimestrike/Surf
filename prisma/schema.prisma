@@ -17,6 +17,10 @@ model Admin {
   /// Чья это карточка сотрудника (User.isStaff). Ассистент видит задачи,
   /// назначенные на этого сотрудника; супер-админу привязка не нужна
   staffUserId String?  @unique
+  /// Доступ к разделу «Аналитика» для ассистента. Выдаёт супер-админ;
+  /// самому супер-админу флаг не нужен — он видит всё.
+  /// Колонку на проде добавляет lib/schema-guard при старте
+  canSeeAnalytics Boolean @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

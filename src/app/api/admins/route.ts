@@ -52,7 +52,10 @@ export async function POST(req: NextRequest) {
   if (staffUserId === false) return NextResponse.json({ error: "Этот сотрудник уже привязан к другому аккаунту" }, { status: 409 });
 
   const admin = await prisma.admin.create({
-    data: { email, name: String(body.name ?? "").trim() || email, password: hash, role, staffUserId },
+    data: {
+      email, name: String(body.name ?? "").trim() || email, password: hash, role, staffUserId,
+      canSeeAnalytics: body.canSeeAnalytics === true,
+    },
     select: adminSelect,
   });
 

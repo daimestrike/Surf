@@ -43,3 +43,34 @@ export function normalizeStatus(v: unknown): "active" | "blocked" | null {
   if (s === "blocked" || s === "заблокирован" || s === "заблок.") return "blocked";
   return null;
 }
+
+/** Что вписали в единое поле «Контакт» */
+export type Contact =
+  | { kind: "none" }
+  | { kind: "phone"; value: string }
+  | { kind: "username"; value: string }
+  | { kind: "unknown"; value: string };
+
+/**
+ * Один контакт из одного поля: телефон, @ник или ссылка t.me/ник.
+ *
+ * При быстром добавлении менеджеру не нужно решать, в какую графу что
+ * вписать: обычно под рукой что-то одно — номер из звонка или ник из чата.
+ * Telegram ID сюда не попадает: это тоже цифры, и с телефоном его не
+ * различить, а подставляет его сам бот по ссылке-приглашению.
+ */
+export function parseContact(raw: unknown): Contact {
+  const s = String(raw ?? "").trim();
+  if (!s) return { kind: "none" };
+
+  const link = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/@?([A-Za-z][A-Za-z0-9_]{3,31})\/?$/i.exec(s);
+  if (link) return { kind: "username", value: link[1] };
+  // Ник в Telegram — от 5 символов, начинается с буквы
+  if (/^@?[A-Za-z][A-Za-z0-9_]{3,31}$/.test(s)) return { kind: "username", value: s.replace(/^@/, "") };
+
+  if (/^[+\d\s().-]+$/.test(s)) {
+    const digits = s.replace(/\D/g, "");
+    if (digits.length >= 10 && digits.length <= 15) return { kind: "phone", value: s };
+  }
+  return { kind: "unknown", value: s };
+}
