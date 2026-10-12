@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { emptyToNull } from "@/lib/user-input";
 import { REQUESTS, kindInfo, parseButtons, validateButtons, parseOptions, validateOptions } from "@/lib/presale-content";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const { id } = await params;
   const screen = await prisma.presaleScreen.findUnique({ where: { id } });
@@ -85,8 +86,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const { id } = await params;
   const screen = await prisma.presaleScreen.findUnique({ where: { id } });

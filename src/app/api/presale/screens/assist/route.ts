@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { loadScreens } from "@/lib/presale-content";
 import { assistScreen } from "@/lib/presale-assist";
 import { sanitizeTelegramHtml } from "@/lib/tg-html";
@@ -9,8 +9,9 @@ import { sanitizeTelegramHtml } from "@/lib/tg-html";
  * модель должна видеть, откуда человек пришёл и куда пойдёт. Ничего не сохраняет.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const botId = String(body.botId ?? "").trim();

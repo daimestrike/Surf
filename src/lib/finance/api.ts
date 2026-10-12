@@ -3,10 +3,16 @@ import { getSession } from "../auth";
 import { FinanceError } from "./domain";
 import { safeFinanceError } from "./sync";
 
-export async function financeSession(write = false) {
+/**
+ * Счета и оплаты — только супер-админу: и смотреть, и менять. Раньше читать
+ * мог любой вошедший, закрыты были лишь изменения. `write` оставлен, чтобы
+ * не трогать вызовы, — проверка теперь одна на всё
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function financeSession(_write = false) {
   const session = await getSession();
   if (!session) throw new FinanceError("Войдите в систему", 401);
-  if (write && session.role !== "super_admin") throw new FinanceError("Финансовые изменения доступны только супер-администратору", 403);
+  if (session.role !== "super_admin") throw new FinanceError("Счета и оплаты доступны только супер-администратору", 403);
   return session;
 }
 export function financeResponseError(e: unknown) {

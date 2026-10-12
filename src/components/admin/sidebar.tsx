@@ -12,8 +12,11 @@ import { ThemePicker } from "@/components/admin/theme-picker";
 import { openWhatsNew } from "@/components/admin/whats-new";
 import { sectionOf } from "@/lib/nav-sections";
 
-/** Разделы, которые ассистенту всё равно недоступны — не показываем их в меню */
-const SUPER_ADMIN_ONLY = ["/admins", "/settings"];
+/**
+ * Разделы только для супер-админа — ассистенту их не показываем. Деньги
+ * (счета, тарифы) и сценарий бота продаж — тоже: лишним людям туда незачем
+ */
+const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/sales", "/presale"];
 
 /**
  * Меню сгруппировано по тому, зачем сюда приходят: «Работа» — что делать

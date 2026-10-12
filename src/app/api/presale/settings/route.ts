@@ -1,19 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { loadPresaleSettings, type PresaleSettingsData } from "@/lib/presale-settings";
 import { MIN_FOLLOWUP_HOURS, MAX_FOLLOWUP_HOURS } from "@/lib/presale-followup";
 import { sanitizeTelegramHtml } from "@/lib/tg-html";
 
 export async function GET(req: NextRequest) {
-  if (!await getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Поведение бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
   const botId = req.nextUrl.searchParams.get("botId") || "";
   if (!botId || !await prisma.bot.findUnique({ where: { id: botId } })) return NextResponse.json({ error: "Бот не найден" }, { status: 404 });
   return NextResponse.json(await loadPresaleSettings(botId));
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!await getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Поведение бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
   const body = await req.json().catch(() => null);
   if (!body || typeof body.botId !== "string") return NextResponse.json({ error: "Не указан бот" }, { status: 400 });
   const data: Partial<Omit<PresaleSettingsData, "botId">> = {};

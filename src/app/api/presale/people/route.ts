@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { emptyToNull } from "@/lib/user-input";
 
 /**
@@ -10,8 +10,9 @@ import { emptyToNull } from "@/lib/user-input";
  * показывать посторонним, и формулировки пишет менеджер, а не берёт из анкеты.
  */
 export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const botId = req.nextUrl.searchParams.get("botId") ?? "";
   if (!botId) return NextResponse.json({ error: "Не указан бот" }, { status: 400 });
@@ -24,8 +25,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const botId = String(body.botId ?? "").trim();
