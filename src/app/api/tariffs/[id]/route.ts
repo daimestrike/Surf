@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Тарифы меняет только супер-админ
+  const denied = await denyUnlessSuperAdmin("Изменение тарифов");
+  if (denied) return denied;
 
   const { id } = await params;
   const current = await prisma.tariff.findUnique({ where: { id } });
@@ -46,8 +47,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Тарифы меняет только супер-админ
+  const denied = await denyUnlessSuperAdmin("Изменение тарифов");
+  if (denied) return denied;
 
   const { id } = await params;
   const tariff = await prisma.tariff.findUnique({

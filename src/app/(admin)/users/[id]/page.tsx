@@ -18,6 +18,7 @@ import { ResidentBadge, ModeratorBadge } from "@/components/ui/resident-badge";
 import { residentState, tracksMembership, STATE_INFO } from "@/lib/resident-state";
 import { UserJourney } from "@/components/admin/pipeline/user-journey";
 import { useCards } from "@/components/admin/pipeline/card-provider";
+import { useIsSuperAdmin } from "@/components/admin/role-context";
 import { UserForm, userFormValues, reasonOf, type UserFormSection } from "@/components/admin/user-form";
 import { CompanyCheckPanel } from "@/components/admin/company-check";
 import { DocumentsArchive } from "@/components/admin/documents";
@@ -233,6 +234,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
   }), [id]);
 
   const { version, reload } = useCards();
+  const superAdmin = useIsSuperAdmin();
   useEffect(() => { load(); }, [load, version]);
 
   useEffect(() => {
@@ -386,7 +388,8 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
             {/* Продлевать вышедшему бессмысленно: он не вернётся в клуб от новой
                 даты. Сначала возврат через этап ниже, потом продление */}
             <div className="flex items-center gap-3">
-              <Link href={`/finance?userId=${card.id}`} className="text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Счета и оплаты</Link>
+              {/* Счета — раздел супер-админа: остальным ссылка вела бы в закрытую дверь */}
+              {superAdmin && <Link href={`/finance?userId=${card.id}`} className="text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Счета и оплаты</Link>}
               {tracksMembership(card) && (
                 <Button size="sm" onClick={() => setExtendOpen(true)}>
                   <CalendarPlus className="h-3.5 w-3.5" />{card.paidUntil ? "Продлить" : "Завести членство"}

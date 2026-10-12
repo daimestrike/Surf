@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { emptyToNull } from "@/lib/user-input";
 
 const FIELDS = ["name", "field", "role", "scale", "competence", "useful"] as const;
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const { id } = await params;
   const existing = await prisma.presalePerson.findUnique({ where: { id } });
@@ -30,8 +31,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const { id } = await params;
   const existing = await prisma.presalePerson.findUnique({ where: { id } });

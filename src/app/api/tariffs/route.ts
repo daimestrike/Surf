@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 
 /**
  * На сколько месяцев тариф продлевает членство.
@@ -25,8 +25,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Тарифы меняет только супер-админ. Список читают все: тариф выбирают при
+  // добавлении резидента и продлении членства
+  const denied = await denyUnlessSuperAdmin("Изменение тарифов");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const title = String(body.title ?? "").trim();

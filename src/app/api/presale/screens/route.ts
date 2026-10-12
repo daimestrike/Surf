@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { loadScreens, isUniqueKind, kindInfo, nextScreenKey, SCREEN_KINDS } from "@/lib/presale-content";
 
 /**
@@ -11,8 +11,9 @@ import { loadScreens, isUniqueKind, kindInfo, nextScreenKey, SCREEN_KINDS } from
  * возможны только в одном экземпляре — два вопроса о городе подряд смысла не имеют.
  */
 export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const botId = req.nextUrl.searchParams.get("botId") ?? "";
   if (!botId) return NextResponse.json({ error: "Не указан бот" }, { status: 400 });
@@ -22,8 +23,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 400 });
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const botId = String(body.botId ?? "").trim();
@@ -64,8 +65,9 @@ export async function POST(req: NextRequest) {
  * блоков, и половина применённых изменений оставила бы воронку перепутанной.
  */
 export async function PUT(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const botId = String(body.botId ?? "").trim();

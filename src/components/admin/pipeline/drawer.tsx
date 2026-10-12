@@ -13,6 +13,7 @@ import { BusinessSources } from "@/components/admin/business-sources";
 import { ResidentGroups } from "@/components/admin/resident-groups";
 import { DocRow, DocumentsArchive } from "@/components/admin/documents";
 import { UserForm, userFormValues } from "@/components/admin/user-form";
+import { useIsSuperAdmin } from "@/components/admin/role-context";
 import { Modal } from "@/components/ui/modal";
 import { parseCompanyCheck } from "@/lib/company-check";
 import { fullCardHref } from "@/lib/nav-sections";
@@ -183,6 +184,7 @@ function Contacts({ phone, username, telegramId }: { phone: string | null; usern
 // ─── Заявка ───────────────────────────────────────────────────────────────────
 
 function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: BoardCard; board: Board; onChanged: () => void; onMove: (columnKey: string) => void }) {
+  const superAdmin = useIsSuperAdmin();
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<Partial<LeadDetail>>({});
@@ -255,7 +257,7 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
           {lead.role && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#888]">{lead.role === "owner" ? "владелец" : "топ-менеджер"}</span>}
           {lead.source && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#888]">из: {lead.source}</span>}
         </div>
-        <Link href="/sales" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><ExternalLink className="h-3 w-3" />В продажах: тарифы и чек</Link>
+        {superAdmin && <Link href="/sales" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><ExternalLink className="h-3 w-3" />В продажах: тарифы и чек</Link>}
       </Block>
 
       <Block title="План">

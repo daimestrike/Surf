@@ -21,6 +21,12 @@ export async function GET(req: NextRequest) {
   const hit = (text: string) => !q || matchesQuery(text, q);
   // Ссылки на аналитику и цифры выручки — только тем, кому она открыта
   const analytics = await canSeeAnalytics(session);
+  // Разделы супер-админа (счета, тарифы, сценарий бота, администраторы,
+  // боты) остальным в подсказках не показываем — туда их всё равно не пустят
+  const superAdmin = session.role === "super_admin";
+  const allowed = (href: string) =>
+    (analytics || !href.startsWith("/analytics")) &&
+    (superAdmin || !/^\/(finance|sales|presale|admins|settings)(\b|\/|\?|$)/.test(href));
 
   const [people, leads, events, groups, meetings, broadcasts, stats] = await Promise.all([
     prisma.user.findMany({ where: { isDuplicate: false }, select: { id: true, firstName: true, lastName: true, username: true, bizField: true, stage: true, isStaff: true }, orderBy: { firstName: "asc" } }),
@@ -42,7 +48,7 @@ export async function GET(req: NextRequest) {
     ...leads.filter(personHit).slice(0, 5)
       .map(l => ({ kind: "lead" as const, label: name(l), href: `/pipeline?card=lead:${l.id}`, hint: "заявка в воронке" })),
     ...stats,
-    ...STATIC_REFS.filter(r => (q ? refMatches(r, q) : r.kind !== "page") && (analytics || !r.href.startsWith("/analytics"))),
+    ...STATIC_REFS.filter(r => (q ? refMatches(r, q) : r.kind !== "page") && allowed(r.href)),
     ...events.filter(e => hit(e.title)).slice(0, 5).map(e => ({ kind: "event" as const, label: e.title, href: "/events", hint: day(e.date) })),
     ...groups.filter(g => hit(g.name)).slice(0, 5).map(g => ({ kind: "group" as const, label: g.name, href: "/club-groups" })),
     ...meetings.filter(m => hit(m.title)).slice(0, 5).map(m => ({ kind: "mastermind" as const, label: m.title, href: "/mastermind", hint: day(m.date) })),

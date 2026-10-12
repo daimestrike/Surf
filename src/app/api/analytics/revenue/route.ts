@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessAnalytics } from "@/lib/auth";
+import { denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { buildRevenue, monthKey, SOURCE_LABELS, type RevenueSource } from "@/lib/revenue";
 import { mskParts } from "@/lib/msk";
 
@@ -62,7 +62,8 @@ export async function GET(req: NextRequest) {
  * своих разделах: там правка задним числом ломала бы сверку с банком.
  */
 export async function PATCH(req: NextRequest) {
-  const denied = await denyUnlessAnalytics();
+  // Смотреть выручку может тот, кому открыта аналитика; менять суммы — только супер-админ
+  const denied = await denyUnlessSuperAdmin("Правка выручки");
   if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useIsSuperAdmin } from "@/components/admin/role-context";
 import Link from "next/link";
 import { Loader2, Search, Pencil, Download, ExternalLink, RotateCcw } from "lucide-react";
 import { Stat, Bars, Panel, SERIES } from "@/components/admin/charts";
@@ -54,6 +55,8 @@ const monthOf = (iso: string) => {
  * правка задним числом сломала бы сверку с банком и 1С.
  */
 export function RevenueTab({ months }: { months: number }) {
+  // Счета — раздел супер-админа; у того, кому открыли только аналитику, ссылки нет
+  const superAdmin = useIsSuperAdmin();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [source, setSource] = useState<Source | "all">("all");
@@ -151,7 +154,7 @@ export function RevenueTab({ months }: { months: number }) {
               <div key={label} className="rounded-xl bg-black/[0.03] px-3 py-2.5">
                 <div className="flex items-center justify-between">
                   <p className="text-[12px] font-medium text-[#1d1d1f]">{label}</p>
-                  <Link href={href} className="text-[11px] text-[#8e8e93] hover:text-[#111] inline-flex items-center gap-0.5">открыть<ExternalLink className="h-3 w-3" /></Link>
+                  {(superAdmin || href !== "/finance") && <Link href={href} className="text-[11px] text-[#8e8e93] hover:text-[#111] inline-flex items-center gap-0.5">открыть<ExternalLink className="h-3 w-3" /></Link>}
                 </div>
                 <div className="mt-1 grid grid-cols-3 gap-2 text-[11px]">
                   <div><p className="text-[#8e8e93]">выставлено</p><p className="tabular-nums text-[#1d1d1f]">{rub(r.issued)}</p></div>
@@ -219,7 +222,10 @@ export function RevenueTab({ months }: { months: number }) {
               <tbody className="divide-y divide-black/[0.04]">
                 {rows.map(e => {
                   const src = SOURCES.find(s => s.key === e.source)!;
-                  const editable = e.edit.kind !== "link";
+                  // Править суммы — только супер-админу; кому открыли аналитику, тот смотрит
+                  const editable = superAdmin && e.edit.kind !== "link";
+                  const linkHref = e.edit.kind === "link" ? (e.edit as { href: string }).href : null;
+                  const showLink = !!linkHref && (superAdmin || !linkHref.startsWith("/finance"));
                   return (
                     <tr key={e.key} className="group align-top">
                       <td className="px-1 py-1.5 text-[#8e8e93] tabular-nums whitespace-nowrap">{fmtDate(e.date)}</td>
@@ -255,8 +261,8 @@ export function RevenueTab({ months }: { months: number }) {
                                 className="w-6 h-6 rounded-md flex items-center justify-center text-[#c7c7cc] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
                                 <Pencil className="h-3 w-3" />
                               </button>
-                            ) : (
-                              <Link href={(e.edit as { href: string }).href} title={(e.edit as { label: string }).label}
+                            ) : showLink && (
+                              <Link href={linkHref!} title={(e.edit as { label: string }).label}
                                 className="w-6 h-6 rounded-md flex items-center justify-center text-[#c7c7cc] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
                                 <ExternalLink className="h-3 w-3" />
                               </Link>

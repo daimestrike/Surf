@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { assistPerson, PERSON_FIELDS, type PersonDraft } from "@/lib/presale-assist";
 
 /**
@@ -7,8 +7,9 @@ import { assistPerson, PERSON_FIELDS, type PersonDraft } from "@/lib/presale-ass
  * Ничего не сохраняет — менеджер применяет предложения в форме сам.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Сценарий бота продаж — только супер-админу
+  const denied = await denyUnlessSuperAdmin("Сценарий бота");
+  if (denied) return denied;
 
   const body = await req.json().catch(() => ({}));
   const draft: PersonDraft = {
