@@ -38,6 +38,7 @@ export const PAGE_REFS: RefOption[] = [
   { kind: "page", label: "Мастермайнд", href: "/mastermind" },
   { kind: "page", label: "Квантум Кофе", href: "/coffee" },
   { kind: "page", label: "Рассылки", href: "/broadcasts" },
+  { kind: "page", label: "Опросы", href: "/surveys", keywords: "обратная связь отзыв анкета" },
   { kind: "page", label: "Тарифы", href: "/sales" },
   { kind: "page", label: "Сценарий бота", href: "/presale" },
   { kind: "page", label: "База знаний", href: "/knowledge" },

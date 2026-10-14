@@ -20,6 +20,7 @@ const SECTIONS: Array<[prefix: string, label: string]> = [
   ["/mastermind", "Мастермайнд"],
   ["/coffee", "Квантум Кофе"],
   ["/broadcasts", "Рассылки"],
+  ["/surveys", "Опросы"],
   ["/users", "Резиденты"],
 ];
 

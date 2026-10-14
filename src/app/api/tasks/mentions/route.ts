@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   const superAdmin = session.role === "super_admin";
   const allowed = (href: string) =>
     (analytics || !href.startsWith("/analytics")) &&
-    (superAdmin || !/^\/(finance|sales|presale|admins|settings)(\b|\/|\?|$)/.test(href));
+    (superAdmin || !/^\/(finance|sales|presale|admins|settings|surveys)(\b|\/|\?|$)/.test(href));
 
   const [people, leads, events, groups, meetings, broadcasts, stats] = await Promise.all([
     prisma.user.findMany({ where: { isDuplicate: false }, select: { id: true, firstName: true, lastName: true, username: true, bizField: true, stage: true, isStaff: true }, orderBy: { firstName: "asc" } }),

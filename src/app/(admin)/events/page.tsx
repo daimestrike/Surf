@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
-import { Plus, Edit2, Trash2, X, Calendar, Bot, BotOff, Sparkles, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Download, Megaphone, CalendarDays, UserPlus, Search, MessageSquare } from "lucide-react";
+import { Plus, Edit2, Trash2, X, Calendar, Bot, BotOff, Sparkles, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Download, Megaphone, CalendarDays, ClipboardList, UserPlus, Search, MessageSquare } from "lucide-react";
 import { toMskInputValue } from "@/lib/msk";
 import { PageHelp } from "@/components/ui/page-help";
 import { type GoogleEvent } from "@/components/admin/google-calendar-view";
@@ -17,6 +17,8 @@ import { ImageField } from "@/components/ui/image-field";
 import { ProofView, type ProofFields } from "@/components/ui/proof-view";
 import { Tip } from "@/components/ui/tip";
 import { AddParticipants } from "@/components/admin/add-participants";
+import { useIsSuperAdmin } from "@/components/admin/role-context";
+import Link from "next/link";
 
 interface PendingReg extends ProofFields {
   createdAt: string;
@@ -271,6 +273,7 @@ function NoteInput({ onSubmit }: { onSubmit: (text: string) => Promise<boolean> 
 }
 
 export default function EventsPage() {
+  const isSuper = useIsSuperAdmin();
   const [events, setEvents] = useState<Event[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1134,6 +1137,18 @@ export default function EventsPage() {
                               >
                                 <Megaphone className="h-4 w-4" />
                               </button>
+                            </Tip>
+                          )}
+
+                          {isSuper && (
+                            <Tip text="Опрос участникам: как прошло">
+                              <Link
+                                href={`/surveys?new=1&eventId=${ev.id}`}
+                                aria-label="Опрос участникам"
+                                className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#aeaeb2] hover:text-violet-600 hover:bg-violet-50 transition-colors"
+                              >
+                                <ClipboardList className="h-4 w-4" />
+                              </Link>
                             </Tip>
                           )}
 

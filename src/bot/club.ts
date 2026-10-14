@@ -24,6 +24,7 @@ import { proposeMatches } from "../lib/coffee";
 import { searchResidents } from "../lib/resident-search";
 import { formatUntil } from "../lib/membership";
 import type { BotRuntime } from "./types";
+import { registerSurveys } from "./surveys";
 
 /**
  * Всё, что бот умеет для резидентов клуба: мероприятия, база знаний,
@@ -422,6 +423,10 @@ export function registerClub(rt: BotRuntime) {
 
     return next();
   });
+
+  // Опросы — сразу после авторизации: кнопки опроса и ответы текстом должны
+  // попадать в опрос раньше, чем в меню и ИИ-ассистента
+  registerSurveys(rt);
 
   // ─── БОТ ДОБАВЛЕН В ГРУППУ ────────────────────────────────────────────────────
 
