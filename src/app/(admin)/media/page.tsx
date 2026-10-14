@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Plus, X, ExternalLink, ImageIcon, Trash2, Bot, BotOff, ImagePlus } from "lucide-react";
+import { Plus, X, ExternalLink, ImageIcon, Trash2, Bot, BotOff, ImagePlus, Search } from "lucide-react";
+import { matchesQuery } from "@/lib/task-refs";
+import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/utils";
 import { PageHelp } from "@/components/ui/page-help";
 import { ImageField } from "@/components/ui/image-field";
@@ -53,6 +55,34 @@ async function reasonOf(res: Response): Promise<string> {
     if (data?.error) return data.error;
   } catch { /* тело не JSON */ }
   return `HTTP ${res.status}`;
+}
+
+/** Где лежат фото — по адресу ссылки: по этому слову тоже ищут */
+function hostLabel(url: string): string {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, "");
+    if (h.includes("yandex") || h.includes("disk.360")) return "Яндекс.Диск yandex";
+    if (h.includes("google")) return "Google Drive гугл";
+    if (h === "t.me" || h.includes("telegram")) return "Telegram телеграм";
+    if (h.includes("cloud.mail")) return "Облако Mail.ru";
+    return h;
+  } catch { return ""; }
+}
+
+/**
+ * Всё, по чему находится альбом: название мероприятия, дата словами и
+ * цифрами («12 октября 2026», «12.10.2026», «октябрь»), сервис ссылки
+ */
+function searchText(p: Photo): string {
+  const d = new Date(p.event.date);
+  const tz = { timeZone: "Europe/Moscow" } as const;
+  return [
+    p.event.title,
+    d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", ...tz }),
+    d.toLocaleDateString("ru-RU", { month: "long", ...tz }),
+    d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", ...tz }),
+    hostLabel(p.albumUrl),
+  ].join(" ");
 }
 
 export default function MediaPage() {
@@ -135,6 +165,12 @@ export default function MediaPage() {
   };
 
   const visibleCount = photos.filter(p => p.showInBot).length;
+  const [q, setQ] = useState("");
+  const [inBot, setInBot] = useState<"all" | "shown" | "hidden">("all");
+  // Сначала свежие мероприятия — их и ищут чаще всего
+  const shown = useMemo(() => photos
+    .filter(p => (inBot === "all" || (inBot === "shown") === p.showInBot) && (!q.trim() || matchesQuery(searchText(p), q)))
+    .sort((a, b) => b.event.date.localeCompare(a.event.date)), [photos, q, inBot]);
 
   return (
     <div className="space-y-5">
@@ -148,6 +184,7 @@ export default function MediaPage() {
               sections={[
                 { icon: "📸", title: "Добавить альбом", body: "Выберите мероприятие и вставьте ссылку на папку с фотографиями — Google Drive, Яндекс.Диск, Telegram-канал. Ссылка должна начинаться с https://" },
                 { icon: "🖼️", title: "Обложка", body: "Наведите на карточку и нажмите иконку в правом верхнем углу, чтобы поставить или заменить обложку — картинкой с компьютера или прямой ссылкой. Она показывается и в панели, и в карточке альбома Telegram-бота. Без неё бот отправит обычную текстовую карточку." },
+                { icon: "🔍", title: "Поиск", body: "Ищите по названию мероприятия, дате — «октябрь», «12.10» — или по сервису, где лежат фото: «яндекс», «google». Кнопки рядом показывают все альбомы, только видимые в боте или скрытые." },
                 { icon: "🤖", title: "Видимость в боте", body: "Переключатель скрывает или показывает альбом в боте, сам альбом при этом остаётся." },
                 { icon: "🗑️", title: "Удаление", body: "Иконка корзины на карточке убирает альбом из медиатеки. Сами фотографии по ссылке остаются нетронутыми." },
                 { icon: "🔗", title: "Проверьте ссылку", body: "Откройте альбом по кнопке на обложке — резиденты увидят ровно то же самое. Убедитесь, что доступ открыт всем по ссылке." },
@@ -169,10 +206,35 @@ export default function MediaPage() {
         </div>
       )}
 
-      {/* Bot legend */}
-      <div className="flex items-center gap-4 text-[12px] text-[#6e6e73]">
-        <span className="flex items-center gap-1.5"><Bot className="h-3.5 w-3.5 text-emerald-600" />Показывается в боте</span>
-        <span className="flex items-center gap-1.5"><BotOff className="h-3.5 w-3.5 text-[#aeaeb2]" />Скрыто в боте</span>
+      {/*
+        Поиск: по названию мероприятия, дате («октябрь», «12.10») и сервису
+        ссылки («яндекс»). Рядом — бывшая легенда «в боте / скрыто», теперь
+        это ещё и фильтр
+      */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Мероприятие, дата или «яндекс»" className="pl-8 pr-8" aria-label="Поиск по альбомам" />
+          {q && (
+            <button onClick={() => setQ("")} aria-label="Очистить поиск" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#bbb] hover:text-[#555]">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Видимость в боте">
+          {([
+            ["all", "Все", null, photos.length],
+            ["shown", "В боте", Bot, visibleCount],
+            ["hidden", "Скрыто", BotOff, photos.length - visibleCount],
+          ] as const).map(([key, label, Icon, n]) => (
+            <button key={key} onClick={() => setInBot(key)}
+              className={cn("h-8 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", inBot === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+              {Icon && <Icon className={cn("h-3.5 w-3.5", inBot !== key && (key === "shown" ? "text-emerald-600" : "text-[#aeaeb2]"))} />}
+              {label} <span className={cn("tabular-nums", inBot === key ? "text-white/60" : "text-[#aeaeb2]")}>{n}</span>
+            </button>
+          ))}
+        </div>
+        {(q || inBot !== "all") && <span className="text-[12px] text-[#8e8e93]">найдено {shown.length}</span>}
       </div>
 
       {/* Add form */}
@@ -242,7 +304,7 @@ export default function MediaPage() {
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {photos.map((photo) => {
+          {shown.map((photo) => {
             const isToggling = toggling === photo.id;
             return (
               <Card
@@ -352,12 +414,15 @@ export default function MediaPage() {
             </Modal>
           )}
 
-          {photos.length === 0 && (
+          {shown.length === 0 && (
             <div className="sm:col-span-2 lg:col-span-3 flex flex-col items-center py-16 text-[#aeaeb2]">
               <div className="w-14 h-14 rounded-full bg-black/4 flex items-center justify-center mb-3">
-                <ImageIcon className="h-6 w-6" />
+                {photos.length ? <Search className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}
               </div>
-              <p className="text-[14px]">Нет фотоотчётов</p>
+              <p className="text-[14px]">{photos.length ? "Ничего не нашлось" : "Нет фотоотчётов"}</p>
+              {photos.length > 0 && (
+                <button onClick={() => { setQ(""); setInBot("all"); }} className="mt-2 text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Сбросить поиск</button>
+              )}
             </div>
           )}
         </div>
