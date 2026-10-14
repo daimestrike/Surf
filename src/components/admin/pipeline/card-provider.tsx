@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "./drawer";
 import { MoveDialog, needsDialog, type PendingMove } from "./move-dialog";
+import { DeleteDialog } from "./delete-dialog";
 import { type Board, type BoardCard, type Column, reasonOf } from "./types";
 
 /**
@@ -27,6 +28,8 @@ interface Ctx {
   /** Перевод по ключу колонки; сам решает, нужен ли диалог */
   requestMove: (card: BoardCard, columnKey: string) => void;
   assign: (card: BoardCard, assigneeId: string | null) => Promise<void>;
+  /** Удалить с подтверждением: окно само решит — удалить или убрать с доски */
+  requestDelete: (card: BoardCard) => void;
   busy: boolean;
 }
 
@@ -58,6 +61,7 @@ export function CardProvider({ children }: { children: React.ReactNode }) {
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<{ kind: Kind; id: string } | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
+  const [deleting, setDeleting] = useState<BoardCard | null>(null);
   const [busy, setBusy] = useState(false);
   const loading = useRef<Promise<void> | null>(null);
 
@@ -135,19 +139,28 @@ export function CardProvider({ children }: { children: React.ReactNode }) {
     [selected, board]
   );
 
-  const value = useMemo<Ctx>(() => ({ board, version, reload: bump, openCard, closeCard, requestMove, assign, busy }),
-    [board, version, bump, openCard, closeCard, requestMove, assign, busy]);
+  const requestDelete = useCallback((card: BoardCard) => setDeleting(card), []);
+
+  const value = useMemo<Ctx>(() => ({ board, version, reload: bump, openCard, closeCard, requestMove, assign, requestDelete, busy }),
+    [board, version, bump, openCard, closeCard, requestMove, assign, requestDelete, busy]);
 
   return (
     <CardCtx.Provider value={value}>
       {children}
       {selectedCard && board && (
-        <Drawer card={selectedCard} board={board} onClose={closeCard} onChanged={bump} onMove={requestMove} onAssign={assign} />
+        <Drawer card={selectedCard} board={board} onClose={closeCard} onChanged={bump} onMove={requestMove} onAssign={assign} onDelete={requestDelete} />
       )}
       {selected && board && !selectedCard && (
         // Заявка могла стать резидентом — тогда открываем его; иначе карточку удалили
         <MissingCard selected={selected} onResolve={openCard} onClose={closeCard} />
       )}
+      <DeleteDialog
+        card={deleting}
+        onClose={() => setDeleting(null)}
+        // Удалённую карточку закрываем сразу — иначе панель покажет «не найдена»
+        onDone={async () => { if (deleting && selected?.kind === deleting.kind && selected.id === deleting.id) closeCard(); await bump(); }}
+        onMoveLeft={card => requestMove(card, "left")}
+      />
       {board && (
         <MoveDialog
           pending={pending} reasons={board.reasons} busy={busy}
