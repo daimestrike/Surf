@@ -12,25 +12,37 @@ export const openWhatsNew = () => window.dispatchEvent(new Event("whats-new:open
 /**
  * «Что нового» — показывается каждому аккаунту один раз после обновления.
  * Слайд: скриншот, что изменилось и зачем, ссылка в раздел. Закрыли окно —
- * отмечаем на сервере, что этот выпуск человек видел
+ * отмечаем на сервере, что этот выпуск человек видел.
+ *
+ * Само окно показывает только новое — слайды выпусков позже того, что
+ * человек уже видел. Из меню — все, свежее первым
  */
 export function WhatsNew() {
   const [open, setOpen] = useState(false);
   const [superAdmin, setSuperAdmin] = useState(false);
   const [i, setI] = useState(0);
+  /** Показывать слайды новее этого выпуска; "" — все */
+  const [since, setSince] = useState("");
 
   useEffect(() => {
     fetch("/api/whats-new").then(r => (r.ok ? r.json() : null)).then(d => {
       if (!d) return;
       setSuperAdmin(!!d.superAdmin);
-      if (!d.seen) setOpen(true);
+      if (d.seen) return;
+      const since = d.seenRelease ?? "";
+      // Нового для этого человека нет (всё новое — для супер-админа) — молча отмечаем выпуск
+      if (!RELEASE_SLIDES.some(s => (!s.superOnly || d.superAdmin) && s.release > since)) {
+        fetch("/api/whats-new", { method: "POST" }).catch(() => {});
+        return;
+      }
+      setSince(since); setOpen(true);
     }).catch(() => {});
-    const reopen = () => { setI(0); setOpen(true); };
+    const reopen = () => { setI(0); setSince(""); setOpen(true); };
     window.addEventListener("whats-new:open", reopen);
     return () => window.removeEventListener("whats-new:open", reopen);
   }, []);
 
-  const slides = RELEASE_SLIDES.filter(s => !s.superOnly || superAdmin);
+  const slides = RELEASE_SLIDES.filter(s => (!s.superOnly || superAdmin) && s.release > since);
   const close = useCallback(() => {
     setOpen(false);
     fetch("/api/whats-new", { method: "POST" }).catch(() => {});

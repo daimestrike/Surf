@@ -8,7 +8,8 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const admin = await prisma.admin.findUnique({ where: { id: session.id }, select: { seenRelease: true } });
-  return NextResponse.json({ release: RELEASE, seen: admin?.seenRelease === RELEASE, superAdmin: session.role === "super_admin" });
+  // seenRelease — чтобы окно показало только то, что вышло после прошлого просмотра
+  return NextResponse.json({ release: RELEASE, seen: admin?.seenRelease === RELEASE, seenRelease: admin?.seenRelease ?? "", superAdmin: session.role === "super_admin" });
 }
 
 /** Закрыл окно — больше не показываем, пока не выйдет следующий выпуск */
