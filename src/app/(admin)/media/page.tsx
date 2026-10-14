@@ -70,19 +70,22 @@ function hostLabel(url: string): string {
 }
 
 /**
- * Всё, по чему находится альбом: название мероприятия, дата словами и
- * цифрами («12 октября 2026», «12.10.2026», «октябрь»), сервис ссылки
+ * Название мероприятия и дата словами и цифрами:
+ * «12 октября 2026», «12.10.2026», «октябрь».
  */
-function searchText(p: Photo): string {
-  const d = new Date(p.event.date);
+function eventSearchText(event: { title: string; date: string }): string {
+  const d = new Date(event.date);
   const tz = { timeZone: "Europe/Moscow" } as const;
   return [
-    p.event.title,
+    event.title,
     d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", ...tz }),
     d.toLocaleDateString("ru-RU", { month: "long", ...tz }),
     d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", ...tz }),
-    hostLabel(p.albumUrl),
   ].join(" ");
+}
+
+function searchText(p: Photo): string {
+  return `${eventSearchText(p.event)} ${hostLabel(p.albumUrl)}`;
 }
 
 export default function MediaPage() {
@@ -91,6 +94,10 @@ export default function MediaPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ eventId: "", albumUrl: "", coverUrl: "" });
+  const [eventQuery, setEventQuery] = useState("");
+  const matchingEvents = useMemo(() => events.filter(event => matchesQuery(eventSearchText(event), eventQuery)), [events, eventQuery]);
+  // Сохраняем выбранное мероприятие, даже если новый запрос его не находит.
+  const eventOptions = useMemo(() => events.filter(event => event.id === form.eventId || matchesQuery(eventSearchText(event), eventQuery)), [events, eventQuery, form.eventId]);
   const [toggling, setToggling] = useState<string | null>(null);
   const [error, setError] = useState("");
   // Альбом, которому меняем обложку, и её текущее значение в открытом окне
@@ -123,6 +130,7 @@ export default function MediaPage() {
     if (!res.ok) { alert(`Не удалось добавить альбом\n\n${await reasonOf(res)}`); return; }
     setShowForm(false);
     setForm({ eventId: "", albumUrl: "", coverUrl: "" });
+    setEventQuery("");
     load();
   };
 
@@ -182,7 +190,7 @@ export default function MediaPage() {
               title="Медиатека"
               description="Фотоальбомы с прошедших мероприятий клуба. Резиденты просматривают их через Telegram-бота."
               sections={[
-                { icon: "📸", title: "Добавить альбом", body: "Выберите мероприятие и вставьте ссылку на папку с фотографиями — Google Drive, Яндекс.Диск, Telegram-канал. Ссылка должна начинаться с https://" },
+                { icon: "📸", title: "Добавить альбом", body: "Найдите мероприятие по названию или дате, выберите его и вставьте ссылку на папку с фотографиями — Google Drive, Яндекс.Диск, Telegram-канал. Ссылка должна начинаться с https://" },
                 { icon: "🖼️", title: "Обложка", body: "Наведите на карточку и нажмите иконку в правом верхнем углу, чтобы поставить или заменить обложку — картинкой с компьютера или прямой ссылкой. Она показывается и в панели, и в карточке альбома Telegram-бота. Без неё бот отправит обычную текстовую карточку." },
                 { icon: "🔍", title: "Поиск", body: "Ищите по названию мероприятия, дате — «октябрь», «12.10» — или по сервису, где лежат фото: «яндекс», «google». Кнопки рядом показывают все альбомы, только видимые в боте или скрытые." },
                 { icon: "🤖", title: "Видимость в боте", body: "Переключатель скрывает или показывает альбом в боте, сам альбом при этом остаётся." },
@@ -195,7 +203,7 @@ export default function MediaPage() {
             {photos.length} альбомов · {visibleCount} в боте
           </p>
         </div>
-        <Button onClick={() => setShowForm(true)} className="gap-1.5">
+        <Button onClick={() => { setEventQuery(""); setShowForm(true); }} className="gap-1.5">
           <Plus className="h-4 w-4" />Добавить альбом
         </Button>
       </div>
@@ -251,20 +259,46 @@ export default function MediaPage() {
             </div>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Мероприятие *</label>
+                <label htmlFor="photo-event" className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Мероприятие *</label>
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+                  <Input
+                    value={eventQuery}
+                    onChange={e => setEventQuery(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }}
+                    placeholder="Найти мероприятие по названию или дате"
+                    aria-label="Поиск мероприятий для фотоотчёта"
+                    aria-controls="photo-event"
+                    aria-describedby="photo-event-search-status"
+                    className="pl-8 pr-8"
+                  />
+                  {eventQuery && (
+                    <button type="button" onClick={() => setEventQuery("")} aria-label="Очистить поиск мероприятий" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#bbb] hover:text-[#555]">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
                 <select
+                  id="photo-event"
                   value={form.eventId}
                   onChange={(e) => setForm({ ...form, eventId: e.target.value })}
                   required
                   className="flex h-10 w-full rounded-[12px] border border-black/10 bg-white/80 px-3 text-[14px] text-[#1d1d1f] focus:outline-none focus:ring-2 focus:ring-black/15"
                 >
                   <option value="">Выберите мероприятие...</option>
-                  {events.map((ev) => (
+                  {eventOptions.map((ev) => (
                     <option key={ev.id} value={ev.id}>
                       {ev.title} ({formatDate(ev.date)}){ev.isActive === false ? " — в архиве" : ""}
                     </option>
                   ))}
                 </select>
+                <p id="photo-event-search-status" role="status" className="text-[11px] text-[#8e8e93] mt-1.5">
+                  {eventQuery.trim()
+                    ? matchingEvents.length > 0
+                      ? `Найдено мероприятий: ${matchingEvents.length}`
+                      : "Ничего не найдено. Попробуйте другое название или дату."
+                    : "Можно искать по названию или дате, например «октябрь» или «12.10»."}
+                </p>
               </div>
               <div>
                 <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Ссылка на альбом *</label>
