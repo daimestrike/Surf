@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
@@ -16,7 +16,7 @@ import { sectionOf } from "@/lib/nav-sections";
  * Разделы только для супер-админа — ассистенту их не показываем. Деньги
  * (счета, тарифы) и сценарий бота продаж — тоже: лишним людям туда незачем
  */
-const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/sales", "/presale"];
+const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/sales", "/presale", "/surveys"];
 
 /**
  * Меню сгруппировано по тому, зачем сюда приходят: «Работа» — что делать
@@ -38,6 +38,7 @@ const nav = [
   { href: "/mastermind",  label: "Мастермайнд",     icon: UsersRound },
   { href: "/coffee",      label: "Квантум Кофе",    icon: Coffee },
   { href: "/broadcasts",  label: "Рассылки",        icon: Bell },
+  { href: "/surveys",     label: "Опросы",          icon: ClipboardList },
   { section: "Настройки" },
   { href: "/sales",       label: "Тарифы",          icon: Wallet },
   { href: "/presale",     label: "Сценарий бота",   icon: Route },

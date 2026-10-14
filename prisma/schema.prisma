@@ -1310,3 +1310,97 @@ model PresaleChatState {
 
   @@id([botId, chatId])
 }
+
+/// Опрос в клубном боте: обратная связь после мероприятия, сбор мнений.
+/// Рассылается как рассылка — выбранной аудитории; вопросы бот присылает по
+/// одному, резидент жмёт кнопки или пишет ответ. Результаты — в панели
+model Survey {
+  id          String           @id @default(cuid())
+  title       String
+  /// Текст перед первым вопросом: зачем опрос и сколько займёт
+  intro       String           @default("")
+  /// Сообщение после последнего ответа
+  thanks      String           @default("Спасибо! Ваши ответы помогут сделать клуб лучше 🙌")
+  /// Мероприятие, о котором опрос. Получатели по умолчанию — его участники
+  eventId     String?
+  /// Кому: event — участники мероприятия, all — все в клубе, paying — платящие,
+  /// group — группа клуба, selected — выбранные люди
+  audience    String           @default("event")
+  /// Для group — id группы, для selected — JSON со списком id резидентов
+  audienceRef String           @default("")
+  /// Не показывать в результатах, кто как ответил
+  anonymous   Boolean          @default(false)
+  /// draft | sending | active | closed
+  status      String           @default("draft")
+  /// Чьим ботом отправлять. Пусто — клубный
+  botId       String           @default("")
+  sentAt      DateTime?
+  closedAt    DateTime?
+  /// Выводы ИИ по ответам — сохраняем, чтобы не пересчитывать при каждом открытии
+  aiSummary   String           @default("")
+  aiSummaryAt DateTime?
+  createdBy   String           @default("")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  questions   SurveyQuestion[]
+  responses   SurveyResponse[]
+}
+
+/// Вопрос опроса. kind: single — одна кнопка, multi — несколько, rating — 1…5,
+/// text — свободный ответ. options — JSON-массив подписей кнопок
+model SurveyQuestion {
+  id         String         @id @default(cuid())
+  surveyId   String
+  order      Int            @default(0)
+  text       String
+  kind       String         @default("single")
+  options    String         @default("[]")
+  /// Кнопка «Другое» — ответ своими словами
+  allowOther Boolean        @default(false)
+  /// Можно пропустить
+  optional   Boolean        @default(false)
+  survey     Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers    SurveyAnswer[]
+
+  @@index([surveyId])
+}
+
+/// Получатель опроса и его прогресс: какой вопрос сейчас, ждём ли текст
+model SurveyResponse {
+  id           String         @id @default(cuid())
+  surveyId     String
+  userId       String?
+  telegramId   String
+  /// sent — получил, started — ответил хотя бы на один, completed — прошёл, failed — не доставлено
+  status       String         @default("sent")
+  /// Номер текущего вопроса (с нуля)
+  step         Int            @default(0)
+  /// Ждём ответ текстом на текущий вопрос (свободный ответ или «Другое»)
+  awaitingText Boolean        @default(false)
+  error        String         @default("")
+  sentAt       DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  survey       Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  answers      SurveyAnswer[]
+
+  @@unique([surveyId, telegramId])
+  @@index([telegramId])
+}
+
+/// Ответ на вопрос. На вопрос с несколькими вариантами — по строке на вариант
+model SurveyAnswer {
+  id          String         @id @default(cuid())
+  responseId  String
+  questionId  String
+  /// Подпись выбранной кнопки, оценка «1»…«5» или текст
+  value       String
+  /// Номер варианта; null — свой текст («Другое» или свободный ответ)
+  optionIndex Int?
+  createdAt   DateTime       @default(now())
+  response    SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question    SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@index([responseId])
+}

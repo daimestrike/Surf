@@ -32,6 +32,74 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
  * (prisma migrate diff), чтобы база не отличалась от схемы.
  */
 const TABLES: Array<{ table: string; ddl: string[] }> = [
+  // Опросы в клубном боте
+  { table: "Survey", ddl: [
+    `CREATE TABLE IF NOT EXISTS "Survey" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "title" TEXT NOT NULL,
+    "intro" TEXT NOT NULL DEFAULT '',
+    "thanks" TEXT NOT NULL DEFAULT 'Спасибо! Ваши ответы помогут сделать клуб лучше 🙌',
+    "eventId" TEXT,
+    "audience" TEXT NOT NULL DEFAULT 'event',
+    "audienceRef" TEXT NOT NULL DEFAULT '',
+    "anonymous" BOOLEAN NOT NULL DEFAULT false,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "botId" TEXT NOT NULL DEFAULT '',
+    "sentAt" DATETIME,
+    "closedAt" DATETIME,
+    "aiSummary" TEXT NOT NULL DEFAULT '',
+    "aiSummaryAt" DATETIME,
+    "createdBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`,
+  ] },
+  { table: "SurveyQuestion", ddl: [
+    `CREATE TABLE IF NOT EXISTS "SurveyQuestion" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "surveyId" TEXT NOT NULL,
+    "order" INTEGER NOT NULL DEFAULT 0,
+    "text" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'single',
+    "options" TEXT NOT NULL DEFAULT '[]',
+    "allowOther" BOOLEAN NOT NULL DEFAULT false,
+    "optional" BOOLEAN NOT NULL DEFAULT false,
+    CONSTRAINT "SurveyQuestion_surveyId_fkey" FOREIGN KEY ("surveyId") REFERENCES "Survey" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS "SurveyQuestion_surveyId_idx" ON "SurveyQuestion"("surveyId")`,
+  ] },
+  { table: "SurveyResponse", ddl: [
+    `CREATE TABLE IF NOT EXISTS "SurveyResponse" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "surveyId" TEXT NOT NULL,
+    "userId" TEXT,
+    "telegramId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'sent',
+    "step" INTEGER NOT NULL DEFAULT 0,
+    "awaitingText" BOOLEAN NOT NULL DEFAULT false,
+    "error" TEXT NOT NULL DEFAULT '',
+    "sentAt" DATETIME,
+    "startedAt" DATETIME,
+    "completedAt" DATETIME,
+    CONSTRAINT "SurveyResponse_surveyId_fkey" FOREIGN KEY ("surveyId") REFERENCES "Survey" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS "SurveyResponse_telegramId_idx" ON "SurveyResponse"("telegramId")`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "SurveyResponse_surveyId_telegramId_key" ON "SurveyResponse"("surveyId", "telegramId")`,
+  ] },
+  { table: "SurveyAnswer", ddl: [
+    `CREATE TABLE IF NOT EXISTS "SurveyAnswer" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "responseId" TEXT NOT NULL,
+    "questionId" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "optionIndex" INTEGER,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "SurveyAnswer_responseId_fkey" FOREIGN KEY ("responseId") REFERENCES "SurveyResponse" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "SurveyAnswer_questionId_fkey" FOREIGN KEY ("questionId") REFERENCES "SurveyQuestion" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS "SurveyAnswer_questionId_idx" ON "SurveyAnswer"("questionId")`,
+    `CREATE INDEX IF NOT EXISTS "SurveyAnswer_responseId_idx" ON "SurveyAnswer"("responseId")`,
+  ] },
   { table: "TaskBoard", ddl: [`CREATE TABLE IF NOT EXISTS "TaskBoard" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
