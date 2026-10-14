@@ -62,7 +62,7 @@ interface UserDetail {
  * нужно для движения по воронке, и ссылка на всё остальное.
  */
 export function Drawer({
-  card, board, onClose, onChanged, onMove, onAssign,
+  card, board, onClose, onChanged, onMove, onAssign, onDelete,
 }: {
   card: BoardCard;
   board: Board;
@@ -70,6 +70,7 @@ export function Drawer({
   onChanged: () => void;
   onMove: (card: BoardCard, to: string) => void;
   onAssign: (card: BoardCard, assigneeId: string | null) => Promise<void>;
+  onDelete: (card: BoardCard) => void;
 }) {
   // Форма профиля открыта поверх панели — Esc закрывает сначала её, а не панель
   const [editing, setEditing] = useState(false);
@@ -106,6 +107,10 @@ export function Drawer({
                 </Link>
               </>
             )}
+            <button onClick={() => onDelete(card)} title={card.kind === "lead" ? "Удалить заявку" : "Удалить или убрать с доски"}
+              className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-red-50 text-[#8e8e93] hover:text-red-600">
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
             <button onClick={onClose} title="Закрыть" className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10">
               <X className="h-3.5 w-3.5 text-[#6e6e73]" />
             </button>

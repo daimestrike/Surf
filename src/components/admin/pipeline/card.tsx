@@ -1,7 +1,9 @@
 "use client";
 
-import { Calendar, FileText, ShieldCheck, ShieldAlert, ListChecks, Clock, Users } from "lucide-react";
+import { Calendar, FileText, ShieldCheck, ShieldAlert, ListChecks, Clock, Users, MoreHorizontal, PanelRightOpen, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { useCards } from "./card-provider";
 import { type BoardCard, ago, fmtDateTime, fmtDate, initials, useNow } from "./types";
 
 /**
@@ -18,25 +20,48 @@ export function PipelineCard({
   dragging: boolean;
 }) {
   const now = useNow();
+  const { openCard, requestDelete } = useCards();
   const overdue = card.tasks?.nextDue && new Date(card.tasks.nextDue).getTime() < now;
 
   return (
     <div
-      onPointerDown={onPointerDown}
+      onPointerDown={e => {
+        // Меню «⋯» живёт в портале, но React доносит его события сюда —
+        // без проверки нажатие на пункт меню начинало бы перетаскивание
+        if (!(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
+        onPointerDown(e);
+      }}
       style={{ touchAction: "none" }}
       className={cn(
-        "surface p-2.5 cursor-grab active:cursor-grabbing select-none transition-all",
+        "group surface p-2.5 cursor-grab active:cursor-grabbing select-none transition-all",
         "hover:shadow-[0_2px_12px_rgba(0,0,0,0.08)] hover:-translate-y-px",
         dragging && "opacity-40"
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-[13px] font-medium text-[#111] leading-tight truncate">{card.name}</p>
-        {card.assignee && (
-          <span title={card.assignee.name} className="shrink-0 w-5 h-5 rounded-full bg-[#111] text-white text-[9px] font-semibold flex items-center justify-center">
-            {initials(card.assignee.name)}
+        <div className="flex items-center gap-1 shrink-0">
+          {card.assignee && (
+            <span title={card.assignee.name} className="w-5 h-5 rounded-full bg-[#111] text-white text-[9px] font-semibold flex items-center justify-center">
+              {initials(card.assignee.name)}
+            </span>
+          )}
+          <span onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+            <Menu trigger={
+              <button type="button" aria-label="Действия с карточкой" title="Действия"
+                className="w-5 h-5 rounded-md flex items-center justify-center text-[#999] hover:bg-black/[0.06] hover:text-[#111] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100">
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            }>
+              <MenuItem icon={PanelRightOpen} onSelect={() => openCard(card.kind, card.id)}>Открыть</MenuItem>
+              <MenuSeparator />
+              <MenuItem icon={Trash2} danger onSelect={() => requestDelete(card)}
+                hint={card.kind === "lead" ? "Лишняя или тестовая заявка" : "Пустую карточку — удалить, с историей — убрать с доски"}>
+                {card.kind === "lead" ? "Удалить заявку…" : "Удалить…"}
+              </MenuItem>
+            </Menu>
           </span>
-        )}
+        </div>
       </div>
 
       <div className="mt-1 flex flex-wrap gap-1">
