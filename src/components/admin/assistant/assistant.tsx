@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Sparkles, X, ArrowUp, Square, RotateCcw, Check, TriangleAlert, ExternalLink, ChevronRight, LoaderCircle, Megaphone } from "lucide-react";
+import { X, ArrowUp, Square, RotateCcw, Check, TriangleAlert, ExternalLink, ChevronRight, LoaderCircle, Megaphone } from "lucide-react";
 import { useCards } from "@/components/admin/pipeline/card-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +51,20 @@ interface Msg {
 
 const STORE = "wbsurf_assistant_v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+function AssistantLogo() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="https://s3.twcstorage.ru/5e559db6-b49dc67b-2ab0-4413-9567-c6e34e6a5bd4/favicon.png.webp"
+      alt=""
+      aria-hidden="true"
+      width={32}
+      height={32}
+      className="h-8 w-8 shrink-0 rounded-[8px] object-cover"
+    />
+  );
+}
 
 const INTENT_LABEL: Record<string, string> = {
   navigate: "Открыть", lookup: "Узнать", create: "Создать", update: "Изменить",
@@ -234,18 +248,18 @@ export function Assistant() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="ИИ-ассистент (⌘J)"
-        aria-label="Открыть ИИ-ассистента"
+        title="Квантум ИИ (⌘J)"
+        aria-label="Открыть Квантум ИИ"
         className="fixed bottom-5 right-5 z-[60] h-12 w-12 rounded-full bg-[#111] text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] flex items-center justify-center hover:bg-[#222] active:scale-95 transition-all"
       >
-        <Sparkles className="h-5 w-5" />
+        <AssistantLogo />
       </button>
     );
   }
 
   return (
     <section
-      aria-label="ИИ-ассистент"
+      aria-label="Квантум ИИ"
       className={cn(
         "assistant-panel fixed z-[60] flex flex-col bg-white/95 backdrop-blur-xl border border-black/[0.06]",
         "inset-0 sm:inset-auto sm:bottom-5 sm:w-[420px] sm:h-[min(680px,calc(100vh-40px))] sm:rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)]",
@@ -253,10 +267,10 @@ export function Assistant() {
       )}
     >
       <header className="flex items-center gap-2.5 px-4 h-14 border-b border-black/[0.06] shrink-0">
-        <span className="h-8 w-8 rounded-full bg-[#111] text-white flex items-center justify-center"><Sparkles className="h-4 w-4" /></span>
+        <AssistantLogo />
         <div className="flex-1 min-w-0">
-          <div className="text-[14px] font-semibold text-[var(--ink)] leading-tight">Ассистент</div>
-          <div className="text-[11px] text-[var(--subtle)] leading-tight">Классификатор → GPT-5.6 Luna · изменения по вашей кнопке</div>
+          <div className="text-[14px] font-semibold text-[var(--ink)] leading-tight">Квантум ИИ</div>
+          <div className="text-[11px] text-[var(--subtle)] leading-tight">Изменения по вашей кнопке</div>
         </div>
         {msgs.length > 0 && (
           <button type="button" onClick={reset} title="Новый разговор" className="h-8 w-8 rounded-lg text-[var(--muted)] hover:bg-black/[0.06] flex items-center justify-center">
