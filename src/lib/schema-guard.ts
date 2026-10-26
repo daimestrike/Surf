@@ -142,6 +142,34 @@ const TABLES: Array<{ table: string; ddl: string[] }> = [
     CONSTRAINT "TaskMember_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "Task" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "TaskMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`, `CREATE INDEX IF NOT EXISTS "TaskMember_userId_idx" ON "TaskMember"("userId")`] },
+  // Остатки банков: отдельная таблица, финансовые таблицы finance:migrate не меняем
+  { table: "BankBalance", ddl: [`CREATE TABLE IF NOT EXISTS "BankBalance" (
+    "provider" TEXT NOT NULL PRIMARY KEY,
+    "accountNumber" TEXT NOT NULL,
+    "balanceMinor" BIGINT NOT NULL,
+    "currency" TEXT NOT NULL DEFAULT 'RUB',
+    "fetchedAt" DATETIME NOT NULL,
+    "updatedAt" DATETIME NOT NULL
+)`] },
+  // Внешние CRM: снимок воронок и переданные заявки
+  { table: "CrmConnection", ddl: [`CREATE TABLE IF NOT EXISTS "CrmConnection" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "summary" TEXT,
+    "summaryAt" DATETIME,
+    "lastError" TEXT,
+    "lastErrorAt" DATETIME,
+    "updatedAt" DATETIME NOT NULL
+)`] },
+  { table: "CrmLink", ddl: [`CREATE TABLE IF NOT EXISTS "CrmLink" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "leadId" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "externalId" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "createdBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CrmLink_leadId_fkey" FOREIGN KEY ("leadId") REFERENCES "Lead" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`, `CREATE UNIQUE INDEX IF NOT EXISTS "CrmLink_leadId_provider_key" ON "CrmLink"("leadId", "provider")`] },
 ];
 
 let done: Promise<void> | null = null;

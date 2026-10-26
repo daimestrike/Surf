@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
@@ -16,7 +16,7 @@ import { sectionOf } from "@/lib/nav-sections";
  * Разделы только для супер-админа — ассистенту их не показываем. Деньги
  * (счета, тарифы) и сценарий бота продаж — тоже: лишним людям туда незачем
  */
-const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/sales", "/presale", "/surveys"];
+const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/integrations", "/sales", "/presale", "/surveys"];
 
 /**
  * Меню сгруппировано по тому, зачем сюда приходят: «Работа» — что делать
@@ -47,6 +47,7 @@ const nav = [
   { href: "/groups",      label: "Чаты Telegram",   icon: Hash },
   { href: "/admins",      label: "Администраторы",  icon: ShieldCheck },
   { href: "/settings",    label: "Боты",            icon: Settings },
+  { href: "/integrations", label: "Интеграции",     icon: Plug },
 ] as Array<{ section: string } | { href: string; label: string; icon: React.ElementType }>;
 
 type NavItem = { href: string; label: string; icon: React.ElementType };

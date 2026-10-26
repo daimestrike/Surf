@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { ResidentPicker, residentName, type PickableResident } from "@/components/admin/resident-picker";
 
-type Provider = "alfa" | "onec";
+type Provider = "alfa" | "tochka" | "tbank" | "onec";
+type BankProvider = Exclude<Provider, "onec">;
 type InvoiceFilter = "open" | "unpaid" | "paid" | "archive" | "unlinked" | "all";
 type TransactionFilter = "all" | "unmatched" | "ignored";
 type Resident = PickableResident & { inn: string | null; tariffId: string | null };
@@ -22,7 +23,7 @@ type Invoice = InvoiceRef & {
   membershipMonths: number; autoExtendMembership: boolean; membershipAppliedAt: string | null;
   user: { id: string; firstName: string; lastName: string | null } | null; allocations: Allocation[]; discrepancy?: boolean; overdue?: boolean;
 };
-type Connection = { id: Provider; enabled: boolean; configured: boolean; configurationError: string | null; authorized: boolean; environment: string; lastSuccessAt: string | null; lastError: string | null; tokenExpiresAt: string | null };
+type Connection = { id: Provider; kind: "bank" | "accounting"; title: string; enabled: boolean; configured: boolean; configurationError: string | null; authorization: boolean; authorized: boolean; environment: string; lastSuccessAt: string | null; lastError: string | null; tokenExpiresAt: string | null; balance: { balanceMinor: number; currency: string; fetchedAt: string } | null };
 type SyncRun = { id: string; provider: string; status: string; processed: number; matched: number; error: string | null; startedAt: string; finishedAt: string | null };
 type Overview = {
   canManage: boolean; invoices: Invoice[]; total: number; page: number; pages: number;
@@ -36,7 +37,9 @@ const selectClass = "h-9 w-full rounded-xl border border-black/10 bg-white px-3 
 const panelClass = "rounded-2xl border border-black/[0.07] bg-white/85 shadow-[0_2px_12px_rgba(0,0,0,0.025)]";
 const filters: { id: InvoiceFilter; title: string }[] = [{ id: "open", title: "Активные" }, { id: "unpaid", title: "Не оплачены" }, { id: "paid", title: "Оплачены" }, { id: "unlinked", title: "Без резидента" }, { id: "archive", title: "Архив" }, { id: "all", title: "Все" }];
 const auditTitles: Record<string, string> = { invoice_created: "Счет выставлен", resident_linked: "Резидент привязан", archive_changed: "Состояние архива изменено", payment_matched: "Поступление привязано", payment_unmatched: "Привязка поступления снята", onec_updated: "Данные обновлены из 1С", onec_exported: "Счет передан в 1С", membership_extended: "Членство продлено" };
-const providerName = (provider: string) => provider === "alfa" ? "Альфа-Бизнес" : "1С:Фреш";
+const PROVIDER_NAMES: Record<string, string> = { alfa: "Альфа-Бизнес", tochka: "Точка", tbank: "Т-Бизнес", onec: "1С:Фреш" };
+const providerName = (provider: string) => PROVIDER_NAMES[provider] ?? provider;
+const signedMoney = (minor: number) => (minor < 0 ? "−" : "") + money(Math.abs(minor));
 const money = (minor: number) => new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
 const decimal = (minor: number) => (minor / 100).toFixed(2);
 const date = (value: string | null, withTime = false) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(value)) : "—";
@@ -80,11 +83,16 @@ function Pagination({ page, pages, total, onChange, disabled = false }: { page: 
   return <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-4 py-3 text-[12px] text-[#777]"><span>Всего: {total}{pages > 1 ? ` · Страница ${page} из ${pages}` : ""}</span>{pages > 1 && <div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={disabled || page <= 1} onClick={() => onChange(page - 1)} aria-label="Предыдущая страница"><ArrowLeft className="h-3.5 w-3.5" /></Button><Button variant="outline" size="sm" disabled={disabled || page >= pages} onClick={() => onChange(page + 1)} aria-label="Следующая страница"><ArrowRight className="h-3.5 w-3.5" /></Button></div>}</div>;
 }
 
+const AUTHORIZATION_NOTICES: Record<string, string> = {
+  connected: "Альфа-Банк подключен. Включите обмен и запустите первую синхронизацию.",
+  "tochka-connected": "Точка подключена. Включите обмен и запустите первую синхронизацию.",
+};
+
 export function FinancePanel({ initialUserId = "", authorizationResult = "" }: { initialUserId?: string; authorizationResult?: string }) {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState(authorizationResult === "connected" ? "Альфа-Банк подключен. Включите обмен и запустите первую синхронизацию." : "");
+  const [notice, setNotice] = useState(AUTHORIZATION_NOTICES[authorizationResult] ?? "");
   const [tab, setTab] = useState<"invoices" | "transactions" | "connections">("invoices");
   const [filter, setFilter] = useState<InvoiceFilter>("open");
   const [userId, setUserId] = useState(initialUserId);
@@ -117,11 +125,11 @@ export function FinancePanel({ initialUserId = "", authorizationResult = "" }: {
   async function action(key: string, path: string, method: string, body?: unknown) {
     setBusy(key); setError(""); setNotice("");
     try {
-      const result = await request<{ results?: { provider: string; status: string; processed?: number; error?: string }[] }>(path, method, body);
+      const result = await request<{ results?: { provider: string; status: string; processed?: number; error?: string; balanceError?: string }[] }>(path, method, body);
       if (result.results) {
         const failures = result.results.filter(r => r.status === "error");
         if (failures.length) setError(failures.map(r => `${providerName(r.provider)}: ${r.error}`).join(". "));
-        else setNotice(result.results.map(r => `${providerName(r.provider)}: ${r.status === "disabled" ? "обмен выключен" : `обновлено записей — ${r.processed ?? 0}`}`).join(". "));
+        else setNotice(result.results.map(r => `${providerName(r.provider)}: ${r.status === "disabled" ? "обмен выключен" : `обновлено записей — ${r.processed ?? 0}`}${r.balanceError ? ` (остаток не обновлен: ${r.balanceError})` : ""}`).join(". "));
       }
       await load();
       // Preserve sync failures when the overview refresh succeeds.
@@ -129,18 +137,18 @@ export function FinancePanel({ initialUserId = "", authorizationResult = "" }: {
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(""); }
   }
-  async function authorize() {
+  async function authorize(provider: BankProvider) {
     setBusy("authorize"); setError("");
-    try { const result = await request<{ url: string }>("/api/finance/alfa/authorize", "POST"); window.location.assign(result.url); }
+    try { const result = await request<{ url: string }>(`/api/finance/${provider}/authorize`, "POST"); window.location.assign(result.url); }
     catch (e) { setError(errorText(e)); setBusy(""); }
   }
 
   return <div className="mx-auto max-w-[1500px] space-y-5 pb-8">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="font-heading text-[28px] font-semibold tracking-[-0.035em]">Счета и оплаты</h1><p className="mt-1 text-[13px] text-[#777]">Резиденты, поступления из Альфа-Бизнеса и бухгалтерский учет в 1С:Фреш</p></div>
+      <div><h1 className="font-heading text-[28px] font-semibold tracking-[-0.035em]">Счета и оплаты</h1><p className="mt-1 text-[13px] text-[#777]">Резиденты, поступления из банков и бухгалтерский учет в 1С:Фреш</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={loading || !!busy} onClick={() => { setLoading(true); void load(); }}><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />Обновить</Button>{data?.canManage && <Button onClick={() => setCreating(true)} disabled={loading}><Plus className="h-4 w-4" />Выставить счет</Button>}</div>
     </div>
-    {authorizationResult === "error" && <Notice>Авторизация Альфа-Банка не завершена. Повторите подключение в разделе «Подключения».</Notice>}
+    {authorizationResult.endsWith("error") && <Notice>Авторизация {authorizationResult.startsWith("tochka") ? "Точки" : "Альфа-Банка"} не завершена. Повторите подключение в разделе «Подключения».</Notice>}
     {error && <Notice>{error}</Notice>}{notice && <Notice kind="success">{notice}</Notice>}
     {data && !data.canManage && <Notice kind="info">Просмотр финансов доступен. Выставление счетов, распределение поступлений и управление обменом доступны главному администратору.</Notice>}
     {data && <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -170,8 +178,8 @@ export function FinancePanel({ initialUserId = "", authorizationResult = "" }: {
       })}</div>}
       <Pagination page={data.transactionPage ?? transactionPage} pages={data.transactionPages ?? 1} total={data.transactionTotal ?? data.transactions.length} onChange={p => { setTransactionPage(p); setLoading(true); }} disabled={loading} />
     </div> : <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">{data.connections.map(connection => <ConnectionCard key={connection.id} connection={connection} canManage={data.canManage} busy={!!busy} onAuthorize={authorize} onToggle={() => action(`toggle:${connection.id}`, "/api/finance/connections", "PATCH", { provider: connection.id, enabled: !connection.enabled })} onSync={() => action(`sync:${connection.id}`, "/api/finance/sync", "POST", { provider: connection.id })} />)}</div>
-      {data.canManage && <BankRange busy={!!busy} available={data.connections.some(c => c.id === "alfa" && c.enabled)} onSync={(from, until) => action("sync:range", "/api/finance/sync", "POST", { provider: "alfa", from, until })} />}
+      <div className="grid gap-4 lg:grid-cols-2">{data.connections.map(connection => <ConnectionCard key={connection.id} connection={connection} canManage={data.canManage} busy={!!busy} onAuthorize={() => authorize(connection.id as BankProvider)} onToggle={() => action(`toggle:${connection.id}`, "/api/finance/connections", "PATCH", { provider: connection.id, enabled: !connection.enabled })} onSync={() => action(`sync:${connection.id}`, "/api/finance/sync", "POST", { provider: connection.id })} />)}</div>
+      {data.canManage && <BankRange busy={!!busy} banks={data.connections.filter(c => c.kind === "bank" && c.enabled)} onSync={(provider, from, until) => action("sync:range", "/api/finance/sync", "POST", { provider, from, until })} />}
       <div className={`${panelClass} overflow-hidden`}><div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-3 text-[13px] font-medium"><History className="h-4 w-4 text-[#888]" />Последние обмены</div>{!data.runs.length ? <Empty>Синхронизация еще не запускалась</Empty> : <div className="divide-y divide-black/[0.05]">{data.runs.map(run => <div key={run.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 text-[12px]"><div><p className="font-medium">{providerName(run.provider)} <span className="ml-1 font-normal text-[#888]">{date(run.startedAt, true)}</span></p>{run.error && <p className="mt-1 break-words text-red-700">{run.error}</p>}</div><div className="text-right"><span className={run.status === "success" ? "text-emerald-700" : run.status === "error" ? "text-red-700" : "text-amber-700"}>{run.status === "success" ? "Успешно" : run.status === "error" ? "Ошибка" : "Выполняется"}</span><p className="mt-1 text-[11px] text-[#888]">Обработано {run.processed} · Привязано {run.matched}</p></div></div>)}</div>}</div>
     </div>}
     {busy && <p role="status" className="flex items-center gap-2 text-[12px] text-[#777]"><Loader2 className="h-3.5 w-3.5 animate-spin" />{busy.startsWith("sync") ? "Выполняется обмен. Большая выписка может загружаться несколько минут…" : "Сохраняем настройки…"}</p>}
@@ -302,19 +310,35 @@ function TransactionDetails({ id, residents, canManage, onClose, onChanged }: { 
   </Modal>;
 }
 
+const BANK_DESCRIPTIONS: Record<string, string> = {
+  alfa: "Выписка по расчетному счету: загрузка поступлений и сопоставление с выставленными счетами.",
+  tochka: "Выписка Open Banking и остаток по счету. Поступления сопоставляются со счетами резидентов.",
+  tbank: "Выписка T-API и доступный остаток. Поступления сопоставляются со счетами резидентов.",
+  onec: "Выставление счетов, обновление оплат и архива из бухгалтерии через OData.",
+};
+const AUTHORIZE_LABELS: Record<string, [string, string]> = { alfa: ["Alfa ID подключен", "Подключить через Alfa ID"], tochka: ["Вход через Точку выполнен", "Войти через Точку"] };
+
+function ConnectionHelp({ provider }: { provider: Provider }) {
+  if (provider === "alfa") return <><p>В Альфа-Бизнесе зарегистрируйте приложение для доступа к выписке. На сервере нужны Client ID, Client Secret и сертификат с ключом для mTLS. После настройки нажмите «Подключить через Alfa ID» и разрешите чтение операций.</p><p>Администратор сервера задает <code>ALFA_CLIENT_ID</code>, <code>ALFA_CLIENT_SECRET</code>, <code>ALFA_ACCOUNT_NUMBER</code>, <code>ALFA_TLS_CERT_PATH</code>, <code>ALFA_TLS_KEY_PATH</code> и <code>ALFA_REDIRECT_URI</code> — адрес HTTPS с путем <code>/api/finance/alfa/callback</code>.</p><p>Для рабочего счета: <code>ALFA_ENVIRONMENT=production</code>. Токены шифруются ключом <code>FINANCE_ENCRYPTION_KEY</code> — 64 шестнадцатеричных символа.</p></>;
+  if (provider === "tochka") return <><p>Для тестов достаточно <code>TOCHKA_ACCOUNT_NUMBER</code>: песочница Точки отвечает учебными данными по общему токену. Для рабочего счета зарегистрируйте OAuth-приложение в интернет-банке Точки (Интеграции и API) — выписку Точка отдает только по OAuth с согласием владельца счета.</p><p>На сервере: <code>TOCHKA_ENVIRONMENT=production</code>, <code>TOCHKA_CLIENT_ID</code>, <code>TOCHKA_CLIENT_SECRET</code>, <code>TOCHKA_REDIRECT_URI</code> — адрес HTTPS с путем <code>/api/finance/tochka/callback</code>, и <code>TOCHKA_ACCOUNT_NUMBER</code>. Затем нажмите «Войти через Точку» и подтвердите доступ к счетам, остаткам и выпискам.</p><p>Только остаток без выписки можно читать JWT-ключом: <code>TOCHKA_JWT</code>. Если Node.js не доверяет сертификату банка, укажите цепочку Russian Trusted Root CA в <code>TOCHKA_TLS_CA_PATH</code>.</p></>;
+  if (provider === "tbank") return <><p>В Т-Бизнесе откройте «Интеграции» → T-API и выпустите токен с доступом к счетам и выписке. Без токена используется песочница банка.</p><p>На сервере: <code>TBANK_ENVIRONMENT=production</code>, <code>TBANK_TOKEN</code> и <code>TBANK_ACCOUNT_NUMBER</code> — 20 цифр рублевого расчетного счета. Т-Банк использует сертификат Russian Trusted Root CA: путь к PEM-цепочке задайте в <code>TBANK_TLS_CA_PATH</code>, если сервер не доверяет ему.</p></>;
+  return <><p>В 1С:Фреш включите доступ OData для базы и отдельного пользователя обмена. Адрес базы должен оканчиваться на <code>/odata/standard.odata/</code>. Доступность и состав данных зависят от вашей публикации 1С.</p><p>На сервере задайте <code>ONEC_ODATA_URL</code>, <code>ONEC_ODATA_USERNAME</code>, <code>ONEC_ODATA_PASSWORD</code>, <code>ONEC_ORGANIZATION_ID</code> и проверьте соответствие объектов вашей версии 1С; при необходимости задайте файл через <code>ONEC_MAPPING_PATH</code>. Для создания счетов используется шаблон существующего счета: <code>ONEC_INVOICE_TEMPLATE_ID</code>.</p><p>Обмен читает реальные счета и платежные документы 1С. Удаление или перенос в архив отражается в состоянии счета; история и банковские поступления сохраняются.</p></>;
+}
+
 function ConnectionCard({ connection, canManage, busy, onAuthorize, onToggle, onSync }: { connection: Connection; canManage: boolean; busy: boolean; onAuthorize: () => void; onToggle: () => void; onSync: () => void }) {
-  const alfa = connection.id === "alfa";
+  const bank = connection.kind === "bank", labels = AUTHORIZE_LABELS[connection.id];
   const ready = connection.configured && connection.authorized;
-  return <div className={`${panelClass} p-5`}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[17px] font-semibold">{providerName(connection.id)}</h2><span className={`rounded-md px-2 py-1 text-[11px] ${connection.enabled ? "bg-emerald-50 text-emerald-700" : "bg-black/5 text-[#888]"}`}>{connection.enabled ? "Обмен включен" : "Обмен выключен"}</span></div>
-    <p className="mt-2 text-[12px] leading-relaxed text-[#777]">{alfa ? "Выписка по расчетному счету: загрузка поступлений и сопоставление с выставленными счетами." : "Выставление счетов, обновление оплат и архива из бухгалтерии через OData."}</p>
-    <div className="my-4 space-y-1.5 text-[11px] text-[#888]"><p>Среда: <span className="text-[#555]">{alfa ? connection.environment === "production" ? "Рабочий счет" : "Тестовая среда банка" : "1С:Фреш"}</span></p><p>Последний успешный обмен: <span className="text-[#555]">{date(connection.lastSuccessAt, true)}</span></p>{alfa && <p>Авторизация: <span className={connection.authorized ? "text-emerald-700" : "text-amber-700"}>{connection.authorized ? "Alfa ID подключен" : "нужен вход через Alfa ID"}</span></p>}</div>
+  return <div className={`${panelClass} p-5`}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[17px] font-semibold">{connection.title}</h2><span className={`rounded-md px-2 py-1 text-[11px] ${connection.enabled ? "bg-emerald-50 text-emerald-700" : "bg-black/5 text-[#888]"}`}>{connection.enabled ? "Обмен включен" : "Обмен выключен"}</span></div>
+    <p className="mt-2 text-[12px] leading-relaxed text-[#777]">{BANK_DESCRIPTIONS[connection.id]}</p>
+    <div className="my-4 space-y-1.5 text-[11px] text-[#888]"><p>Среда: <span className="text-[#555]">{bank ? connection.environment === "production" ? "Рабочий счет" : "Тестовая среда банка" : "1С:Фреш"}</span></p><p>Последний успешный обмен: <span className="text-[#555]">{date(connection.lastSuccessAt, true)}</span></p>{connection.authorization && labels && <p>Авторизация: <span className={connection.authorized ? "text-emerald-700" : "text-amber-700"}>{connection.authorized ? labels[0] : "нужен вход через банк"}</span></p>}{connection.balance && <p>Остаток: <span className={`font-medium ${connection.balance.balanceMinor < 0 ? "text-red-700" : "text-[#333]"}`}>{signedMoney(connection.balance.balanceMinor)}</span> <span className="text-[#aaa]">на {date(connection.balance.fetchedAt, true)}</span></p>}</div>
     {!connection.configured && <Notice kind="info">{connection.configurationError || "Настройте подключение на сервере."}</Notice>}{connection.lastError && <div className="mt-2"><Notice>{connection.lastError}</Notice></div>}
-    {canManage && <div className="mt-4 flex flex-wrap gap-2">{alfa && <Button variant="outline" size="sm" disabled={busy || !connection.configured} onClick={onAuthorize}>{connection.authorized ? "Повторить авторизацию" : "Подключить через Alfa ID"}</Button>}<Button variant="outline" size="sm" disabled={busy || (!connection.enabled && !ready)} onClick={onToggle}>{connection.enabled ? "Выключить обмен" : "Включить обмен"}</Button><Button size="sm" disabled={busy || !connection.enabled || !ready} onClick={onSync}><RefreshCw className="h-3 w-3" />Синхронизировать</Button></div>}
-    <details className="mt-5 border-t border-black/[0.06] pt-3"><summary className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#666]"><CircleHelp className="h-3.5 w-3.5" />Как настроить подключение</summary><div className="mt-3 space-y-3 text-[11px] leading-relaxed text-[#777]">{alfa ? <><p>В Альфа-Бизнесе зарегистрируйте приложение для доступа к выписке. На сервере нужны Client ID, Client Secret и сертификат с ключом для mTLS. После настройки нажмите «Подключить через Alfa ID» и разрешите чтение операций.</p><p>Администратор сервера задает <code>ALFA_CLIENT_ID</code>, <code>ALFA_CLIENT_SECRET</code>, <code>ALFA_ACCOUNT_NUMBER</code>, <code>ALFA_TLS_CERT_PATH</code>, <code>ALFA_TLS_KEY_PATH</code> и <code>ALFA_REDIRECT_URI</code> — адрес HTTPS с путем <code>/api/finance/alfa/callback</code>.</p><p>Для рабочего счета: <code>ALFA_ENVIRONMENT=production</code>. Токены шифруются ключом <code>FINANCE_ENCRYPTION_KEY</code> — 64 шестнадцатеричных символа.</p></> : <><p>В 1С:Фреш включите доступ OData для базы и отдельного пользователя обмена. Адрес базы должен оканчиваться на <code>/odata/standard.odata/</code>. Доступность и состав данных зависят от вашей публикации 1С.</p><p>На сервере задайте <code>ONEC_ODATA_URL</code>, <code>ONEC_ODATA_USERNAME</code>, <code>ONEC_ODATA_PASSWORD</code>, <code>ONEC_ORGANIZATION_ID</code> и проверьте соответствие объектов вашей версии 1С; при необходимости задайте файл через <code>ONEC_MAPPING_PATH</code>. Для создания счетов используется шаблон существующего счета: <code>ONEC_INVOICE_TEMPLATE_ID</code>.</p><p>Обмен читает реальные счета и платежные документы 1С. Удаление или перенос в архив отражается в состоянии счета; история и банковские поступления сохраняются.</p></>}<p>Реквизиты для печати: <code>FINANCE_SELLER_NAME</code>, <code>FINANCE_SELLER_INN</code>, <code>FINANCE_SELLER_REQUISITES</code>. Для автоматического обновления запустите серверный процесс <code>npm run finance:worker</code>.</p><p>Ключи, пароли и сертификаты хранятся на сервере. Вводить их в чат или в карточку резидента не нужно.</p></div></details>
+    {canManage && <div className="mt-4 flex flex-wrap gap-2">{connection.authorization && labels && <Button variant="outline" size="sm" disabled={busy || !connection.configured} onClick={onAuthorize}>{connection.authorized ? "Повторить авторизацию" : labels[1]}</Button>}<Button variant="outline" size="sm" disabled={busy || (!connection.enabled && !ready)} onClick={onToggle}>{connection.enabled ? "Выключить обмен" : "Включить обмен"}</Button><Button size="sm" disabled={busy || !connection.enabled || !ready} onClick={onSync}><RefreshCw className="h-3 w-3" />Синхронизировать</Button></div>}
+    <details className="mt-5 border-t border-black/[0.06] pt-3"><summary className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#666]"><CircleHelp className="h-3.5 w-3.5" />Как настроить подключение</summary><div className="mt-3 space-y-3 text-[11px] leading-relaxed text-[#777]"><ConnectionHelp provider={connection.id} />{connection.id === "onec" || connection.id === "alfa" ? <p>Реквизиты для печати: <code>FINANCE_SELLER_NAME</code>, <code>FINANCE_SELLER_INN</code>, <code>FINANCE_SELLER_REQUISITES</code>. Для автоматического обновления запустите серверный процесс <code>npm run finance:worker</code>.</p> : <p>Для автоматического обновления запустите серверный процесс <code>npm run finance:worker</code>. Банк только читается: платежи и возвраты отсюда не создаются.</p>}<p>Ключи, пароли и сертификаты хранятся на сервере. Вводить их в чат или в карточку резидента не нужно.</p></div></details>
   </div>;
 }
-function BankRange({ busy, available, onSync }: { busy: boolean; available: boolean; onSync: (from: string, until: string) => void }) {
-  const [from, setFrom] = useState(""), [until, setUntil] = useState(""), [error, setError] = useState("");
-  function submit(event: FormEvent) { event.preventDefault(); setError(""); const a = Date.parse(`${from}T00:00:00Z`), b = Date.parse(`${until}T00:00:00Z`); if (!Number.isFinite(a) || !Number.isFinite(b) || a > b || b - a > 30 * 86400_000) { setError("Выберите период от 1 до 31 дня. Для более длинного периода загружайте выписку по частям."); return; } onSync(from, until); }
-  return <form onSubmit={submit} className={`${panelClass} space-y-3 p-4`}><p className="flex items-center gap-1.5 text-[13px] font-medium"><Clock3 className="h-4 w-4 text-[#888]" />Загрузить выписку за период</p><p className="text-[11px] text-[#888]">Повторная загрузка не создает дубликаты поступлений. Один запуск — не более 31 дня.</p><div className="flex flex-wrap items-end gap-3"><div className="w-full sm:w-48"><Field title="С"><Input type="date" aria-label="Начало периода выписки" value={from} onChange={e => setFrom(e.target.value)} disabled={busy} required /></Field></div><div className="w-full sm:w-48"><Field title="По"><Input type="date" aria-label="Конец периода выписки" value={until} onChange={e => setUntil(e.target.value)} disabled={busy} required /></Field></div><Button type="submit" variant="outline" disabled={busy || !available || !from || !until}>Загрузить поступления</Button></div>{error && <Notice>{error}</Notice>}</form>;
+function BankRange({ busy, banks, onSync }: { busy: boolean; banks: Connection[]; onSync: (provider: Provider, from: string, until: string) => void }) {
+  const [from, setFrom] = useState(""), [until, setUntil] = useState(""), [error, setError] = useState(""), [picked, setPicked] = useState<Provider | "">("");
+  const provider = banks.some(b => b.id === picked) ? picked : banks[0]?.id ?? "", available = !!provider;
+  function submit(event: FormEvent) { event.preventDefault(); setError(""); const a = Date.parse(`${from}T00:00:00Z`), b = Date.parse(`${until}T00:00:00Z`); if (!Number.isFinite(a) || !Number.isFinite(b) || a > b || b - a > 30 * 86400_000) { setError("Выберите период от 1 до 31 дня. Для более длинного периода загружайте выписку по частям."); return; } if (provider) onSync(provider, from, until); }
+  return <form onSubmit={submit} className={`${panelClass} space-y-3 p-4`}><p className="flex items-center gap-1.5 text-[13px] font-medium"><Clock3 className="h-4 w-4 text-[#888]" />Загрузить выписку за период</p><p className="text-[11px] text-[#888]">Повторная загрузка не создает дубликаты поступлений. Один запуск — не более 31 дня.</p><div className="flex flex-wrap items-end gap-3">{banks.length > 1 && <div className="w-full sm:w-48"><Field title="Банк"><select className={selectClass} aria-label="Банк для загрузки выписки" value={provider} onChange={e => setPicked(e.target.value as Provider)} disabled={busy}>{banks.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select></Field></div>}<div className="w-full sm:w-48"><Field title="С"><Input type="date" aria-label="Начало периода выписки" value={from} onChange={e => setFrom(e.target.value)} disabled={busy} required /></Field></div><div className="w-full sm:w-48"><Field title="По"><Input type="date" aria-label="Конец периода выписки" value={until} onChange={e => setUntil(e.target.value)} disabled={busy} required /></Field></div><Button type="submit" variant="outline" disabled={busy || !available || !from || !until}>Загрузить поступления</Button></div>{error && <Notice>{error}</Notice>}</form>;
 }

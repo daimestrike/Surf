@@ -430,6 +430,17 @@ model FinanceConnection {
   updatedAt      DateTime  @updatedAt
 }
 
+/// Последний известный остаток по счету банка. Обновляется вместе с выпиской.
+model BankBalance {
+  provider      String   @id
+  accountNumber String
+  /// Копейки со знаком; BigInt — остаток компании легко больше предела Int (21 млн ₽)
+  balanceMinor  BigInt
+  currency      String   @default("RUB")
+  fetchedAt     DateTime
+  updatedAt     DateTime @updatedAt
+}
+
 /// Межпроцессная блокировка: веб, CLI и планировщик используют одну аренду.
 model FinanceLease {
   id        String   @id
@@ -798,6 +809,7 @@ model Lead {
   stageLogs   StageLog[]
   tasks       Task[]
   documents   Document[]
+  crmLinks    CrmLink[]
 
   /// Один человек — один лид у одного бота. Повторный /start продолжает старую заявку
   @@unique([botId, telegramId])
@@ -1403,4 +1415,31 @@ model SurveyAnswer {
 
   @@index([questionId])
   @@index([responseId])
+}
+
+/// Внешняя CRM (amoCRM, Битрикс24). Токены и адрес вебхука — в окружении
+/// сервера; здесь только последний снимок воронок и ошибка обращения
+model CrmConnection {
+  id          String    @id
+  /// JSON CrmSummary из lib/crm: воронки, стадии, открытые сделки, просроченные задачи
+  summary     String?
+  summaryAt   DateTime?
+  lastError   String?
+  lastErrorAt DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Заявка, переданная в CRM. Повторная отправка в ту же CRM не создает вторую сделку
+model CrmLink {
+  id         String   @id @default(cuid())
+  leadId     String
+  provider   String
+  externalId String
+  url        String
+  createdBy  String   @default("")
+  createdAt  DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, provider])
 }

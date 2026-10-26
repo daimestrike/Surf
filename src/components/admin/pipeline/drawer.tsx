@@ -10,6 +10,7 @@ import { DateTimePicker } from "@/components/ui/datetime-picker";
 import { ProofView } from "@/components/ui/proof-view";
 import { CompanyCheckPanel } from "@/components/admin/company-check";
 import { BusinessSources } from "@/components/admin/business-sources";
+import { CrmExport } from "@/components/admin/crm-export";
 import { ResidentGroups } from "@/components/admin/resident-groups";
 import { DocRow, DocumentsArchive } from "@/components/admin/documents";
 import { UserForm, userFormValues } from "@/components/admin/user-form";
@@ -332,6 +333,8 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
       <Block title="Прочие документы">
         <DocumentsArchive target={{ leadId: id }} hasTelegram={!!lead.telegramId} />
       </Block>
+
+      <CrmExport leadId={id} />
 
       <Tasks tasks={lead.tasks} leadId={id} onChanged={async () => { await load(); onChanged(); }} admins={board.admins} />
 
