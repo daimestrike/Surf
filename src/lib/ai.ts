@@ -40,12 +40,15 @@ export interface AIResponse {
 export async function askAI(
   messages: Message[],
   jsonMode = false,
-  modelOverride?: string
+  modelOverride?: string,
+  /** Ассистенту панели нужны ответ длиннее и температура ниже, чем боту */
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY || "no-key-needed";
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 30000);
+  opts.signal?.addEventListener("abort", () => controller.abort());
 
   try {
     const res = await fetch(`${AI_BASE_URL}/chat/completions`, {
@@ -58,8 +61,8 @@ export async function askAI(
       body: JSON.stringify({
         model: modelOverride || DEFAULT_MODEL,
         messages,
-        temperature: 0.7,
-        max_tokens: 1000,
+        temperature: opts.temperature ?? 0.7,
+        max_tokens: opts.maxTokens ?? 1000,
         // У агента Timeweb должен быть отключён веб-поиск
         // (is_web_search_enabled: false): его внутренние вызовы tools вызывают
         // 400 у gpt-5.6-luna, даже с reasoning_effort: none и tool_choice: none
