@@ -117,6 +117,16 @@ test("доступ к мероприятиям позволяет выбрать
   const groupResponse = await invoke(req, groups.GET);
   assert.equal(groupResponse.status, 200);
   assert.deepEqual(await groupResponse.json(), [{ chatId: "-100123", title: "Анонсы" }]);
+  const eventAnalytics = await import("../src/app/api/events/analytics/route");
+  const analytics = await import("../src/app/api/analytics/route");
+  const report = await invoke(req, () => eventAnalytics.GET(req));
+  assert.equal(report.status, 200);
+  const reportData = await report.json();
+  assert.equal("money" in reportData, false);
+  assert.equal("funnel" in reportData, false);
+  assert.deepEqual(reportData.people.byAction.map((a: { key: string }) => a.key), ["eventRegistration", "eventAttendance"]);
+  assert.equal((await invoke(req, () => analytics.GET(req))).status, 403);
+
 });
 
 test("ИИ и поиск по задачам не дают обходить закрытые разделы", async () => {

@@ -28,11 +28,10 @@ export async function GET(req: NextRequest) {
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 
-  const n = Math.min(36, Math.max(1, Number(req.nextUrl.searchParams.get("months")) || 6));
+  const n = Math.min(24, Math.max(1, Math.floor(Number(req.nextUrl.searchParams.get("months"))) || 6));
   const months = lastMonths(n);
   const from = startOf(months[0]);
-  const next = new Date(Date.UTC(+months[n - 1].slice(0, 4), +months[n - 1].slice(5, 7), 1));
-  const to = startOf(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`);
+  const to = new Date(Date.now() + 1);
 
   const { entries, receivables } = await buildRevenue(from, to);
   const sources = Object.keys(SOURCE_LABELS) as RevenueSource[];
