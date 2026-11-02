@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "./prisma";
+import { sectionsFor, type SectionKey } from "./section-access";
 
 const secret = new TextEncoder().encode(
   process.env.JWT_SECRET || "fallback-secret"
@@ -31,7 +32,11 @@ export async function getSession() {
   const cookieStore = await cookies();
   const token = cookieStore.get("admin_token")?.value;
   if (!token) return null;
-  return await verifyToken(token);
+  const payload = await verifyToken(token);
+  if (!payload) return null;
+  // Права и роль читаются заново: отзыв доступа действует с тем же токеном.
+  const admin = await prisma.admin.findUnique({ where: { id: payload.id }, select: { id: true, email: true, role: true, canSeeAnalytics: true, sectionAccess: true } });
+  return admin ? { ...admin, sections: sectionsFor(admin) } : null;
 }
 
 /**
@@ -60,10 +65,7 @@ export async function denyUnlessSuperAdmin(action = "Это действие"): 
  * заработал бы только после повторного входа, а токен живёт неделю.
  */
 export async function canSeeAnalytics(session: { id: string; role: string } | null): Promise<boolean> {
-  if (!session) return false;
-  if (session.role === "super_admin") return true;
-  const admin = await prisma.admin.findUnique({ where: { id: session.id }, select: { canSeeAnalytics: true } });
-  return admin?.canSeeAnalytics === true;
+  return hasSectionAccess(session, "analytics");
 }
 
 /** Отказ для API аналитики или null, если доступ есть */
@@ -88,4 +90,18 @@ export async function requireAuth(requiredRole?: string) {
 
 export async function getAdmin(id: string) {
   return prisma.admin.findUnique({ where: { id } });
+}
+
+/** Актуальные права аккаунта; сессии, переданные внутренним сервисом, тоже проверяются по базе. */
+export async function hasSectionAccess(session: { id: string; role: string } | null, section: SectionKey): Promise<boolean> {
+  if (!session) return false;
+  const admin = await prisma.admin.findUnique({ where: { id: session.id }, select: { role: true, sectionAccess: true, canSeeAnalytics: true } });
+  return !!admin && sectionsFor(admin).includes(section);
+}
+
+export async function denyUnlessSection(section: SectionKey): Promise<NextResponse | null> {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session.sections.includes(section)) return NextResponse.json({ error: "Доступ к разделу закрыт супер-администратором" }, { status: 403 });
+  return null;
 }

@@ -1,8 +1,10 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("knowledge");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -76,6 +78,8 @@ async function collectSubtree(rootId: string): Promise<string[]> {
  * без флага force возвращаем 409 и состав того, что будет стёрто.
  */
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("knowledge");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Удаление разделов и статей");
   if (denied) return denied;
 

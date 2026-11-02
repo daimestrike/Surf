@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, X, Trash2, Edit2, ShieldCheck, Shield, Eye, EyeOff, BarChart3 } from "lucide-react";
+import { Plus, X, Trash2, Edit2, ShieldCheck, Shield, Eye, EyeOff } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { PageHelp } from "@/components/ui/page-help";
+import { SECTIONS, DEFAULT_SECTIONS, sectionsFor, type SectionKey } from "@/lib/section-access";
 
 interface Admin {
   id: string; email: string; name: string; role: string; createdAt: string;
-  canSeeAnalytics: boolean;
+  canSeeAnalytics: boolean; sectionAccess: string | null;
   staffUserId: string | null; staff: { id: string; firstName: string; lastName: string | null } | null;
 }
 
@@ -25,12 +26,12 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "Полный доступ ко всем разделам",
     "Управление администраторами",
     "Удаление: мероприятия, рассылки, база знаний, группы, медиатека, резиденты",
-    "Аналитика — и выдача доступа к ней другим",
+    "Выбор доступных разделов для каждого сотрудника",
     "Счета и оплаты, тарифы, сценарий бота",
     "Настройки бота и резервные копии",
   ],
   assistant: [
-    "Мероприятия: создание, правка, подтверждение заявок",
+    "Доступ только к разделам, выбранным супер-администратором",
     "Рассылки, база знаний, медиатека: создание и правка",
     "Работа с диалогами",
     "Резиденты: добавление и правка",
@@ -61,7 +62,7 @@ export default function AdminsPage() {
   const [forbidden, setForbidden] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Admin | null>(null);
-  const [form, setForm] = useState({ email: "", name: "", password: "", role: "assistant", staffUserId: "", canSeeAnalytics: false });
+  const [form, setForm] = useState({ email: "", name: "", password: "", role: "assistant", staffUserId: "", sections: [...DEFAULT_SECTIONS] as SectionKey[] });
   const [staff, setStaff] = useState<Array<{ id: string; name: string }>>([]);
   const [showPass, setShowPass] = useState(false);
   const [generatedPass, setGeneratedPass] = useState("");
@@ -75,7 +76,7 @@ export default function AdminsPage() {
     return `HTTP ${res.status}`;
   };
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const r = await fetch("/api/admins");
     if (r.status === 403) { setForbidden(true); setLoading(false); return; }
     // Раньше при 500 в состояние попадал объект ошибки и список ронял рендер
@@ -84,9 +85,9 @@ export default function AdminsPage() {
     setError("");
     setAdmins(Array.isArray(data) ? data : []);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { load(); fetch("/api/staff").then(r => r.ok ? r.json() : []).then(setStaff).catch(() => {}); }, []);
+  useEffect(() => { const timer = setTimeout(() => { load(); fetch("/api/staff").then(r => r.ok ? r.json() : []).then(setStaff).catch(() => {}); }, 0); return () => clearTimeout(timer); }, [load]);
 
   const generatePassword = () => {
     const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%";
@@ -97,14 +98,14 @@ export default function AdminsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ email: "", name: "", password: "", role: "assistant", staffUserId: "", canSeeAnalytics: false });
+    setForm({ email: "", name: "", password: "", role: "assistant", staffUserId: "", sections: [...DEFAULT_SECTIONS] as SectionKey[] });
     setGeneratedPass("");
     setShowForm(true);
   };
 
   const openEdit = (a: Admin) => {
     setEditing(a);
-    setForm({ email: a.email, name: a.name, password: "", role: a.role, staffUserId: a.staffUserId ?? "", canSeeAnalytics: a.canSeeAnalytics });
+    setForm({ email: a.email, name: a.name, password: "", role: a.role, staffUserId: a.staffUserId ?? "", sections: sectionsFor(a) });
     setGeneratedPass("");
     setShowForm(true);
   };
@@ -121,17 +122,6 @@ export default function AdminsPage() {
     if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     setShowForm(false);
     load();
-  };
-
-  /** Доступ к аналитике одним щелчком из списка — без открытия формы */
-  const toggleAnalytics = async (a: Admin) => {
-    const res = await fetch(`/api/admins/${a.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ canSeeAnalytics: !a.canSeeAnalytics }),
-    });
-    if (!res.ok) { alert(`Не удалось изменить доступ\n\n${await reasonOf(res)}`); return; }
-    setAdmins(list => list.map(x => (x.id === a.id ? { ...x, canSeeAnalytics: !a.canSeeAnalytics } : x)));
   };
 
   const handleDelete = async (a: Admin) => {
@@ -163,7 +153,7 @@ export default function AdminsPage() {
                 { icon: "➕", title: "Добавить администратора", body: "Нажмите «Добавить», введите email и пароль. Сотрудник сможет войти в панель с этими данными." },
                 { icon: "🛡️", title: "Роль «Супер-админ»", body: "Полный доступ, включая удаление данных, настройки бота и управление администраторами." },
                 { icon: "👤", title: "Роль «Ассистент»", body: "Ведёт мероприятия, рассылки, базу знаний и диалоги. Не может ничего удалять, менять настройки бота и управлять администраторами." },
-                { icon: "📊", title: "Доступ к аналитике", body: "Аналитику видит только супер-админ. Ассистенту её можно открыть галочкой в форме или кнопкой со значком графика в списке — доступ включается и отключается сразу, без повторного входа." },
+                { icon: "📊", title: "Доступ к разделам", body: "Откройте редактирование сотрудника и отметьте нужные разделы. Например, можно разрешить мероприятия и закрыть мастермайнд. Доступ обновится без повторного входа, меню — в течение 15 секунд." },
                 { icon: "🔑", title: "Смена пароля и email", body: "Кнопка «Редактировать» позволяет изменить имя, email, пароль и роль. Пароль — не короче 8 символов." },
               ]}
             />
@@ -272,18 +262,22 @@ export default function AdminsPage() {
                 ))}
               </div>
             </div>
-            {/* Супер-админ видит аналитику и так — галочка нужна только ассистенту */}
-            {form.role === "assistant" && (
-              <label className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-black/10 bg-white/80 px-3 py-2.5 cursor-pointer">
-                <input type="checkbox" checked={form.canSeeAnalytics}
-                  onChange={e => setForm({ ...form, canSeeAnalytics: e.target.checked })}
-                  className="mt-0.5 h-3.5 w-3.5 accent-[#111]" />
-                <span>
-                  <span className="block text-[13px] text-[#111]">Доступ к аналитике</span>
-                  <span className="block text-[10.5px] text-[#999]">Выручка, дебиторка, воронка и отток клуба. Без галочки раздел скрыт из меню.</span>
-                </span>
-              </label>
-            )}
+            <fieldset className="sm:col-span-2 rounded-xl border border-black/10 p-3" disabled={form.role === "super_admin"}>
+              <legend className="px-1 text-[13px] font-medium">Доступные разделы</legend>
+              <p className="text-[11px] text-[#888] mb-3">{form.role === "super_admin" ? "У супер-администратора доступны все разделы." : "Отметьте разделы для этого сотрудника. Остальные будут скрыты и недоступны по прямой ссылке."}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SECTIONS.map(section => <label key={section.key} className="flex items-center gap-2 text-[12px] cursor-pointer">
+                  <input type="checkbox" className="h-4 w-4 accent-[#111]" checked={form.role === "super_admin" || form.sections.includes(section.key)}
+                    onChange={e => setForm(f => ({ ...f, sections: e.target.checked ? [...f.sections, section.key] : f.sections.filter(k => k !== section.key) }))} />
+                  {section.label}
+                </label>)}
+              </div>
+              {form.role !== "super_admin" && <div className="flex gap-3 mt-3 text-[11px]">
+                <button type="button" className="underline" onClick={() => setForm(f => ({ ...f, sections: SECTIONS.map(s => s.key) }))}>Выбрать все</button>
+                <button type="button" className="underline" onClick={() => setForm(f => ({ ...f, sections: [] }))}>Снять все</button>
+              </div>}
+              <p className="text-[10.5px] text-[#999] mt-3">Счета и оплаты, тарифы, сценарий бота, опросы, боты и управление аккаунтами доступны только супер-администратору. Права на удаление и учёт оплат определяются ролью.</p>
+            </fieldset>
             <div className="sm:col-span-2">
               <label className="text-[11px] font-medium text-[#888] block mb-1">Сотрудник клуба</label>
               <select value={form.staffUserId} onChange={e => setForm({ ...form, staffUserId: e.target.value })}
@@ -320,19 +314,12 @@ export default function AdminsPage() {
                     <Badge variant={a.role === "super_admin" ? "default" : "secondary"}>
                       {ROLE_LABEL[a.role]}
                     </Badge>
-                    {a.role !== "super_admin" && a.canSeeAnalytics && <Badge variant="secondary">Аналитика</Badge>}
+                    {a.role !== "super_admin" && <Badge variant="secondary">Разделов: {sectionsFor(a).length}</Badge>}
                   </div>
                   <p className="text-[11px] text-[#999] mt-0.5">{a.email} · в системе с {formatDate(a.createdAt)}{a.staff && ` · сотрудник: ${a.staff.firstName} ${a.staff.lastName ?? ""}`.trimEnd()}</p>
                 </div>
                 <div className="flex gap-1 shrink-0">
-                  {a.role !== "super_admin" && (
-                    <button onClick={() => toggleAnalytics(a)}
-                      title={a.canSeeAnalytics ? "Закрыть доступ к аналитике" : "Открыть доступ к аналитике"}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      <BarChart3 className={`h-3.5 w-3.5 ${a.canSeeAnalytics ? "text-[#111]" : "text-[#ccc]"}`} />
-                    </button>
-                  )}
-                  <button onClick={() => openEdit(a)} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
+                  <button onClick={() => openEdit(a)} title="Редактировать аккаунт и доступ к разделам" aria-label={`Редактировать доступ: ${a.name}`} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
                     <Edit2 className="h-3.5 w-3.5 text-[#999]" />
                   </button>
                   <button onClick={() => handleDelete(a)} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">

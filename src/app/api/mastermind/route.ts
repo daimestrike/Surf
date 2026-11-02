@@ -1,9 +1,12 @@
+import { denyUnlessSection } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createMastermind, mastermindInclude } from "@/lib/mastermind";
 import { mastermindError, mastermindSession } from "@/lib/mastermind-api";
 import { readFinanceBody } from "@/lib/finance/api";
 
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("mastermind");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await mastermindSession();
     const [meetings, groups] = await Promise.all([
@@ -19,6 +22,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const sectionDenied = await denyUnlessSection("mastermind");
+  if (sectionDenied) return sectionDenied;
   try {
     await mastermindSession();
     return Response.json(await createMastermind(await readFinanceBody(request)), { status: 201 });

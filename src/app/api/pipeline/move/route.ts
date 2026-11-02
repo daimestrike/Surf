@@ -1,11 +1,13 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { moveLead, moveUser } from "@/lib/pipeline";
 import { parseDateInput, parseDayInput } from "@/lib/msk";
 
 /** Перетаскивание карточки на доске или кнопка «перевести» в карточке */
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

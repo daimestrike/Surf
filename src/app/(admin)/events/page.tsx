@@ -434,7 +434,7 @@ export default function EventsPage() {
     const [evRes, regRes, grRes] = await Promise.all([
       fetch("/api/events"),
       fetch("/api/registrations/pending"),
-      fetch("/api/groups"),
+      fetch("/api/events/announcement-groups"),
     ]);
     if (evRes.ok) setEvents(await evRes.json());
     if (regRes.ok) setPendingRegs(await regRes.json());

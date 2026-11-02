@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { parseUntilInput } from "@/lib/membership";
 
@@ -24,6 +24,8 @@ async function load(userId: string, logId: string) {
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string; logId: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -88,6 +90,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
  * в истории уже ничего не соответствует.
  */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string; logId: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

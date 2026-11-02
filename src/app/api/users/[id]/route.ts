@@ -1,7 +1,7 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { normalizeUsername, normalizeTelegramId, emptyToNull, normalizeStatus } from "@/lib/user-input";
 import { makeInviteCode, phoneDigits } from "@/lib/invite";
 import { LEGAL_TYPES } from "@/lib/pipeline";
@@ -19,6 +19,8 @@ function parseDateInput(v: unknown): Date | null | false {
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -26,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const user = await prisma.user.findUnique({
     where: { id },
     include: {
-      registrations: { include: { event: true } },
+      registrations: session.sections.includes("events") ? { include: { event: true } } : false,
       payments: true,
       networkingProfile: true,
     },
@@ -37,6 +39,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -176,6 +180,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
  * а возвращаем 409 с её составом: такую карточку следует блокировать, а не стирать.
  */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (session.role !== "super_admin") {

@@ -1,12 +1,14 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { getBotToken } from "@/lib/bot-token";
 
 /** Адрес API считаем на каждый запрос: токен можно поменять из панели */
 const tg = async () => `https://api.telegram.org/bot${await getBotToken()}`;
 
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("groups");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await getSession();
     if (!session) {
@@ -34,6 +36,8 @@ export async function GET() {
 
 /** Ручное добавление группы по chat_id */
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("groups");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -120,6 +124,8 @@ export async function POST(req: NextRequest) {
 
 /** Синхронизировать участников группы из Telegram */
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("groups");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -174,6 +180,8 @@ export async function PATCH(req: NextRequest) {
 
 /** Удалить группу */
 export async function DELETE(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("groups");
+  if (sectionDenied) return sectionDenied;
   try {
     const denied = await denyUnlessSuperAdmin("Удаление групп");
     if (denied) return denied;

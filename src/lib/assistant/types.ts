@@ -9,6 +9,7 @@ export interface Who {
   name: string;
   superAdmin: boolean;
   analytics: boolean;
+  sections: import("@/lib/section-access").SectionKey[];
 }
 
 /** Поле карточки подтверждения — сотрудник может поправить его перед выполнением */

@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 
 /**
  * Лиды — люди, пришедшие в бота продаж.
@@ -10,6 +10,8 @@ import { getSession } from "@/lib/auth";
  * ни в счётчики дашборда.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

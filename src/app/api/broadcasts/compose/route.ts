@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { askAI } from "@/lib/ai";
 import { sanitizeTelegramHtml } from "@/lib/tg-html";
 import { priceLabel, seatsLabel } from "@/lib/event-input";
@@ -15,6 +15,8 @@ import { takenSeats } from "@/lib/seats";
  * готовый текст в Telegram-HTML и название рассылки. Правит и отправляет сам.
  */
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

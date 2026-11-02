@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { normalizeUsername, normalizeTelegramId, emptyToNull, normalizeStatus } from "@/lib/user-input";
 import { makeInviteCode, phoneDigits } from "@/lib/invite";
 import { LEGAL_TYPES, moveUser } from "@/lib/pipeline";
@@ -10,6 +10,8 @@ import { extendMembership } from "@/lib/membership-ops";
 import { addUserToGroup } from "@/lib/club-groups";
 
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -28,7 +30,7 @@ export async function GET(req: NextRequest) {
         }
       : undefined,
     include: {
-      registrations: { include: { event: true } },
+      registrations: session.sections.includes("events") ? { include: { event: true } } : false,
       payments: true,
       networkingProfile: true,
     },
@@ -51,6 +53,8 @@ export async function GET(req: NextRequest) {
  * потом пишем: иначе при ошибке в тарифе осталась бы карточка без членства.
  */
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

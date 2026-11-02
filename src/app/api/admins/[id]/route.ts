@@ -4,6 +4,7 @@ import { adminSelect, resolveStaffUserId } from "@/lib/admin-input";
 import { getSession } from "@/lib/auth";
 import { normalizeEmail, normalizeRole, MIN_PASSWORD, EMAIL_RE } from "@/lib/admin-input";
 import bcrypt from "bcryptjs";
+import { parseSectionAccess, sectionsFor } from "@/lib/section-access";
 
 /** Сколько останется супер-админов, если этот перестанет им быть */
 async function otherSuperAdmins(exceptId: string): Promise<number> {
@@ -25,7 +26,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const data: Record<string, string | boolean | null> = {};
 
   // Доступ к аналитике выдаёт и отзывает только супер-админ — проверка выше
-  if (body.canSeeAnalytics !== undefined) data.canSeeAnalytics = body.canSeeAnalytics === true;
+  if (body.sections !== undefined) {
+    const sections = parseSectionAccess(body.sections);
+    if (!sections) return NextResponse.json({ error: "Неизвестные разделы доступа" }, { status: 400 });
+    data.sectionAccess = JSON.stringify(sections);
+    data.canSeeAnalytics = sections.includes("analytics");
+  } else if (body.canSeeAnalytics !== undefined) {
+    const sections: import("@/lib/section-access").SectionKey[] = sectionsFor(target).filter(k => k !== "analytics");
+    if (body.canSeeAnalytics === true) sections.push("analytics");
+    data.sectionAccess = JSON.stringify(sections);
+    data.canSeeAnalytics = body.canSeeAnalytics === true;
+  }
 
   // Привязка к сотруднику: по ней ассистент видит свои задачи
   if (body.staffUserId !== undefined) {

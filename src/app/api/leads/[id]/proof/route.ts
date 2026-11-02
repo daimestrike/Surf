@@ -1,7 +1,7 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { readFileSync, existsSync } from "fs";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { getBotToken } from "@/lib/bot-token";
 import { uploadPath } from "@/lib/uploads";
 import { contentTypeByName } from "@/lib/tg-download";
@@ -15,6 +15,8 @@ import { contentTypeByName } from "@/lib/tg-download";
  * Токен берём того бота, который чек принял: file_id принадлежит конкретному боту.
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

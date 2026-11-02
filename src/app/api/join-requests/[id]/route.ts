@@ -1,5 +1,5 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
 import { approveJoinRequest, rejectJoinRequest } from "@/lib/join-requests";
 
 /**
@@ -9,6 +9,8 @@ import { approveJoinRequest, rejectJoinRequest } from "@/lib/join-requests";
  * «Впустить» в Telegram у менеджера, и расходиться этим двум путям нельзя.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("groups");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

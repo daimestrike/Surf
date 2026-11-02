@@ -1,7 +1,7 @@
+import { denyUnlessSection, denyUnlessAnalytics } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { buildRevenue, type RevenueSource } from "@/lib/revenue";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessAnalytics } from "@/lib/auth";
 import { membershipState } from "@/lib/membership";
 import { isPaying } from "@/lib/resident-state";
 import { mskParts } from "@/lib/msk";
@@ -36,6 +36,8 @@ function lastMonths(n: number, now: Date): string[] {
 }
 
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 

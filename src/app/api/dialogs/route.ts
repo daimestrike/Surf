@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 
 const STATUSES = ["bot", "manager", "needs_manager", "closed"];
 
@@ -11,6 +11,8 @@ const STATUSES = ["bot", "manager", "needs_manager", "closed"];
  * (в одном диалоге уже сотни сообщений). Сама переписка — в /api/dialogs/[id].
  */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("dialogs");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -27,6 +29,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("dialogs");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

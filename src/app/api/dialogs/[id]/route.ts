@@ -1,12 +1,14 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 
 /** Сколько последних сообщений показываем в переписке */
 const MESSAGE_LIMIT = 300;
 
 /** Переписка одного диалога — грузится только для открытого чата */
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("dialogs");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

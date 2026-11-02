@@ -26,13 +26,13 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
-    needsManagerDialogs: needsManagerDialogs.map(d => ({
+    needsManagerDialogs: (session.sections.includes("dialogs") ? needsManagerDialogs : []).map(d => ({
       id: d.id,
       updatedAt: d.updatedAt,
       userName: `${d.user.firstName}${d.user.lastName ? " " + d.user.lastName : ""}`,
       lastMessage: d.messages[0]?.text ?? "",
     })),
-    latestUserId: recentUsers[0]?.id ?? null,
-    latestUserName: recentUsers[0] ? `${recentUsers[0].firstName}${recentUsers[0].lastName ? " " + recentUsers[0].lastName : ""}` : null,
+    latestUserId: session.sections.includes("users") ? recentUsers[0]?.id ?? null : null,
+    latestUserName: session.sections.includes("users") && recentUsers[0] ? `${recentUsers[0].firstName}${recentUsers[0].lastName ? " " + recentUsers[0].lastName : ""}` : null,
   });
 }

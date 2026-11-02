@@ -1,6 +1,6 @@
+import { denyUnlessSection, denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { buildRevenue, monthKey, SOURCE_LABELS, type RevenueSource } from "@/lib/revenue";
 import { mskParts } from "@/lib/msk";
 
@@ -23,6 +23,8 @@ const startOf = (key: string) => new Date(`${key}-01T00:00:00+03:00`);
  * запись — поправилась и аналитика, отдельных «отчётных» цифр нет.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 
@@ -62,6 +64,8 @@ export async function GET(req: NextRequest) {
  * своих разделах: там правка задним числом ломала бы сверку с банком.
  */
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   // Смотреть выручку может тот, кому открыта аналитика; менять суммы — только супер-админ
   const denied = await denyUnlessSuperAdmin("Правка выручки");
   if (denied) return denied;

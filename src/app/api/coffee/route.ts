@@ -1,10 +1,12 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { proposeMatches, proposeManual, candidates } from "@/lib/coffee";
 
 /** Участники нетворкинга и предложенные пары */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("coffee");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -76,6 +78,8 @@ export async function GET() {
 
 /** Запуск подбора. Долгая операция: модель читает все анкеты разом */
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("coffee");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

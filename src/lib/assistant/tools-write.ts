@@ -135,7 +135,8 @@ const openCard = nav({
   about: "Открыть карточку резидента (user) или заявки (lead) поверх текущей страницы",
   args: `{ "kind": "user" | "lead", "id": "…" }`,
   schema: z.object({ kind: z.enum(["user", "lead"]), id: z.string().min(1) }),
-  async resolve({ kind, id }) {
+  async resolve({ kind, id }, who) {
+    if (!who.sections.includes(kind === "user" ? "users" : "pipeline")) throw new Error("Доступ к карточке закрыт");
     const row = kind === "user"
       ? await prisma.user.findUnique({ where: { id }, select: { firstName: true, lastName: true } })
       : await prisma.lead.findUnique({ where: { id }, select: { firstName: true, lastName: true } });

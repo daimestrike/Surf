@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { emptyToNull } from "@/lib/user-input";
 import { phoneDigits } from "@/lib/invite";
 import { withEventSeats, ensureEventSeats, RegistrationError } from "@/lib/event-registration";
@@ -13,6 +13,8 @@ import { withEventSeats, ensureEventSeats, RegistrationError } from "@/lib/event
  * резидента — после чего он получал клубные рассылки и лез в подбор пар.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("events");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
