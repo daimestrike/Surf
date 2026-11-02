@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { adminSelect, resolveStaffUserId } from "@/lib/admin-input";
 import { getSession } from "@/lib/auth";
 import bcrypt from "bcryptjs";
+import { parseSectionAccess } from "@/lib/section-access";
 import { normalizeEmail, normalizeRole, MIN_PASSWORD, EMAIL_RE } from "@/lib/admin-input";
 
 export async function GET() {
@@ -46,6 +47,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Email уже используется" }, { status: 409 });
   }
 
+  const sections = body.sections === undefined ? undefined : parseSectionAccess(body.sections);
+  if (sections === null) return NextResponse.json({ error: "Неизвестные разделы доступа" }, { status: 400 });
   const hash = await bcrypt.hash(password, 12);
 
   const staffUserId = await resolveStaffUserId(body.staffUserId);
@@ -54,7 +57,8 @@ export async function POST(req: NextRequest) {
   const admin = await prisma.admin.create({
     data: {
       email, name: String(body.name ?? "").trim() || email, password: hash, role, staffUserId,
-      canSeeAnalytics: body.canSeeAnalytics === true,
+      canSeeAnalytics: sections ? sections.includes("analytics") : body.canSeeAnalytics === true,
+      sectionAccess: sections ? JSON.stringify(sections) : null,
     },
     select: adminSelect,
   });

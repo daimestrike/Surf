@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { staffSelect, staffRef } from "@/lib/staff";
 import { notifyTaskAssignee, taskScope } from "@/lib/tasks";
@@ -16,6 +16,8 @@ const personSelect = { id: true, firstName: true, lastName: true } as const;
  * сотруднику: им пользуются карточка резидента и воронка.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const q = req.nextUrl.searchParams;
@@ -78,6 +80,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => ({}));

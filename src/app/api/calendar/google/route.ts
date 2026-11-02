@@ -1,9 +1,11 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
 import { fetchCalendarEvents } from "@/lib/calendar";
 
 /** Read-only список ближайших событий из внешнего Google-календаря по приватной iCal-ссылке */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("events");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

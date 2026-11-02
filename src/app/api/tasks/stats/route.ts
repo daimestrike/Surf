@@ -1,6 +1,6 @@
+import { denyUnlessSection, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { listStaff } from "@/lib/staff";
 import { mskParts } from "@/lib/msk";
 
@@ -13,6 +13,8 @@ import { mskParts } from "@/lib/msk";
  * закрыл. ?days= — период, 7…365
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Статистика задач");
   if (denied) return denied;
   const days = Math.min(365, Math.max(1, Number(req.nextUrl.searchParams.get("days")) || 30));

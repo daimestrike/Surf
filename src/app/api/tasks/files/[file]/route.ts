@@ -1,7 +1,7 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { readFile, stat } from "fs/promises";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { uploadPath } from "@/lib/uploads";
 import { taskScope } from "@/lib/tasks";
 import { canTouch } from "@/lib/task-board";
@@ -11,6 +11,8 @@ import { canTouch } from "@/lib/task-board";
  * открываются в браузере, остальное скачивается под исходным именем
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ file: string }> }) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { file } = await params;

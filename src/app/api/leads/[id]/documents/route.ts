@@ -1,10 +1,10 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { writeFile, unlink } from "fs/promises";
 import { existsSync } from "fs";
 import { randomUUID } from "crypto";
 import path from "path";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { ALLOWED_DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, uploadsDir, uploadPath } from "@/lib/uploads";
 import { sendDocumentToTelegram } from "@/lib/tg-send";
 import { adminNameOf } from "@/lib/admin-name";
@@ -22,6 +22,8 @@ const label = (k: Kind) => (k === "contract" ? "Договор" : "Счёт");
  * POST json {kind, action: "send"} — отправить лиду в бота продаж.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;

@@ -1,14 +1,16 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { existsSync } from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { uploadPath } from "@/lib/uploads";
 import { sendDocumentToTelegram } from "@/lib/tg-send";
 import { isDocKind, docKindLabel, unlinkIfOrphan } from "@/lib/documents";
 
 /** PATCH {title?, kind?, note?} — поправить описание документа */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -37,6 +39,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
  * Резиденту — клубным ботом, заявке — ботом, через который она пришла.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -67,6 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

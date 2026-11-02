@@ -16,6 +16,7 @@ import { DateTimePicker } from "@/components/ui/datetime-picker";
 import { ImageField } from "@/components/ui/image-field";
 import { ProofView, type ProofFields } from "@/components/ui/proof-view";
 import { Tip } from "@/components/ui/tip";
+import { EventsAnalytics } from "@/components/admin/events-analytics";
 import { AddParticipants } from "@/components/admin/add-participants";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
 import Link from "next/link";
@@ -274,6 +275,7 @@ function NoteInput({ onSubmit }: { onSubmit: (text: string) => Promise<boolean> 
 
 export default function EventsPage() {
   const isSuper = useIsSuperAdmin();
+  const [view, setView] = useState<"list" | "analytics">(useSearchParams().get("view") === "analytics" ? "analytics" : "list");
   const [events, setEvents] = useState<Event[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -434,7 +436,7 @@ export default function EventsPage() {
     const [evRes, regRes, grRes] = await Promise.all([
       fetch("/api/events"),
       fetch("/api/registrations/pending"),
-      fetch("/api/groups"),
+      fetch("/api/events/announcement-groups"),
     ]);
     if (evRes.ok) setEvents(await evRes.json());
     if (regRes.ok) setPendingRegs(await regRes.json());
@@ -800,11 +802,16 @@ export default function EventsPage() {
             {events.length} активных · {events.filter(e => e.showInBot).length} в боте
           </p>
         </div>
-        <Button onClick={openCreate} className="gap-1.5">
+        <Button onClick={() => { setView("list"); openCreate(); }} className="gap-1.5">
           <Plus className="h-4 w-4" />Создать
         </Button>
       </div>
 
+      <div className="flex gap-1 border-b border-black/[0.06]" role="group" aria-label="Вкладки мероприятий">
+        <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "list" ? "border-[#111] font-medium" : "border-transparent text-[#888]"}`}>Список мероприятий</button>
+        <button type="button" onClick={() => setView("analytics")} aria-pressed={view === "analytics"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "analytics" ? "border-[#111] font-medium" : "border-transparent text-[#888]"}`}>Аналитика</button>
+      </div>
+      {view === "analytics" ? <EventsAnalytics /> : <>
       {/* Поиск. Мероприятий десятки, а в прошедших — сотни строк */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
@@ -1465,6 +1472,7 @@ export default function EventsPage() {
         onClose={() => setAddingToId(null)}
         onDone={load}
       />
+      </>}
     </div>
   );
 }

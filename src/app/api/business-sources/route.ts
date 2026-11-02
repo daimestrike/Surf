@@ -1,9 +1,12 @@
+import { denyUnlessSection } from "@/lib/auth";
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { findBusinessSources, publicWebUrl } from '@/lib/parallel';
 import { askAI } from '@/lib/ai';
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   if (!await getSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await req.json().catch(() => null);
   if (body?.action === 'draft') {

@@ -1,7 +1,10 @@
+import { denyUnlessSection } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { askAI } from "@/lib/ai";
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("events");
+  if (sectionDenied) return sectionDenied;
   const { text } = await req.json();
   if (!text) return NextResponse.json({ error: "No text" }, { status: 400 });
 

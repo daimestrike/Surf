@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
 import Link from "next/link";
-import { Loader2, Search, Pencil, Download, ExternalLink, RotateCcw } from "lucide-react";
+import { Loader2, Search, Pencil, ExternalLink, RotateCcw } from "lucide-react";
 import { Stat, Bars, Panel, SERIES } from "@/components/admin/charts";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
+import { ExportCheckbox, ExportToolbar, useExportSelection } from "./export-selection";
 import { cn } from "@/lib/utils";
 
 type Source = "membership" | "events" | "mastermind" | "invoices";
@@ -91,6 +92,8 @@ export function RevenueTab({ months }: { months: number }) {
     );
   }, [d, source, month, q]);
 
+  const selection = useExportSelection(`${months}:${source}:${month}:${q}`, rows, row => row.key, row => row.amount);
+  const [exportError, setExportError] = useState("");
   const rowsTotal = rows.reduce((s, e) => s + e.amount, 0);
 
   const save = async (e: Entry) => {
@@ -111,14 +114,16 @@ export function RevenueTab({ months }: { months: number }) {
     await load();
   };
 
-  const exportCsv = () => {
-    const head = ["Дата", "Источник", "Плательщик", "За что", "Примечание", "Сумма, ₽"];
-    const lines = rows.map(e => [fmtDate(e.date), SOURCES.find(s => s.key === e.source)?.label ?? e.source, e.who, e.title, e.note, String(e.amount)]);
-    const csv = [head, ...lines].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `выручка_${month === "all" ? `${months}мес` : month}.csv`; a.click();
-    URL.revokeObjectURL(url);
+  const exportExcel = async (selectedOnly: boolean) => {
+    try {
+      setExportError("");
+      const entries = selectedOnly ? rows.filter(row => selection.has(row)) : rows;
+      const { downloadFinancialExcel } = await import("@/lib/financial-export");
+      downloadFinancialExcel({ title: "Все учётные поступления", note: `${selectedOnly ? "Выбранные записи" : "Весь отфильтрованный список"} · ${entries.length} строк · ${months} мес.`,
+        columns: ["Дата по МСК", "Источник", "Плательщик", "За что", "Примечание", "Сумма, ₽"],
+        rows: entries.map(e => [fmtDate(e.date), SOURCES.find(s => s.key === e.source)?.label ?? e.source, e.who, e.title, e.note, e.amount]), amounts: [5],
+      }, `поступления_${selectedOnly ? "выбранные" : "все"}`);
+    } catch { setExportError("Не удалось создать Excel-файл. Повторите выгрузку."); }
   };
 
   if (error) return <p className="text-[13px] text-red-600 py-10 text-center">{error}</p>;
@@ -171,11 +176,7 @@ export function RevenueTab({ months }: { months: number }) {
       <Panel
         title="Все поступления"
         hint="Наведите на сумму, чтобы исправить. Итог сверху пересчитается сам"
-        right={
-          <button onClick={exportCsv} disabled={!rows.length} className="inline-flex items-center gap-1 text-[11.5px] text-[#6e6e73] hover:text-[#111] disabled:opacity-40">
-            <Download className="h-3.5 w-3.5" />CSV
-          </button>
-        }
+
       >
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <div className="flex flex-wrap gap-1">
@@ -199,6 +200,9 @@ export function RevenueTab({ months }: { months: number }) {
           </div>
         </div>
 
+        <ExportToolbar count={selection.count} amount={rub(selection.amount)} total={rows.length} onSelected={() => exportExcel(true)} onAll={() => exportExcel(false)} onClear={selection.clear} />
+        <p className="text-[11px] text-[#888] mb-2">Галочки выбирают записи для выгрузки. «Весь список» учитывает текущие фильтры.</p>
+        {exportError && <p role="alert" className="text-[12px] text-red-600">{exportError}</p>}
         {(() => {
           const missing = d.entries.filter(e => e.note.includes("впишите")).length;
           return missing > 0 ? (
@@ -212,6 +216,7 @@ export function RevenueTab({ months }: { months: number }) {
             <table className="w-full text-[12px] min-w-[720px]">
               <thead>
                 <tr className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] text-left">
+                  <th className="px-1 w-8"><ExportCheckbox checked={selection.all} mixed={selection.some} onChange={selection.togglePage} label="Выбрать все поступления списка" /></th>
                   <th className="font-medium px-1 py-1.5 w-[72px]">Дата</th>
                   <th className="font-medium px-1 py-1.5 w-[110px]">Источник</th>
                   <th className="font-medium px-1 py-1.5">Плательщик</th>
@@ -228,6 +233,7 @@ export function RevenueTab({ months }: { months: number }) {
                   const showLink = !!linkHref && (superAdmin || !linkHref.startsWith("/finance"));
                   return (
                     <tr key={e.key} className="group align-top">
+                      <td className="px-1 py-2"><ExportCheckbox checked={selection.has(e)} onChange={() => selection.toggle(e)} label={`Выбрать для Excel: ${e.who} · ${e.title}`} /></td>
                       <td className="px-1 py-1.5 text-[#8e8e93] tabular-nums whitespace-nowrap">{fmtDate(e.date)}</td>
                       <td className="px-1 py-1.5 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-[#3a3a3c]"><span className="w-2 h-2 rounded-full" style={{ background: src.color }} />{src.label}</span>
@@ -282,7 +288,7 @@ export function RevenueTab({ months }: { months: number }) {
               </tbody>
               <tfoot>
                 <tr className="border-t border-black/[0.08]">
-                  <td colSpan={4} className="px-1 py-2 text-[11.5px] text-[#8e8e93]">
+                  <td colSpan={5} className="px-1 py-2 text-[11.5px] text-[#8e8e93]">
                     {rows.length === d.entries.length ? `Всего записей: ${rows.length}` : `Показано ${rows.length} из ${d.entries.length}`}
                   </td>
                   <td className="px-1 py-2 text-right tabular-nums font-semibold text-[#1d1d1f]">{rub(rowsTotal)}</td>

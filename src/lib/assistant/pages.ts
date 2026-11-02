@@ -7,6 +7,8 @@
  * куда сотрудника не пустят. Сам доступ всё равно проверяют страница и API.
  */
 
+import { sectionOfPath, type SectionKey } from "@/lib/section-access";
+
 export type Access = "all" | "super" | "analytics";
 
 export interface Page {
@@ -69,8 +71,11 @@ export const PAGES: Page[] = [
 
 export const pageByKey = (key: string) => PAGES.find(p => p.key === key);
 
-export function canOpen(page: Page, who: { superAdmin: boolean; analytics: boolean }): boolean {
-  if (page.access === "all") return true;
+export function canOpen(page: Page, who: { superAdmin: boolean; analytics: boolean; sections: SectionKey[] }): boolean {
+  if (who.superAdmin) return true;
+  const section = sectionOfPath(page.href);
+  if (section) return who.sections.includes(section);
+  if (page.access === "all") return false;
   if (page.access === "analytics") return who.superAdmin || who.analytics;
   return who.superAdmin;
 }

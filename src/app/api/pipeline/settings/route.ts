@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 
 const select = {
   remindResidentsAboutPayment: true, paymentReminderDays: true, remindGroupMeetings: true, remindEventParticipants: true,
@@ -9,6 +9,8 @@ const select = {
 
 /** Настройки CRM: напоминания, срок внедрения, реквизиты клуба */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const s = await prisma.botSettings.upsert({ where: { id: "singleton" }, create: { id: "singleton" }, update: {}, select });
@@ -16,6 +18,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("pipeline");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Изменение настроек CRM");
   if (denied) return denied;
   const b = await req.json().catch(() => ({}));

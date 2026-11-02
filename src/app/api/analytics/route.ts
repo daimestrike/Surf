@@ -1,7 +1,9 @@
+import { eventAnalytics, EVENT_ANALYTICS_SELECT } from "@/lib/analytics/events";
+import { loadEngagement } from "@/lib/analytics/load-engagement";
+import { denyUnlessSection, denyUnlessAnalytics } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { buildRevenue, type RevenueSource } from "@/lib/revenue";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessAnalytics } from "@/lib/auth";
 import { membershipState } from "@/lib/membership";
 import { isPaying } from "@/lib/resident-state";
 import { mskParts } from "@/lib/msk";
@@ -36,11 +38,13 @@ function lastMonths(n: number, now: Date): string[] {
 }
 
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 
   const now = new Date();
-  const monthsBack = Math.min(24, Math.max(1, Number(req.nextUrl.searchParams.get("months")) || 6));
+  const monthsBack = Math.min(24, Math.max(1, Math.floor(Number(req.nextUrl.searchParams.get("months"))) || 6));
   const months = lastMonths(monthsBack, now);
   const since = new Date(`${months[0]}-01T00:00:00+03:00`);
   const byMonth = <T>(items: T[], at: (t: T) => Date | null | undefined) => {
@@ -58,34 +62,26 @@ export async function GET(req: NextRequest) {
         memberships: { where: { to: null }, select: { groupId: true } },
         registrations: { select: { status: true, attended: true, createdAt: true, event: { select: { id: true, date: true, price: true, isFree: true } } } },
         coffeeAsA: { select: { status: true } }, coffeeAsB: { select: { status: true } },
-        dialogs: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
+        dialogs: { select: { messages: { where: { fromBot: false, fromAdmin: false }, select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } } },
       },
     }),
     prisma.lead.findMany({
       select: { id: true, status: true, source: true, request: true, role: true, city: true, createdAt: true, updatedAt: true, rejectReason: true, step: true, invitedAt: true, userId: true, tariff: { select: { title: true, price: true } } },
     }),
-    prisma.event.findMany({
-      where: { isActive: true },
-      select: {
-        id: true, title: true, date: true, price: true, isFree: true, maxParticipants: true, groupId: true,
-        category: { select: { name: true } },
-        registrations: { select: { status: true, attended: true, userId: true, paidAmount: true } },
-        guests: { select: { status: true, attended: true, paidAmount: true } },
-      },
-      orderBy: { date: "desc" },
-    }),
+    prisma.event.findMany({ select: EVENT_ANALYTICS_SELECT, orderBy: { date: "desc" } }),
     prisma.clubGroup.findMany({
       where: { isActive: true },
       select: { id: true, name: true, kind: true, memberships: { where: { to: null }, select: { userId: true } } },
     }),
     prisma.coffeeMatch.findMany({ select: { status: true, rating: true, createdAt: true, introducedAt: true } }),
     prisma.task.findMany({ where: { forWhom: "manager" }, select: { doneAt: true, dueAt: true, kind: true, assignee: { select: { firstName: true, lastName: true } } } }),
-    prisma.stageLog.findMany({ where: { createdAt: { gte: since } }, select: { leadId: true, userId: true, from: true, to: true, createdAt: true } }),
+    prisma.stageLog.findMany({ where: { createdAt: { lte: now } }, select: { leadId: true, userId: true, from: true, to: true, createdAt: true } }),
     prisma.reasonOption.findMany({ select: { scope: true, label: true } }),
   ]);
 
   // ── Резиденты ──────────────────────────────────────────────────────────────
-  const inClub = users.filter(u => u.stage !== "left" && u.status === "active");
+  const inClub = users.filter(u => u.stage !== "left");
+  const payingUsers = users.filter(u => isPaying({ ...u, isStaff: false, telegramId: null }, now));
   const stateOf = (u: (typeof users)[number]) => membershipState(u.paidUntil, now);
   const residents = {
     /** Резиденты в собственном смысле — у кого членство оплачено на сегодня */
@@ -98,8 +94,8 @@ export async function GET(req: NextRequest) {
     expired: inClub.filter(u => stateOf(u) === "expired").length,
     noMembership: inClub.filter(u => stateOf(u) === "none").length,
     left: users.filter(u => u.stage === "left").length,
-    leftInPeriod: users.filter(u => u.leftAt && u.leftAt >= since).length,
-    joinedInPeriod: users.filter(u => u.createdAt >= since).length,
+    leftInPeriod: users.filter(u => u.leftAt && u.leftAt >= since && u.leftAt <= now).length,
+    joinedInPeriod: users.filter(u => u.createdAt >= since && u.createdAt <= now).length,
     joinedByMonth: byMonth(users, u => u.createdAt),
     leftByMonth: byMonth(users.filter(u => u.stage === "left"), u => u.leftAt),
     byTariff: countBy(inClub, u => u.tariff?.title ?? "Без тарифа"),
@@ -122,8 +118,8 @@ export async function GET(req: NextRequest) {
     /** Кто не был ни на одном мероприятии за 90 дней и не писал боту — риск оттока */
     atRisk: inClub
       .filter(u => {
-        const recent = u.registrations.some(r => r.status === "paid" && days(r.event.date, now) <= 90 && r.event.date <= now);
-        const talked = u.dialogs[0] && days(u.dialogs[0].updatedAt, now) <= 60;
+        const recent = u.registrations.some(r => r.status === "paid" && r.attended === true && days(r.event.date, now) <= 90 && r.event.date <= now);
+        const talked = u.dialogs.some(d => d.messages.some(m => m.createdAt <= now && days(m.createdAt, now) <= 60));
         return !recent && !talked && days(u.createdAt, now) > 30;
       })
       .map(u => ({ id: u.id, name: fullName(u), paidUntil: u.paidUntil, state: stateOf(u) }))
@@ -134,21 +130,28 @@ export async function GET(req: NextRequest) {
   // Удержание: сколько из вошедших N месяцев назад всё ещё в клубе
   const retention = months.map(k => {
     const cohort = users.filter(u => monthKey(u.createdAt) === k);
-    const kept = cohort.filter(u => u.stage !== "left" && u.status === "active").length;
+    const kept = cohort.filter(u => u.stage !== "left").length;
     return { key: k, label: monthLabel(k), cohort: cohort.length, kept, pct: pct(kept, cohort.length) };
   });
 
   // ── Воронка ────────────────────────────────────────────────────────────────
-  const periodLeads = leads.filter(l => l.createdAt >= since);
+  const periodLeads = leads.filter(l => l.createdAt >= since && l.createdAt <= now);
   const order = ["new", "contacted", "approved", "meeting", "verification", "contract", "awaiting_payment", "awaiting_proof", "proof_sent", "paid"];
-  const rank = (s: string) => order.indexOf(s);
-  /** Сколько заявок дошли хотя бы до стадии — по журналу переходов и текущему статусу */
+  /** Сколько заявок явно отмечены на стадии — по журналу и текущему статусу, без дорисовки пропущенных этапов */
   const reachedLog = new Map<string, Set<string>>();
-  for (const l of stageLogs) if (l.leadId) { for (const st of order.slice(0, rank(l.to) + 1)) { if (!reachedLog.has(st)) reachedLog.set(st, new Set()); reachedLog.get(st)!.add(l.leadId); } }
-  const reached = (st: string) => periodLeads.filter(l => rank(l.status) >= rank(st) || reachedLog.get(st)?.has(l.id)).length;
+  for (const log of stageLogs) if (log.leadId) {
+    for (const st of [log.from, log.to]) {
+      if (!order.includes(st)) continue;
+      if (!reachedLog.has(st)) reachedLog.set(st, new Set());
+      reachedLog.get(st)!.add(log.leadId);
+    }
+  }
+  const reached = (st: string) => st === "new" ? periodLeads.length : periodLeads.filter(l => l.status === st || reachedLog.get(st)?.has(l.id)).length;
+  const paidAt = new Map<string, Date>();
+  for (const log of stageLogs) if (log.leadId && log.to === "paid" && (!paidAt.has(log.leadId) || log.createdAt < paidAt.get(log.leadId)!)) paidAt.set(log.leadId, log.createdAt);
   const funnelSteps = [
-    { key: "new", label: "Написали боту" },
-    { key: "contacted", label: "Выбрали тариф" },
+    { key: "new", label: "Созданы заявки" },
+    { key: "contacted", label: "Контакт / тариф" },
     { key: "approved", label: "Одобрены" },
     { key: "meeting", label: "Встреча" },
     { key: "verification", label: "Верификация" },
@@ -156,18 +159,20 @@ export async function GET(req: NextRequest) {
     { key: "awaiting_payment", label: "Ждём оплату" },
     { key: "paid", label: "Оплатили" },
   ].map(s => ({ ...s, value: reached(s.key) }));
-  const paidLeads = periodLeads.filter(l => l.status === "paid");
+  const paidLeads = periodLeads.filter(l => l.status === "paid" || paidAt.has(l.id));
+  const datedPaid = paidLeads.filter(l => paidAt.has(l.id) && paidAt.get(l.id)! >= l.createdAt);
   const funnel = {
     total: periodLeads.length,
     paid: paidLeads.length,
     rejected: periodLeads.filter(l => l.status === "rejected").length,
     inProgress: periodLeads.filter(l => !["paid", "rejected"].includes(l.status)).length,
     conversion: pct(paidLeads.length, periodLeads.length),
-    avgDaysToPaid: paidLeads.length ? Math.round(paidLeads.reduce((s, l) => s + days(l.createdAt, l.updatedAt), 0) / paidLeads.length) : null,
+    avgDaysToPaid: datedPaid.length ? Math.round(datedPaid.reduce((s, l) => s + days(l.createdAt, paidAt.get(l.id)!), 0) / datedPaid.length) : null,
+    datedPayments: datedPaid.length, undatedPayments: paidLeads.length - datedPaid.length,
     steps: funnelSteps,
     byStage: countBy(leads.filter(l => !["paid", "rejected"].includes(l.status)), l => stageLabel(l.status)),
     leadsByMonth: byMonth(leads, l => l.createdAt),
-    paidByMonth: byMonth(leads.filter(l => l.status === "paid"), l => l.updatedAt),
+    paidByMonth: byMonth(leads.filter(l => paidAt.has(l.id)), l => paidAt.get(l.id)),
     bySource: countBy(periodLeads, l => l.source || "без метки").map(r => ({ ...r, paid: periodLeads.filter(l => (l.source || "без метки") === r.label && l.status === "paid").length })),
     byRequest: countBy(periodLeads.filter(l => l.request), l => ({ decisions: "Решения", ceiling: "Потолок", people: "Люди", focus: "Фокус" } as Record<string, string>)[l.request!] ?? l.request!),
     byRole: countBy(periodLeads.filter(l => l.role), l => (l.role === "owner" ? "Владелец" : "Топ-менеджер")),
@@ -177,46 +182,12 @@ export async function GET(req: NextRequest) {
   };
 
   // ── Мероприятия ────────────────────────────────────────────────────────────
-  const past = events.filter(e => e.date <= now);
-  const eventRows = past.filter(e => e.date >= since).map(e => {
-    const regs = e.registrations.filter(r => r.status === "paid");
-    const guests = e.guests.filter(g => g.status === "paid");
-    const all = [...regs, ...guests];
-    const marked = all.filter(x => x.attended !== null);
-    const came = all.filter(x => x.attended === true).length;
-    // Фактическая оплата участника важнее цены: скидки и исправления видны и здесь
-    const revenue = e.isFree ? 0 : all.reduce((sum, x) => sum + (x.paidAmount ?? e.price), 0);
-    return {
-      id: e.id, title: e.title, date: e.date, category: e.category.name, groupId: e.groupId,
-      registered: regs.length, guests: guests.length, seats: e.maxParticipants,
-      fill: e.maxParticipants > 0 ? pct(all.length, e.maxParticipants) : null,
-      marked: marked.length, came,
-      attendance: marked.length ? pct(came, marked.length) : null,
-      revenue, price: e.isFree ? 0 : e.price,
-    };
-  });
-  const totalMarked = eventRows.reduce((s, r) => s + r.marked, 0);
-  const totalCame = eventRows.reduce((s, r) => s + r.came, 0);
+  const eventMetrics = eventAnalytics(events, since, now, months);
+  const eventRows = eventMetrics.rows;
   const eventsBlock = {
-    count: eventRows.length,
-    upcoming: events.filter(e => e.date > now).length,
-    registrations: eventRows.reduce((s, r) => s + r.registered + r.guests, 0),
-    avgPerEvent: eventRows.length ? Math.round(eventRows.reduce((s, r) => s + r.registered + r.guests, 0) / eventRows.length) : 0,
-    attendance: totalMarked ? pct(totalCame, totalMarked) : null,
-    markedShare: pct(totalMarked, eventRows.reduce((s, r) => s + r.registered + r.guests, 0)),
-    revenue: eventRows.reduce((s, r) => s + r.revenue, 0),
-    byMonth: months.map(k => {
-      const rows = eventRows.filter(r => monthKey(r.date) === k);
-      return { key: k, label: monthLabel(k), events: rows.length, participants: rows.reduce((s, r) => s + r.registered + r.guests, 0), came: rows.reduce((s, r) => s + r.came, 0) };
-    }),
-    byCategory: countBy(eventRows, r => r.category).map(c => {
-      const rows = eventRows.filter(r => r.category === c.label);
-      const m = rows.reduce((s, r) => s + r.marked, 0);
-      return { ...c, participants: rows.reduce((s, r) => s + r.registered + r.guests, 0), attendance: m ? pct(rows.reduce((s, r) => s + r.came, 0), m) : null };
-    }),
-    rows: eventRows,
+    ...eventMetrics,
     /** Самые активные резиденты — по подтверждённым участиям за период */
-    topResidents: inClub
+    topResidents: payingUsers
       .map(u => {
         const regs = u.registrations.filter(r => r.status === "paid" && r.event.date >= since && r.event.date <= now);
         return { id: u.id, name: fullName(u), events: regs.length, came: regs.filter(r => r.attended === true).length };
@@ -225,7 +196,7 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.events - a.events)
       .slice(0, 10),
     /** Доля резидентов клуба, кто был хотя бы на одном мероприятии за период */
-    engaged: pct(inClub.filter(u => u.registrations.some(r => r.status === "paid" && r.event.date >= since && r.event.date <= now)).length, inClub.length),
+    engaged: payingUsers.length ? pct(payingUsers.filter(u => u.registrations.some(r => r.status === "paid" && r.attended === true && r.event.date >= since && r.event.date <= now)).length, payingUsers.length) : null,
   };
 
   // ── Группы ─────────────────────────────────────────────────────────────────
@@ -254,7 +225,7 @@ export async function GET(req: NextRequest) {
     declined: coffee.filter(c => c.status === "declined").length,
     proposed: coffee.filter(c => c.status === "proposed").length,
     avgRating: rated.length ? Math.round((rated.reduce((s, c) => s + (c.rating ?? 0), 0) / rated.length) * 10) / 10 : null,
-    byMonth: byMonth(coffee.filter(c => c.status === "introduced"), c => c.introducedAt ?? c.createdAt),
+    byMonth: byMonth(coffee.filter(c => c.status === "introduced" && c.introducedAt), c => c.introducedAt),
     residentsWithCoffee: pct(inClub.filter(u => [...u.coffeeAsA, ...u.coffeeAsB].some(c => c.status === "introduced")).length, inClub.length),
   };
   const openTasks = tasks.filter(t => !t.doneAt);
@@ -286,7 +257,8 @@ export async function GET(req: NextRequest) {
   };
 
   return NextResponse.json({
-    months: monthsBack, since,
+    months: monthsBack, since, asOf: now,
+    detail: await loadEngagement(since, now, months),
     residents, retention, funnel, events: eventsBlock, groups: { list: groupsBlock, ungrouped }, coffee: coffeeBlock, tasks: tasksBlock, money,
     hasReasons: reasons.length > 0,
   });

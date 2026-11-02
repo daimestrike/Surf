@@ -1,10 +1,12 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 
 const KINDS = ["mastermind", "city", "special"];
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("club_groups");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
@@ -27,6 +29,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
 /** Удаление — только пустой группы. С составом её лучше выключить: история переводов останется */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("club_groups");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Удаление группы");
   if (denied) return denied;
   const { id } = await params;

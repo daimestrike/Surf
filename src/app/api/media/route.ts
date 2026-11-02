@@ -1,9 +1,11 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { isHttpUrl, emptyToNull } from "@/lib/user-input";
 
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("media");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -16,6 +18,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("media");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -46,6 +50,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("media");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -73,6 +79,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("media");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Удаление альбомов");
   if (denied) return denied;
 

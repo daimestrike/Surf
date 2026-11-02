@@ -1,5 +1,5 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
 import { withEventSeats, ensureEventSeats, RegistrationError } from "@/lib/event-registration";
 import { formatMsk } from "@/lib/msk";
 import { sendToTelegram } from "@/lib/tg-send";
@@ -25,6 +25,8 @@ const STATUSES = ["paid", "pending"] as const;
 type Status = (typeof STATUSES)[number];
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("events");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
