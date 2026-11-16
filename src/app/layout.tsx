@@ -18,9 +18,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className="h-full">
+    <html lang="ru" className="h-full" suppressHydrationWarning>
       <head>
-        {/* Ставит выбранный фон до первой отрисовки — иначе панель моргает фоном по умолчанию */}
+        {/* Ставит выбранный фон до первой отрисовки — иначе панель моргает фоном по умолчанию.
+            Скрипт меняет атрибуты <html> до гидрации — отсюда suppressHydrationWarning */}
         <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
       </head>
       <body className={`${inter.variable} ${playfair.variable} ${inter.className} h-full bg-gray-50 antialiased`}>{children}</body>

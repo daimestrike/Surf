@@ -16,6 +16,8 @@ export interface TemplateContext {
   /** «Бизнес-завтрак» 20 ноября в 09:00 */
   nextEvent?: string | null;
   manager?: string | null;
+  /** Ссылка на страницу приложения: https://surf.bau4you.co/android */
+  appUrl?: string | null;
 }
 
 /** Что можно подставить — показываем подсказкой в редакторе шаблона */
@@ -24,6 +26,7 @@ export const TEMPLATE_VARS = [
   { key: "{фамилия}", hint: "фамилия" },
   { key: "{мероприятие}", hint: "ближайшее мероприятие с датой" },
   { key: "{менеджер}", hint: "ваше имя" },
+  { key: "{приложение}", hint: "ссылка на приложение для Android" },
 ] as const;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -35,9 +38,10 @@ export function fillTemplate(text: string, ctx: TemplateContext): string {
     "фамилия": ctx.lastName?.trim() ?? "",
     "мероприятие": ctx.nextEvent?.trim() || "ближайшая встреча клуба",
     "менеджер": ctx.manager?.trim() ?? "",
+    "приложение": ctx.appUrl?.trim() ?? "",
   };
   return text
-    .replace(/\{(имя|фамилия|мероприятие|менеджер)\}/gi, (_, k: string) => esc(values[k.toLowerCase()] ?? ""))
+    .replace(/\{(имя|фамилия|мероприятие|менеджер|приложение)\}/gi, (_, k: string) => esc(values[k.toLowerCase()] ?? ""))
     // «{имя}, добрый день» без имени — «Добрый день», а не «, добрый день»
     .replace(/(^|\n|>)\s*,\s*([а-яё])/g, (_, before: string, ch: string) => before + ch.toUpperCase())
     .replace(/ {2,}/g, " ")
@@ -45,6 +49,7 @@ export function fillTemplate(text: string, ctx: TemplateContext): string {
 }
 
 export const BIRTHDAY_TITLE = "С днём рождения";
+export const APP_TITLE = "Приложение клуба";
 
 /** Набор для старта — предлагаем, когда шаблонов ещё нет. Всё можно поправить */
 export const DEFAULT_TEMPLATES: Array<{ title: string; text: string }> = [
@@ -53,5 +58,6 @@ export const DEFAULT_TEMPLATES: Array<{ title: string; text: string }> = [
   { title: "Уточню и вернусь", text: "{имя}, уточню и вернусь с ответом сегодня." },
   { title: "Как оплатить", text: "{имя}, оплатить можно по счёту на компанию или переводом. Подскажите, как вам удобнее, — пришлю реквизиты." },
   { title: "Спасибо", text: "{имя}, спасибо! Если появятся вопросы — пишите, я на связи." },
+  { title: APP_TITLE, text: "{имя}, у клуба есть приложение для Android: мероприятия, резиденты и ваша визитка с QR-кодом.\n\nСкачать: {приложение}\n\nВход по номеру телефона — код придёт сюда, в Telegram." },
   { title: BIRTHDAY_TITLE, text: "{имя}, с днём рождения! 🎉\n\nОт всей команды «Квантума» — сильных идей, надёжных партнёров и сделок, которые радуют. Рады, что вы с нами!" },
 ];

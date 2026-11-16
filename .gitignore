@@ -46,3 +46,6 @@ next-env.d.ts
 /uploads
 /backups/
 *.db
+
+# APK приложения раздаётся из uploads/app (scripts/publish-apk.sh)
+*.apk

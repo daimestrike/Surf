@@ -10,7 +10,7 @@ import { Copy, Check, QrCode as QrIcon } from "lucide-react";
  * QR рисуем через библиотеку qrcode прямо в canvas — страница работает без
  * обращений к сторонним сервисам, а картинку можно показать с экрана на встрече.
  */
-export function InviteLink({ url, label, hint }: { url: string; label?: string; hint?: string }) {
+export function InviteLink({ url, label, hint, qrHint = "Наведите камеру телефона — откроется бот" }: { url: string; label?: string; hint?: string; qrHint?: string }) {
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
@@ -58,7 +58,7 @@ export function InviteLink({ url, label, hint }: { url: string; label?: string; 
       {showQr && (
         <div className="pt-1">
           <QrCanvas text={url} />
-          <p className="text-[11px] text-[#86868b] mt-1">Наведите камеру телефона — откроется бот</p>
+          <p className="text-[11px] text-[#86868b] mt-1">{qrHint}</p>
         </div>
       )}
 

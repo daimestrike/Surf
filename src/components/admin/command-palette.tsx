@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Search, UserRound, Inbox, Calendar, ListChecks, BookOpen, UsersRound, Plus, CornerDownLeft,
-  MessageSquare, CalendarClock, Loader2, History, type LucideIcon,
+  MessageSquare, CalendarClock, Loader2, History, Smartphone, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { notify } from "@/components/ui/feedback";
 import { useCards } from "@/components/admin/pipeline/card-provider";
 import { useCanAccess } from "@/components/admin/role-context";
 import { useNavItems } from "@/components/admin/sidebar";
-import { OPEN_SEARCH } from "@/components/admin/search-events";
+import { OPEN_SEARCH, openAppShare } from "@/components/admin/search-events";
 import { matchScore } from "@/lib/search";
 import type { ResultKind } from "@/lib/search";
 
@@ -118,11 +118,13 @@ export function CommandPalette() {
       { key: "a:event", kind: "action", id: "new-event", title: "Новое мероприятие", href: "/events?new=1", icon: Plus },
       { key: "a:broadcast", kind: "action", id: "new-broadcast", title: "Новая рассылка", href: "/broadcasts?new=1", icon: Plus },
     ].filter(a => canAccess(a.href!.split("?")[0])) as Item[];
+    // Ссылка на приложение нужна всем, кто общается с резидентами
+    actions.push({ key: "a:android", kind: "action", id: "android-app", title: "Приложение для Android: ссылка и файл", subtitle: "скачать APK, отправить резиденту", icon: Smartphone });
     const sections: Item[] = nav.map(n => ({ key: `n:${n.href}`, kind: "nav", id: n.href, title: n.label, subtitle: "Раздел", href: n.href, icon: n.icon as LucideIcon }));
     const query = q.trim();
-    const pick = (list: Item[]) => query ? list.filter(i => matchScore(query, [i.title]) !== null) : list;
+    const pick = (list: Item[]) => query ? list.filter(i => matchScore(query, [i.title, i.kind === "action" ? i.subtitle ?? "" : ""]) !== null) : list;
     return [
-      { key: "actions", label: "Создать", items: pick(actions) },
+      { key: "actions", label: "Действия", items: pick(actions) },
       { key: "nav", label: "Перейти", items: pick(sections) },
     ].filter(g => g.items.length);
   }, [nav, canAccess, q]);
@@ -144,7 +146,8 @@ export function CommandPalette() {
   const go = useCallback((it: Item) => {
     saveRecent(it);
     setOpen(false);
-    if (it.kind === "user" || it.kind === "lead") openCard(it.kind, it.id);
+    if (it.id === "android-app") openAppShare();
+    else if (it.kind === "user" || it.kind === "lead") openCard(it.kind, it.id);
     else if (it.href) router.push(it.href);
   }, [openCard, router]);
 
