@@ -24,7 +24,7 @@ import { prisma } from "./prisma";
 
 /** Поля аккаунта панели, которые отдаём наружу (без пароля) */
 export const adminSelect = {
-  id: true, email: true, name: true, role: true, createdAt: true, staffUserId: true, canSeeAnalytics: true, sectionAccess: true,
+  id: true, email: true, name: true, role: true, createdAt: true, staffUserId: true, canSeeAnalytics: true, sectionAccess: true, lastSeenAt: true,
   staff: { select: { id: true, firstName: true, lastName: true } },
 } as const;
 

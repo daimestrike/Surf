@@ -18,6 +18,8 @@ import { RichText, TgHtml } from "@/components/ui/rich-text";
 import { htmlToPlain } from "@/lib/tg-html";
 import { BroadcastImages, useBroadcastImages, imageFiles } from "@/components/admin/broadcast-images";
 import { parseImages } from "@/lib/broadcast-images";
+import { notify, ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -325,7 +327,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
           <RichText value={form.message} onChange={v => f({ message: v })} rows={7}
                 placeholder={"Привет! 👋\n\nПриглашаем на Бизнес-завтрак…"} />
           {form.images.length > 0 && htmlToPlain(form.message).length > 1024 && (
-            <p className="mt-1 text-[10.5px] text-amber-600">Текст длиннее 1024 символов — Telegram не даст поставить его подписью, он придёт отдельным сообщением после картинок.</p>
+            <p className="mt-1 text-[11px] text-amber-600">Текст длиннее 1024 символов — Telegram не даст поставить его подписью, он придёт отдельным сообщением после картинок.</p>
           )}
         </div>
 
@@ -764,11 +766,11 @@ export default function BroadcastsPage() {
 
   const handleSend = async (id: string) => {
     const b = broadcasts.find(x => x.id === id);
-    if (!confirm(`Отправить «${b?.name}» сейчас?`)) return;
+    if (!await ask(`Отправить «${b?.name}» сейчас?`)) return;
 
     const res = await fetch(`/api/broadcasts/${id}/send`, { method: "POST" });
     const result = await res.json().catch(() => null);
-    if (result?.errors?.length) alert(`Ошибки при отправке:\n${result.errors.slice(0, 5).join("\n")}`);
+    if (result?.errors?.length) notify(`Ошибки при отправке:\n${result.errors.slice(0, 5).join("\n")}`);
     load();
   };
 
@@ -782,7 +784,7 @@ export default function BroadcastsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Удалить рассылку?")) return;
+    if (!await ask("Удалить рассылку?")) return;
     await fetch(`/api/broadcasts/${id}`, { method: "DELETE" });
     load();
   };
@@ -802,8 +804,9 @@ export default function BroadcastsPage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Рассылки</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Рассылки</h1>
             <PageHelp
               title="Рассылки"
               description="Отправка сообщений резидентам через Telegram-бота. Поддерживаются разовые, запланированные и повторяющиеся рассылки."

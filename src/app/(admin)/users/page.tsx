@@ -37,6 +37,8 @@ import { PageHelp } from "@/components/ui/page-help";
 import { eventActivity, INACTIVE_AFTER_DAYS } from "@/lib/event-activity";
 import { InactiveBadge } from "@/components/admin/inactive-badge";
 import { BulkBar, SelectBox } from "@/components/admin/users-bulk";
+import { notify, ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface JoinRequest {
   id: string;
@@ -163,8 +165,9 @@ function PageHeader({ onImport, onExport, importing, fileRef, onCreate, hasClubL
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2 min-w-0">
-        <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Резиденты</h1>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <PageIcon />
+        <h1 className="page-title">Резиденты</h1>
         <PageHelp
           title="Резиденты"
           description="Управление участниками бизнес-клуба. Здесь хранится база всех резидентов, их контакты и статусы."
@@ -235,7 +238,7 @@ function MembershipCell({ u }: { u: User }) {
       <p className={`text-[12px] font-medium ${state === "expired" ? "text-red-600" : state === "expiring" ? "text-amber-700" : "text-[#1d1d1f]"}`}>
         {state === "expired" ? "просрочено" : `до ${formatUntil(u.paidUntil)}`}
       </p>
-      <p className="text-[10.5px] text-[#86868b]">
+      <p className="text-[11px] text-[#86868b]">
         {state === "expired" ? `с ${formatUntil(u.paidUntil)}` : state === "expiring" ? (left === 0 ? "последний день" : `осталось ${days(left)}`) : "оплачено"}
       </p>
     </div>
@@ -416,12 +419,12 @@ export default function UsersPage() {
       body: JSON.stringify({ action }),
     });
     setDeciding(null);
-    if (!res.ok) { alert(await reasonOf(res)); return; }
+    if (!res.ok) { notify(await reasonOf(res)); return; }
     const data = await res.json().catch(() => null);
     // Впустили, но сообщение с кнопкой «Запустить бота» не дошло — человек
     // об этом не узнает, если менеджер не напишет ему сам
     if (data?.notified === false) {
-      alert(`Доступ открыт, но сообщение человеку не дошло: ${data.notifyError ?? "причина неизвестна"}.\n\nНапишите ему сами, чтобы он открыл бота и нажал /start.`);
+      notify(`Доступ открыт, но сообщение человеку не дошло: ${data.notifyError ?? "причина неизвестна"}.\n\nНапишите ему сами, чтобы он открыл бота и нажал /start.`);
     }
     await load();
   };
@@ -462,7 +465,7 @@ export default function UsersPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    if (!res.ok) { alert(`${failText}\n\n${await reasonOf(res)}`); return false; }
+    if (!res.ok) { notify(`${failText}\n\n${await reasonOf(res)}`); return false; }
     const fresh = await res.json().catch(() => null);
     setAllUsers(list => list.map(x => (x.id === u.id ? { ...x, ...(fresh ?? data) } : x)));
     return true;
@@ -476,7 +479,7 @@ export default function UsersPage() {
     // Щелчок мимо раньше молча убирал человека из резидентов и из напоминаний
     // о продлении — спрашиваем, что именно произойдёт
     const name = `${u.firstName} ${u.lastName || ""}`.trim();
-    if (!confirm(u.isStaff
+    if (!await ask(u.isStaff
       ? `Снять с «${name}» отметку «сотрудник»? Карточка снова станет резидентской: появится срок членства и напоминания о продлении.`
       : `Отметить «${name}» как сотрудника клуба? Членство с него не спрашивается: он пропадёт из напоминаний о продлении и сводок.`)) return;
     await patchUser(u, { isStaff: !u.isStaff }, "Не удалось изменить отметку");
@@ -484,7 +487,7 @@ export default function UsersPage() {
 
   const handleDelete = async (u: User) => {
     const name = `${u.firstName} ${u.lastName || ""}`.trim();
-    if (!confirm(`Удалить карточку «${name}»?`)) return;
+    if (!await ask(`Удалить карточку «${name}»?`)) return;
 
     const res = await fetch(`/api/users/${u.id}`, { method: "DELETE" });
     if (res.ok) { load(); return; }
@@ -501,8 +504,8 @@ export default function UsersPage() {
         h.profile ? "анкета нетворкинга" : "",
       ].filter(Boolean).join(", ");
 
-      if (!data.canBlock) { alert(`«${name}» удалить нельзя (${parts}). Доступ к боту уже закрыт.`); return; }
-      if (!confirm(
+      if (!data.canBlock) { notify(`«${name}» удалить нельзя (${parts}). Доступ к боту уже закрыт.`); return; }
+      if (!await ask(
         `«${name}» удалить нельзя — потеряется история (${parts}).\n\n` +
         `Закрыть доступ к боту вместо удаления? Бот перестанет отвечать человеку, история сохранится.\n\n` +
         `Если человек ушёл из клуба — лучше переведите его в «Вышел» на карточке и укажите причину.`
@@ -512,7 +515,7 @@ export default function UsersPage() {
       return;
     }
 
-    alert(`Не удалось удалить\n\n${data?.error ?? `HTTP ${res.status}`}`);
+    notify(`Не удалось удалить\n\n${data?.error ?? `HTTP ${res.status}`}`);
   };
 
   /**
@@ -528,7 +531,7 @@ export default function UsersPage() {
       const fd = new FormData(); fd.append("file", file);
       const r = await fetch("/api/users/import/preview", { method: "POST", body: fd });
       const data = await r.json().catch(() => null);
-      if (!r.ok) { alert(`Не удалось разобрать файл\n\n${data?.error ?? `HTTP ${r.status}`}`); return; }
+      if (!r.ok) { notify(`Не удалось разобрать файл\n\n${data?.error ?? `HTTP ${r.status}`}`); return; }
       setPreview(data);
       // Спорные — те, что совпали только по имени. Их менеджер решает сам,
       // но по умолчанию считаем тем же человеком: заводить второго тёзку
@@ -556,7 +559,7 @@ export default function UsersPage() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }),
       });
       const data = await r.json().catch(() => null);
-      if (!r.ok) { alert(`Импорт не выполнен\n\n${data?.error ?? `HTTP ${r.status}`}`); return; }
+      if (!r.ok) { notify(`Импорт не выполнен\n\n${data?.error ?? `HTTP ${r.status}`}`); return; }
       setPreview(null);
       setImportResult(data);
       load();
@@ -701,13 +704,13 @@ export default function UsersPage() {
               )}
             </div>
 
-            <p className="text-[11.5px] text-[#6e6e73]">
+            <p className="text-[12px] text-[#6e6e73]">
               Лист «{preview.sheetUsed}» из {preview.sheetsSeen.length}. Колонки:{" "}
               {Object.entries(preview.columnMap).map(([, name]) => name).join(", ") || "не распознаны"}
             </p>
 
             {preview.collapsed.length > 0 && (
-              <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[11.5px] text-[#545458]">
+              <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12px] text-[#545458]">
                 Повторы внутри файла склеены: {preview.collapsed.map(c => `${c.name} (строки ${c.rows.join(", ")})`).join("; ")}
               </div>
             )}
@@ -720,7 +723,7 @@ export default function UsersPage() {
                 .map(({ it, i }) => (
                   <div key={i} className="flex items-start gap-2 px-3 py-2">
                     <div className="flex-1 min-w-0">
-                      <p className="text-[12.5px] text-[#111]">
+                      <p className="text-[13px] text-[#111]">
                         {it.person.firstName} {it.person.lastName ?? ""}
                         <span className="text-[#a1a1a6] ml-1.5">стр. {it.person.row}</span>
                       </p>
@@ -745,7 +748,7 @@ export default function UsersPage() {
                     <select
                       value={choices[i] ?? it.decision}
                       onChange={e => setChoices(c => ({ ...c, [i]: e.target.value as "create" | "update" | "skip" }))}
-                      className="shrink-0 text-[11.5px] rounded-lg border border-black/[0.1] bg-white px-1.5 py-1 outline-none"
+                      className="shrink-0 text-[12px] rounded-lg border border-black/[0.1] bg-white px-1.5 py-1 outline-none"
                     >
                       {it.matchId && <option value="update">дополнить</option>}
                       <option value="create">завести нового</option>
@@ -804,7 +807,7 @@ export default function UsersPage() {
           {requests.map(r => (
             <div key={r.id} className="flex items-center gap-3 bg-white/70 rounded-[10px] px-3 py-2">
               <div className="flex-1 min-w-0">
-                <p className="text-[12.5px] font-medium text-[#111] truncate">
+                <p className="text-[13px] font-medium text-[#111] truncate">
                   {r.firstName} {r.lastName || ""}
                   {r.username && <span className="text-[#6e6e73] font-normal"> @{r.username}</span>}
                 </p>
@@ -860,7 +863,7 @@ export default function UsersPage() {
               {/* Колонки вместо меток в конце строки: справа было пустое поле
                   и ряд непонятных иконок. Теперь там то, ради чего смотрят
                   список — чем занимается, в каком состоянии, до когда оплачено */}
-              <div className="hidden md:grid grid-cols-[16px_minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-4 px-4 py-2 border-b border-black/[0.05] text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">
+              <div className="hidden md:grid grid-cols-[16px_minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-4 px-4 py-2 border-b border-black/[0.05] text-[11px] uppercase tracking-wide text-[#86868b] font-medium">
                 <SelectBox
                   label="Выбрать всех в списке"
                   checked={selected.length > 0 && selected.length === users.length}
@@ -887,7 +890,7 @@ export default function UsersPage() {
                         </p>
                         {/* На широком экране направление — своя колонка, под именем контакт.
                             На телефоне колонок нет: под именем то, по чему узнают человека */}
-                        <p className="text-[11.5px] text-[#6e6e73] truncate">
+                        <p className="text-[12px] text-[#6e6e73] truncate">
                           <span className="md:hidden">{u.bizField || contactOf(u) || "контактов нет"}</span>
                           <span className="hidden md:inline">{contactOf(u) || <span className="text-[#a1a1a6]">контактов нет</span>}</span>
                         </p>

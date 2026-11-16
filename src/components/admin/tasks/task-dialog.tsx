@@ -13,6 +13,7 @@ import { PRIORITY_INFO, dueForBucket, shiftDue } from "@/lib/task-due";
 import { fromTokens, toTokens, type Ref } from "@/lib/task-ref-format";
 import { MentionInput, MentionHint, type MentionInputHandle } from "./mention-input";
 import { RefText } from "./ref-text";
+import { ask, undoable } from "@/components/ui/feedback";
 
 export interface Person { id: string; firstName: string; lastName: string | null }
 export interface Staff { id: string; name: string }
@@ -72,9 +73,9 @@ function Files({ files, onRemove }: { files: TaskFile[]; onRemove?: (f: TaskFile
 }
 
 function Side({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1"><p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">{label}</p>{children}</div>;
+  return <div className="space-y-1"><p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium">{label}</p>{children}</div>;
 }
-const SELECT = "w-full h-8 rounded-lg border border-black/10 bg-white px-2 text-[12.5px] text-[#111]";
+const SELECT = "w-full h-8 rounded-lg border border-black/10 bg-white px-2 text-[13px] text-[#111]";
 
 /**
  * Окно задачи, как карточка в YouGile: слева — суть и обсуждение, справа —
@@ -128,7 +129,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
   };
 
   const removeFile = async (f: TaskFile) => {
-    if (!confirm(`Удалить файл «${f.name}»?`)) return;
+    if (!await ask(`Удалить файл «${f.name}»?`)) return;
     const r = await fetch(`/api/tasks/${taskId}/files/${f.id}`, { method: "DELETE" });
     if (!r.ok) { setError(await reason(r)); return; }
     await load(); onChanged();
@@ -149,14 +150,16 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
   };
 
   const removeComment = async (c: Comment) => {
-    if (!confirm("Удалить комментарий?")) return;
-    const r = await fetch(`/api/tasks/${taskId}/comments/${c.id}`, { method: "DELETE" });
-    if (!r.ok) { setError(await reason(r)); return; }
-    await load(); onChanged();
+    undoable("Комментарий удалён", {
+      url: `/api/tasks/${taskId}/comments/${c.id}`,
+      hide: () => setT(x => x && { ...x, comments: x.comments.filter(k => k.id !== c.id) }),
+      restore: () => { void load(); },
+      done: () => onChanged(),
+    });
   };
 
   const remove = async () => {
-    if (!t || !confirm(`Удалить задачу «${t.title}»? Комментарии и файлы удалятся вместе с ней.`)) return;
+    if (!t || !await ask(`Удалить задачу «${t.title}»? Комментарии и файлы удалятся вместе с ней.`)) return;
     const r = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
     if (!r.ok) { setError(await reason(r)); return; }
     onChanged(); onClose();
@@ -192,7 +195,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
 
           {/* Описание: просмотр с плашками отсылок, по клику — правка */}
           <div className="space-y-1.5">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Описание и указания</p>
+            <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium">Описание и указания</p>
             {editingDesc ? <>
               <MentionInput ref={descBox} value={desc.text} refs={desc.refs} autoFocus rows={5}
                 onChange={(text, refs) => setDesc({ text, refs })}
@@ -219,8 +222,8 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
           {/* Файлы задачи */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Файлы{t.files.length ? ` · ${t.files.length}` : ""}</p>
-              <button onClick={() => fileInput.current?.click()} disabled={busy} className="flex items-center gap-1 text-[11.5px] text-[#636366] hover:text-[#111]">
+              <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium">Файлы{t.files.length ? ` · ${t.files.length}` : ""}</p>
+              <button onClick={() => fileInput.current?.click()} disabled={busy} className="flex items-center gap-1 text-[12px] text-[#636366] hover:text-[#111]">
                 <Paperclip className="h-3.5 w-3.5" />Прикрепить
               </button>
               <input ref={fileInput} type="file" multiple className="hidden" onChange={e => { upload(e.target.files); e.target.value = ""; }} />
@@ -230,14 +233,14 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
 
           {/* Обсуждение */}
           <div className="space-y-3 border-t border-black/[0.06] pt-4">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Комментарии{t.comments.length ? ` · ${t.comments.length}` : ""}</p>
+            <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium">Комментарии{t.comments.length ? ` · ${t.comments.length}` : ""}</p>
             {t.comments.map(c => (
               <div key={c.id} className="group flex gap-2.5">
-                <div className="h-7 w-7 shrink-0 rounded-full bg-black/[0.06] flex items-center justify-center text-[10.5px] font-semibold text-[#3f3f44]">
+                <div className="h-7 w-7 shrink-0 rounded-full bg-black/[0.06] flex items-center justify-center text-[11px] font-semibold text-[#3f3f44]">
                   {c.authorName.split(" ").map(w => w[0]).slice(0, 2).join("")}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-[11.5px]"><span className="font-medium text-[#111]">{c.authorName}</span> <span className="text-[#86868b]">{when(c.createdAt)}</span>
+                  <p className="text-[12px]"><span className="font-medium text-[#111]">{c.authorName}</span> <span className="text-[#86868b]">{when(c.createdAt)}</span>
                     {(c.authorId === t.me || t.canManage) && <button onClick={() => removeComment(c)} className="ml-2 hidden text-[#a1a1a6] hover:text-red-600 group-hover:inline"><Trash2 className="inline h-3 w-3" /></button>}
                   </p>
                   {c.body && <RefText text={c.body} className="text-[13px] leading-relaxed text-[#333]" />}
@@ -251,7 +254,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
                 onChange={(text, refs) => setComment({ text, refs })} onSubmit={send}
                 placeholder="Написать комментарий… @ — упомянуть коллегу или сослаться на страницу" />
               {pending.length > 0 && <div className="flex flex-wrap gap-1.5">
-                {pending.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded-md bg-black/[0.05] px-2 py-0.5 text-[11.5px]">
+                {pending.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded-md bg-black/[0.05] px-2 py-0.5 text-[12px]">
                   <Paperclip className="h-3 w-3" />{f.name}
                   <button onClick={() => setPending(p => p.filter((_, j) => j !== i))}><X className="h-3 w-3 text-[#6e6e73]" /></button>
                 </span>)}
@@ -260,7 +263,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
                 <Button size="sm" variant="ghost" onClick={() => commentBox.current?.insertAt()} title="Упомянуть: @"><AtSign className="h-3.5 w-3.5" /></Button>
                 <Button size="sm" variant="ghost" onClick={() => commentFiles.current?.click()} title="Приложить файлы или картинки"><Paperclip className="h-3.5 w-3.5" /></Button>
                 <input ref={commentFiles} type="file" multiple className="hidden" onChange={e => { setPending(p => [...p, ...(e.target.files ? [...e.target.files] : [])]); e.target.value = ""; }} />
-                <span className="text-[10.5px] text-[#a1a1a6] hidden sm:inline">Ctrl+Enter — отправить</span>
+                <span className="text-[11px] text-[#a1a1a6] hidden sm:inline">Ctrl+Enter — отправить</span>
                 <Button size="sm" className="ml-auto" disabled={busy || (!comment.text.trim() && !pending.length)} onClick={send}>
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}Отправить
                 </Button>
@@ -294,7 +297,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
             <div className="flex rounded-lg border border-black/10 p-0.5">
               {(["urgent", "normal", "low"] as const).map(p => (
                 <button key={p} onClick={() => p !== t.priority && patch({ priority: p })}
-                  className={cn("flex-1 h-7 rounded-md text-[11.5px] transition-colors",
+                  className={cn("flex-1 h-7 rounded-md text-[12px] transition-colors",
                     t.priority === p ? (p === "urgent" ? "bg-red-600 text-white" : p === "low" ? "bg-sky-600 text-white" : "bg-[#111] text-white") : "text-[#545458] hover:bg-black/[0.04]")}>
                   {PRIORITY_INFO[p].label}
                 </button>
@@ -305,7 +308,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
             <input type="datetime-local" className={cn(SELECT, overdue && "border-red-300 text-red-600")}
               value={t.dueAt ? toMskInputValue(t.dueAt) : ""}
               onChange={e => patch({ dueAt: e.target.value || null })} />
-            {overdue && <p className="text-[10.5px] text-red-600">просрочено</p>}
+            {overdue && <p className="text-[11px] text-red-600">просрочено</p>}
             {/* Перенос в одно нажатие — время суток сохраняется */}
             <div className="flex flex-wrap gap-1">
               {([
@@ -323,7 +326,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
           <Side label="Участники">
             <div className="flex flex-wrap gap-1">
               {t.members.map(m => (
-                <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] pl-2 pr-1 py-0.5 text-[11.5px]">
+                <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] pl-2 pr-1 py-0.5 text-[12px]">
                   {personName(m)}
                   <button onClick={() => patch({ memberIds: memberIds.filter(id => id !== m.id) })} title="Убрать"><X className="h-3 w-3 text-[#6e6e73]" /></button>
                 </span>
@@ -333,15 +336,15 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               <option value="">+ Добавить участника</option>
               {staff.filter(s => !memberIds.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <p className="text-[10.5px] text-[#a1a1a6]">Видят задачу и получают упоминания</p>
+            <p className="text-[11px] text-[#a1a1a6]">Видят задачу и получают упоминания</p>
           </Side>
           <Side label="Про кого">
             {t.user || t.lead ? (
               <div className="flex items-center gap-1.5">
-                <Link href={t.user ? `/users/${t.user.id}` : `/pipeline?card=lead:${t.lead!.id}`} className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-blue-700 hover:underline">
+                <Link href={t.user ? `/users/${t.user.id}` : `/pipeline?card=lead:${t.lead!.id}`} className="min-w-0 flex-1 truncate text-[13px] font-medium text-blue-700 hover:underline">
                   {personName((t.user ?? t.lead)!)}
                 </Link>
-                <span className="text-[10.5px] text-[#86868b]">{t.user ? "резидент" : "заявка"}</span>
+                <span className="text-[11px] text-[#86868b]">{t.user ? "резидент" : "заявка"}</span>
                 <button onClick={() => patch({ userId: null, leadId: null })} title="Отвязать"><X className="h-3 w-3 text-[#6e6e73]" /></button>
               </div>
             ) : linking ? (
@@ -350,7 +353,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               <button onClick={() => setLinking(true)} className="text-[12px] text-[#636366] hover:text-[#111]">+ Привязать резидента</button>
             )}
           </Side>
-          <div className="space-y-0.5 border-t border-black/[0.06] pt-3 text-[10.5px] text-[#86868b]">
+          <div className="space-y-0.5 border-t border-black/[0.06] pt-3 text-[11px] text-[#86868b]">
             <p>Создана {when(t.createdAt)}{t.createdBy ? ` · ${t.createdBy}` : ""}</p>
             {KIND_LABEL[t.kind] && <p>Автоматическая: {KIND_LABEL[t.kind]}</p>}
           </div>

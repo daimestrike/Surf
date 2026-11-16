@@ -135,7 +135,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
                 <button type="button" onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}
                   className={cn("w-full flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left", i === active ? "bg-black/[0.05]" : "")}>
                   <Icon className="h-3.5 w-3.5 shrink-0 text-[#6e6e73]" />
-                  <span className="text-[12.5px] text-[#111] truncate">{o.label}</span>
+                  <span className="text-[13px] text-[#111] truncate">{o.label}</span>
                   {o.hint && <span className="ml-auto text-[11px] text-[#86868b] truncate max-w-[45%]">{o.hint}</span>}
                 </button>
               </div>
@@ -150,7 +150,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
 /** Подсказка под полем — чтобы о @ узнали, не читая справку */
 export function MentionHint() {
   return (
-    <p className="flex items-center gap-1 text-[10.5px] text-[#86868b]">
+    <p className="flex items-center gap-1 text-[11px] text-[#86868b]">
       <AtSign className="h-3 w-3" />сотрудник, резидент, страница, действие или цифра — например «@расс», «@продл», «@стат»
     </p>
   );

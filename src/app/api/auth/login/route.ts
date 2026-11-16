@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Неверный email или пароль" }, { status: 401 });
   }
 
+  await prisma.admin.update({ where: { id: admin.id }, data: { lastSeenAt: new Date() } });
   const token = await signToken({ id: admin.id, email: admin.email, role: admin.role });
 
   const response = NextResponse.json({ ok: true, role: admin.role });

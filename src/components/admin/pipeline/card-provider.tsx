@@ -5,6 +5,7 @@ import { Drawer } from "./drawer";
 import { MoveDialog, needsDialog, type PendingMove } from "./move-dialog";
 import { DeleteDialog } from "./delete-dialog";
 import { type Board, type BoardCard, type Column, reasonOf } from "./types";
+import { notify } from "@/components/ui/feedback";
 
 /**
  * Карточка заявки/резидента — одна на всю панель.
@@ -104,15 +105,15 @@ export function CardProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ kind: card.kind, id: card.id, to, ...extra }),
     });
     setBusy(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     const res = await r.json();
     if (res.userId && card.kind === "lead") {
       // Заявка стала резидентом — открываем уже его карточку
       setSelected({ kind: "user", id: res.userId });
       writeParam(`user:${res.userId}`);
-      if (res.notifyError) alert(`Резидент заведён, но приглашение не дошло:\n${res.notifyError}`);
+      if (res.notifyError) notify(`Резидент заведён, но приглашение не дошло:\n${res.notifyError}`);
     } else if (res.notified === false && res.notifyError) {
-      alert(`Стадия изменена, но сообщение человеку не дошло:\n${res.notifyError}`);
+      notify(`Стадия изменена, но сообщение человеку не дошло:\n${res.notifyError}`);
     }
     setPending(null);
     await bump();
@@ -130,7 +131,7 @@ export function CardProvider({ children }: { children: React.ReactNode }) {
 
   const assign = useCallback(async (card: BoardCard, assigneeId: string | null) => {
     const r = await fetch("/api/pipeline/assign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: card.kind, id: card.id, assigneeId }) });
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     await bump();
   }, [bump]);
 
@@ -201,7 +202,7 @@ function MissingCard({ selected, onResolve, onClose }: { selected: { kind: Kind;
   useEffect(() => { if (!gone) return; const t = setTimeout(onClose, 1500); return () => clearTimeout(t); }, [gone, onClose]);
   if (!gone) return null;
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#111] text-white text-[12.5px] px-4 py-2 shadow-lg">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#111] text-white text-[13px] px-4 py-2 shadow-lg">
       Карточка не найдена — возможно, её удалили
     </div>
   );

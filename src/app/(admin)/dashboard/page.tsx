@@ -18,6 +18,7 @@ import { QuickActions, GroupedInbox, TasksCard, type InboxItem, type DashTask } 
 import { GoogleCalendarView, type GoogleEvent } from "@/components/admin/google-calendar-view";
 import { UPTIME_STATUS_URL, type UptimeStatus } from "@/lib/uptime";
 import { pickPainting, paintingUrl, type Painting } from "@/lib/paintings";
+import { BirthdaysCard, type BirthdayItem } from "@/components/admin/birthdays-card";
 
 interface DashboardData {
   inbox: InboxItem[];
@@ -38,6 +39,9 @@ interface DashboardData {
     phone: string | null; paidUntil: string | null; tariff: { title: string } | null;
   }>;
   membershipDueCount?: number;
+  birthdays?: BirthdayItem[];
+  /** null — раздел «Резиденты» закрыт для сотрудника */
+  birthdaysKnown?: number | null;
   upcomingEvents: Array<{
     id: string; title: string; date: string; maxParticipants: number;
     registrations: Array<{ status: string }>; guests: Array<{ status: string }>;
@@ -255,14 +259,14 @@ export default function DashboardPage() {
 
         {/* Rotated date */}
         <div className="absolute left-0 top-0 bottom-0 w-10 flex items-center justify-center border-r border-white/10 z-10">
-          <span className="font-heading font-bold text-[9px] text-white/40 tracking-widest uppercase"
+          <span className="font-heading font-bold text-[10px] text-white/40 tracking-widest uppercase"
             style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
             {clock.date}
           </span>
         </div>
         {/* Rotated time */}
         <div className="absolute right-0 top-0 bottom-0 w-10 flex items-center justify-center border-l border-white/10 z-10">
-          <span className="font-heading font-bold text-[9px] text-white/40 tracking-widest"
+          <span className="font-heading font-bold text-[10px] text-white/40 tracking-widest"
             style={{ writingMode: "vertical-rl" }}>
             {clock.time}
           </span>
@@ -298,7 +302,7 @@ export default function DashboardPage() {
         {/* Подпись к картине — как на странице входа. Прячется под жёлтой плашкой */}
         {painting && !isPlaying && data.needsManagerDialogs === 0 && (
           <button type="button" onClick={() => setPainting(p => pickPainting(p))} title="Другая картина"
-            className="absolute bottom-2 left-12 z-10 text-[9px] text-white/35 hover:text-white/70 tracking-wide transition-colors">
+            className="absolute bottom-2 left-12 z-10 text-[10px] text-white/35 hover:text-white/70 tracking-wide transition-colors">
             {painting.artist} · {painting.title} · {painting.year}
           </button>
         )}
@@ -365,7 +369,7 @@ export default function DashboardPage() {
                 <Icon className={`h-4 w-4 mb-2 ${alert && value > 0 ? "text-[#111]" : "text-[#a1a1a6]"}`} />
                 <p className="font-heading font-bold text-[28px] text-[#111] tracking-[-0.03em] leading-none">{value}</p>
                 <p className={`text-[10px] font-medium uppercase tracking-wider mt-1.5 ${alert && value > 0 ? "text-[#111]/60" : "text-[#6e6e73]"}`}>{label}</p>
-                <p className={`text-[9px] mt-0.5 ${alert && value > 0 ? "text-[#111]/40" : "text-[#a1a1a6]"}`}>{hint}</p>
+                <p className={`text-[10px] mt-0.5 ${alert && value > 0 ? "text-[#111]/40" : "text-[#a1a1a6]"}`}>{hint}</p>
               </div>
             </Link>
           ))}
@@ -380,6 +384,11 @@ export default function DashboardPage() {
           <GroupedInbox items={data.inbox ?? []} />
           <TasksCard tasks={data.tasks ?? []} scope={data.taskScope} staff={data.staff ?? []} onChanged={() => setTick(n => n + 1)} />
         </div>
+
+        {/* Дни рождения: сегодня и на две недели вперёд */}
+        {data.birthdaysKnown != null && (
+          <BirthdaysCard items={data.birthdays ?? []} known={data.birthdaysKnown} onChanged={() => setTick(n => n + 1)} />
+        )}
 
         {/* Воронка: где деньги */}
         <PipelineCard p={data.pipeline} />
@@ -410,13 +419,13 @@ export default function DashboardPage() {
                         className="block border border-[#f0f0f0] hover:border-[#111] rounded-lg p-3 transition-colors">
                         <div className="flex items-start justify-between gap-2 mb-1">
                           <span className="font-medium text-[12px] text-[#111] leading-tight">{ev.title}</span>
-                          <span className="shrink-0 text-[9px] bg-[#111] text-white rounded-full px-2 py-0.5">{ev.category.name}</span>
+                          <span className="shrink-0 text-[10px] bg-[#111] text-white rounded-full px-2 py-0.5">{ev.category.name}</span>
                         </div>
                         <p className="text-[10px] text-[#6e6e73] mb-2 uppercase tracking-wide">{formatDate(ev.date)}</p>
                         <div className="h-0.5 bg-[#f0f0f0] rounded-full overflow-hidden">
                           <div className="h-full bg-[#FFE600] rounded-full" style={{ width: `${fill}%` }} />
                         </div>
-                        <p className="text-[9px] text-[#86868b] mt-1">{paid} / {ev.maxParticipants}</p>
+                        <p className="text-[10px] text-[#86868b] mt-1">{paid} / {ev.maxParticipants}</p>
                       </Link>
                     );
                   })}
@@ -481,7 +490,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <Badge variant={st.variant}>{st.label}</Badge>
-                          <span className="text-[9px] text-[#a1a1a6]">{formatWhen(d.updatedAt)}</span>
+                          <span className="text-[10px] text-[#a1a1a6]">{formatWhen(d.updatedAt)}</span>
                         </div>
                       </Link>
                     );
@@ -512,7 +521,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[12px] font-semibold text-[#111] truncate">{b.name}</p>
-                          <p className="text-[9px] text-[#86868b]">
+                          <p className="text-[10px] text-[#86868b]">
                             {b.recurringDesc || (b.nextRunAt ? formatDate(b.nextRunAt) : `${b.totalSent} отправлено`)}
                           </p>
                         </div>
@@ -615,7 +624,7 @@ function PipelineCard({ p }: { p?: PipelineStats }) {
             <div key={st.label} className="relative pr-3">
               <p className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em] leading-none">{st.value}</p>
               <p className="text-[10px] font-medium text-[#3f3f44] mt-1">{st.label}</p>
-              <p className="text-[9px] text-[#86868b] leading-tight">{st.hint}</p>
+              <p className="text-[10px] text-[#86868b] leading-tight">{st.hint}</p>
               {i < steps.length - 1 && <ArrowRight className="absolute right-0 top-1.5 h-3 w-3 text-[#ddd]" />}
             </div>
           ))}
@@ -659,7 +668,7 @@ function MembershipDue({ items, total }: { items: NonNullable<DashboardData["mem
                   <p className="text-[12px] font-medium text-[#111] truncate">{u.firstName} {u.lastName}</p>
                   <p className="text-[10px] text-[#6e6e73] truncate">{u.tariff?.title ?? "без тарифа"}{u.username && ` · @${u.username}`}</p>
                 </div>
-                <span className={`text-[10.5px] shrink-0 ${expired ? "text-red-600 font-medium" : left != null && left <= 3 ? "text-amber-700" : "text-[#6e6e73]"}`}>
+                <span className={`text-[11px] shrink-0 ${expired ? "text-red-600 font-medium" : left != null && left <= 3 ? "text-amber-700" : "text-[#6e6e73]"}`}>
                   {left == null ? "—" : expired ? `истекло ${-left} дн. назад` : left === 0 ? "сегодня" : `через ${left} дн.`}
                 </span>
               </CardLink>

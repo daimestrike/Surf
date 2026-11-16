@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeUsername, normalizeTelegramId, emptyToNull, normalizeStatus } from "@/lib/user-input";
 import { makeInviteCode, phoneDigits } from "@/lib/invite";
 import { LEGAL_TYPES } from "@/lib/pipeline";
+import { birthdayFromInput, BIRTHDAY_ERROR } from "@/lib/birthday";
 
 /**
  * Дата из формы: "" → null (очистить), "2026-09-15" → Date, мусор → false.
@@ -78,6 +79,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // internalNote видит только менеджер: в тексты знакомств оно не попадает
   for (const key of ["bizField", "bizDescription", "about", "internalNote", "notes"] as const) {
     if (body[key] !== undefined) data[key] = emptyToNull(body[key]);
+  }
+
+  if (body.birthday !== undefined) {
+    const birthday = birthdayFromInput(body.birthday);
+    if (birthday === false) return NextResponse.json({ error: BIRTHDAY_ERROR }, { status: 400 });
+    data.birthday = birthday;
   }
 
   // Сотрудник клуба: тот же бот, но членство с него не спрашивают

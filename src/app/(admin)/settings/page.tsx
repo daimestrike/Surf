@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Check, Bot, Bell, Cpu, Key, AlertTriangle, Database, Download, Send, LayoutGrid, Eye, EyeOff, ChevronUp, ChevronDown, Plus, Power, Trash2, Boxes, Coffee, Radar, Sheet, ExternalLink, RefreshCw, Video } from "lucide-react";
+import { ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface MenuItem {
   key: string;
@@ -68,7 +70,7 @@ function Section({ icon: Icon, title, badge, children }: {
         </div>
         <h2 className="font-semibold text-[14px] text-[#111] mr-auto">{title}</h2>
         {/* Подсказка, как применяется блок: сразу или общей кнопкой «Сохранить» */}
-        {badge && <span className="text-[10.5px] text-[#6e6e73] bg-black/[0.04] rounded-md px-2 py-0.5 shrink-0">{badge}</span>}
+        {badge && <span className="text-[11px] text-[#6e6e73] bg-black/[0.04] rounded-md px-2 py-0.5 shrink-0">{badge}</span>}
       </div>
       <div className="p-5 space-y-4">{children}</div>
     </div>
@@ -219,10 +221,10 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectBot = (bot: BotItem) => {
+  const selectBot = async (bot: BotItem) => {
     if (bot.id === selectedId) return;
     // Иначе правки молча пропадали при переходе к другому боту
-    if (dirty && !confirm(`У «${settings?.displayName}» есть несохранённые изменения. Перейти к «${bot.displayName}» без сохранения?`)) return;
+    if (dirty && !await ask(`У «${settings?.displayName}» есть несохранённые изменения. Перейти к «${bot.displayName}» без сохранения?`)) return;
     setSelectedId(bot.id);
     setSettings(bot);
     setForm(bot);
@@ -332,7 +334,7 @@ export default function SettingsPage() {
   };
 
   const removeBot = async (bot: BotItem) => {
-    if (!confirm(`Удалить бота «${bot.displayName}»? Его настройки и код самозаписи пропадут. Лиды и диалоги останутся.`)) return;
+    if (!await ask(`Удалить бота «${bot.displayName}»? Его настройки и код самозаписи пропадут. Лиды и диалоги останутся.`)) return;
     const res = await fetch(`/api/bots/${bot.id}`, { method: "DELETE" });
     if (!res.ok) { setError(await reasonOf(res)); return; }
     const rest = bots.filter(b => b.id !== bot.id);
@@ -415,7 +417,10 @@ export default function SettingsPage() {
     <div className="max-w-2xl space-y-5">
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Настройки</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Настройки ботов</h1>
+          </div>
           <p className="text-[12px] text-[#6e6e73] mt-0.5">
             {area === "bots" ? "Каждый бот настраивается отдельно: выберите его и нужную вкладку" : "Общее для всей панели — не зависит от бота"}
           </p>
@@ -499,13 +504,13 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setAdding(true)}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-black/15 px-3 py-2.5 text-[12.5px] text-[#545458] hover:bg-white/60 hover:text-[#111] transition-colors min-h-[56px]"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-black/15 px-3 py-2.5 text-[13px] text-[#545458] hover:bg-white/60 hover:text-[#111] transition-colors min-h-[56px]"
                 >
                   <Plus className="h-3.5 w-3.5" />Добавить бота
                 </button>
               )}
             </div>
-            {addMsg?.ok && <p className="text-[11.5px] text-emerald-600">{addMsg.text}</p>}
+            {addMsg?.ok && <p className="text-[12px] text-emerald-600">{addMsg.text}</p>}
 
             {adding && (
               <div className="space-y-3 rounded-xl border border-black/10 bg-white/70 p-4">
@@ -571,7 +576,7 @@ export default function SettingsPage() {
                   {settings.displayName}
                   {settings.username && <span className="font-normal text-[#6e6e73]"> · @{settings.username}</span>}
                 </p>
-                <p className="text-[11.5px] text-[#6e6e73]">{TAB_HINT[active]}</p>
+                <p className="text-[12px] text-[#6e6e73]">{TAB_HINT[active]}</p>
               </div>
             </div>
             <div className="flex gap-0.5 overflow-x-auto px-3 mt-3" role="tablist">
@@ -582,7 +587,7 @@ export default function SettingsPage() {
                   role="tab"
                   aria-selected={active === t.key}
                   onClick={() => openTab(t.key)}
-                  className={`relative flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors ${
+                  className={`relative flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-2.5 text-[13px] font-medium border-b-2 transition-colors ${
                     active === t.key ? "border-[#111] text-[#111]" : "border-transparent text-[#636366] hover:text-[#111]"
                   }`}
                 >
@@ -597,7 +602,7 @@ export default function SettingsPage() {
           {warnings.length > 0 && (
             <div className="space-y-1">
               {warnings.map((w, i) => (
-                <div key={i} className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11.5px] text-amber-800">
+                <div key={i} className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[12px] text-amber-800">
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}
                 </div>
               ))}
@@ -617,8 +622,8 @@ export default function SettingsPage() {
                       className="mt-0.5"
                     />
                     <span className="min-w-0">
-                      <span className="text-[12.5px] font-medium text-[#111]">{MODULE_LABEL[m]}</span>
-                      <span className="block text-[11.5px] text-[#6e6e73] leading-relaxed mt-0.5">{MODULE_HINT[m]}</span>
+                      <span className="text-[13px] font-medium text-[#111]">{MODULE_LABEL[m]}</span>
+                      <span className="block text-[12px] text-[#6e6e73] leading-relaxed mt-0.5">{MODULE_HINT[m]}</span>
                     </span>
                   </label>
                 ))}
@@ -749,7 +754,7 @@ export default function SettingsPage() {
                 {managerUnsaved && (
                   <div className="flex items-start gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2 mt-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0 mt-0.5" />
-                    <p className="text-[11.5px] text-amber-800">
+                    <p className="text-[12px] text-amber-800">
                       Новый ID введён, но <strong>не сохранён</strong>. Проверка уйдёт на него, а настоящие уведомления —
                       по-прежнему на {settings.managerTelegramId || "никуда"}. Нажмите «Сохранить» внизу.
                     </p>
@@ -761,10 +766,10 @@ export default function SettingsPage() {
                   <div className="flex items-start gap-2 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 mt-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 text-red-500 shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <p className="text-[11.5px] text-red-700 font-medium">Уведомление не дошло</p>
-                      <p className="text-[11.5px] text-red-600 mt-0.5">{settings.notifyError}</p>
+                      <p className="text-[12px] text-red-700 font-medium">Уведомление не дошло</p>
+                      <p className="text-[12px] text-red-600 mt-0.5">{settings.notifyError}</p>
                       {settings.notifyErrorAt && (
-                        <p className="text-[10.5px] text-red-400 mt-0.5">
+                        <p className="text-[11px] text-red-400 mt-0.5">
                           {new Date(settings.notifyErrorAt).toLocaleString("ru-RU")}
                         </p>
                       )}
@@ -789,7 +794,7 @@ export default function SettingsPage() {
                     Отправить тестовое
                   </Button>
                   {testMsg && (
-                    <span className={`text-[11.5px] ${testMsg.ok ? "text-emerald-600" : "text-red-600"}`}>
+                    <span className={`text-[12px] ${testMsg.ok ? "text-emerald-600" : "text-red-600"}`}>
                       {testMsg.text}
                     </span>
                   )}
@@ -925,7 +930,7 @@ export default function SettingsPage() {
                       type="button"
                       onClick={() => patchMenu(item.key, { enabled: !item.enabled })}
                       title={item.enabled ? "Скрыть кнопку" : "Показать кнопку"}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[11.5px] font-medium shrink-0 transition-colors ${
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[12px] font-medium shrink-0 transition-colors ${
                         item.enabled
                           ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                           : "bg-black/5 text-[#6e6e73] hover:bg-black/10"
@@ -1177,7 +1182,7 @@ function CatcherChats({ botId, username }: { botId: string; username: string }) 
           {data.chats.map(c => (
             <div key={c.chatId} className={`flex items-center gap-3 px-3 py-2.5 ${c.isActive ? "" : "opacity-50"}`}>
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] font-medium text-[#111] truncate">{c.title}</p>
+                <p className="text-[13px] font-medium text-[#111] truncate">{c.title}</p>
                 <p className="text-[11px] text-[#6e6e73]">
                   {!c.isActive ? "бота убрали из чата"
                     : seesAll(c) ? "видит все сообщения" : "видит только обращения к себе — сделайте админом"}
@@ -1185,7 +1190,7 @@ function CatcherChats({ botId, username }: { botId: string; username: string }) 
                 </p>
               </div>
               {c.isActive && !seesAll(c) && <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />}
-              <label className="flex items-center gap-1.5 text-[11.5px] text-[#3f3f44] shrink-0 cursor-pointer">
+              <label className="flex items-center gap-1.5 text-[12px] text-[#3f3f44] shrink-0 cursor-pointer">
                 <input type="checkbox" checked={c.enabled} disabled={!c.isActive} onChange={() => toggle(c)} />
                 ловить
               </label>
@@ -1240,7 +1245,7 @@ function CatcherSheet() {
   };
 
   const sync = async (recreate = false) => {
-    if (recreate && !confirm("Создать новую таблицу? Все заявки ловца выгрузятся в неё заново. Старая таблица останется в Диске.")) return;
+    if (recreate && !await ask("Создать новую таблицу? Все заявки ловца выгрузятся в неё заново. Старая таблица останется в Диске.")) return;
     setBusy(recreate ? "recreate" : "sync"); setMsg(null);
     const r = await fetch("/api/google/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recreate }) });
     const d = await r.json().catch(() => ({}));
@@ -1251,7 +1256,7 @@ function CatcherSheet() {
   };
 
   const disconnect = async () => {
-    if (!confirm("Отключить Google? Новые заявки перестанут попадать в таблицу. Сама таблица останется в Диске.")) return;
+    if (!await ask("Отключить Google? Новые заявки перестанут попадать в таблицу. Сама таблица останется в Диске.")) return;
     setBusy("off"); setMsg(null);
     const r = await fetch("/api/google", { method: "DELETE" });
     const d = await r.json().catch(() => ({}));
@@ -1287,20 +1292,20 @@ function CatcherSheet() {
           <Button onClick={connect} disabled={!!busy} className="h-9 rounded-xl">
             <Sheet className="h-3.5 w-3.5 mr-1.5" />{busy === "connect" ? "Открываем Google…" : "Подключить Google и создать таблицу"}
           </Button>
-          <p className="text-[11.5px] text-[#6e6e73]">Доступ — только к файлам, которые создаст панель. Остальной Диск ей не виден.</p>
+          <p className="text-[12px] text-[#6e6e73]">Доступ — только к файлам, которые создаст панель. Остальной Диск ей не виден.</p>
         </div>
       )}
 
       {st?.connected && (
         <div className="space-y-3">
           <div className="rounded-xl border border-black/[0.06] px-4 py-3 space-y-1">
-            <p className="text-[12.5px] text-[#111]">Аккаунт Google: <strong>{st.email || "подключён"}</strong></p>
+            <p className="text-[13px] text-[#111]">Аккаунт Google: <strong>{st.email || "подключён"}</strong></p>
             {st.sheetUrl
-              ? <a href={st.sheetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#111] underline underline-offset-4">
+              ? <a href={st.sheetUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-[#111] underline underline-offset-4">
                   <ExternalLink className="h-3.5 w-3.5" />Открыть таблицу
                 </a>
               : <p className="text-[12px] text-[#6e6e73]">Таблица ещё не создана — нажмите «Обновить сейчас»</p>}
-            <p className="text-[11.5px] text-[#6e6e73]">
+            <p className="text-[12px] text-[#6e6e73]">
               Заявок от ловца: {st.caught}{st.syncedAt ? ` · обновлено ${fmt(st.syncedAt)}` : ""}
             </p>
             {st.error && <p className="text-[12px] text-red-600 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{st.error}</p>}

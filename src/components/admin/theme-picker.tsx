@@ -54,7 +54,7 @@ export function ThemePicker({ collapsed = false }: { collapsed?: boolean }) {
       {open && (
         <Modal open onClose={() => setOpen(false)} title="Оформление панели" width="lg">
           <div className="space-y-3">
-            <p className="text-[12.5px] text-[#545458]">
+            <p className="text-[13px] text-[#545458]">
               Фон панели. Выбор сохраняется в этом браузере — у других администраторов останется свой.
             </p>
 
@@ -90,7 +90,7 @@ export function ThemePicker({ collapsed = false }: { collapsed?: boolean }) {
                     </div>
 
                     {theme.artist && (
-                      <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                      <p className="text-[12px] text-[#6e6e73] mt-0.5">
                         {theme.artist}{theme.year ? ` · ${theme.year}` : ""}
                       </p>
                     )}

@@ -140,11 +140,11 @@ export function ResidentPicker({
                   {[r.username && `@${r.username}`, r.phone, r.bizField].filter(Boolean).join(" · ") || "без контактов"}
                 </span>
               </span>
-              {r.hint && <span className="text-[10.5px] text-[#86868b] shrink-0">{r.hint}</span>}
+              {r.hint && <span className="text-[11px] text-[#86868b] shrink-0">{r.hint}</span>}
             </button>
           ))}
           {residents.length > 30 && list.length === 30 && (
-            <p className="px-3 py-1.5 text-[10.5px] text-[#a1a1a6] border-t border-black/[0.05]">Показаны первые 30 — уточните запрос</p>
+            <p className="px-3 py-1.5 text-[11px] text-[#a1a1a6] border-t border-black/[0.05]">Показаны первые 30 — уточните запрос</p>
           )}
         </div>
       )}

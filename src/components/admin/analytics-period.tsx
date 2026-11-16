@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
+import { notify, ask } from "@/components/ui/feedback";
 
 /** Период аналитики на странице: последние N месяцев или свои даты */
 export type Period = { kind: "months"; n: number } | { kind: "range"; from: string; to: string };
@@ -58,14 +59,14 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
         <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-2 py-1.5">
           {presets().map(p => (
             <button key={p.label} onClick={() => { setFrom(p.from); setTo(p.to); onChange({ kind: "range", from: p.from, to: p.to }); }}
-              className="h-7 px-2 rounded-md text-[11.5px] text-[#3f3f44] bg-black/[0.04] hover:bg-black/[0.08]">
+              className="h-7 px-2 rounded-md text-[12px] text-[#3f3f44] bg-black/[0.04] hover:bg-black/[0.08]">
               {p.label}
             </button>
           ))}
-          <span className="text-[11.5px] text-[#6e6e73] ml-1">с</span>
+          <span className="text-[12px] text-[#6e6e73] ml-1">с</span>
           <input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}
             className="h-7 rounded-md border border-black/10 px-1.5 text-[12px] outline-none" aria-label="С даты" />
-          <span className="text-[11.5px] text-[#6e6e73]">по</span>
+          <span className="text-[12px] text-[#6e6e73]">по</span>
           <input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}
             className="h-7 rounded-md border border-black/10 px-1.5 text-[12px] outline-none" aria-label="По дату" />
           <button disabled={!valid} onClick={() => { onChange({ kind: "range", from, to }); setOpen(false); }}
@@ -112,13 +113,13 @@ export function ExportDialog({ period, onClose }: { period: Period; onClose: () 
   }, []);
 
   const rotate = async (enable: boolean) => {
-    if (token && !confirm(enable
+    if (token && !await ask(enable
       ? "Выдать новую ссылку? Таблицы со старой перестанут обновляться — формулы нужно будет заменить."
       : "Выключить выгрузку? Все Google-таблицы со ссылкой перестанут обновляться.")) return;
     setBusy(true);
     const r = await fetch("/api/analytics/sheets/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enable }) });
     setBusy(false);
-    if (!r.ok) { alert((await r.json().catch(() => null))?.error ?? "Не получилось"); return; }
+    if (!r.ok) { notify((await r.json().catch(() => null))?.error ?? "Не получилось"); return; }
     setToken((await r.json()).token ?? "");
   };
 
@@ -142,7 +143,7 @@ export function ExportDialog({ period, onClose }: { period: Period; onClose: () 
           <p className="text-[13px] font-medium text-[#111]">Файл за выбранный период</p>
           <div className="flex flex-wrap gap-2">
             <a href={`/api/analytics/export?format=xlsx&${q}`}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#111] text-white text-[12.5px] font-medium hover:bg-black/80">
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#111] text-white text-[13px] font-medium hover:bg-black/80">
               <Download className="h-3.5 w-3.5" />Excel — все таблицы
             </a>
             {DATASETS.map(d => (
@@ -170,7 +171,7 @@ export function ExportDialog({ period, onClose }: { period: Period; onClose: () 
               </p>
               {superAdmin
                 ? <Button onClick={() => rotate(true)} disabled={busy}>Включить ссылку</Button>
-                : <p className="text-[11.5px] text-[#6e6e73]">Включить ссылку может супер-администратор.</p>}
+                : <p className="text-[12px] text-[#6e6e73]">Включить ссылку может супер-администратор.</p>}
             </div>
           ) : (
             <>
@@ -186,10 +187,10 @@ export function ExportDialog({ period, onClose }: { period: Period; onClose: () 
               </ol>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11.5px] text-[#6e6e73]">Период в таблице:</span>
+                <span className="text-[12px] text-[#6e6e73]">Период в таблице:</span>
                 {([["ytd", "с начала года по сегодня"], ["rolling12", "последние 12 месяцев"], ["page", "как выбрано на странице"]] as const).map(([k, l]) => (
                   <button key={k} onClick={() => setSheetPeriod(k)}
-                    className={cn("h-7 px-2 rounded-md text-[11.5px]", sheetPeriod === k ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#3f3f44] hover:bg-black/[0.08]")}>
+                    className={cn("h-7 px-2 rounded-md text-[12px]", sheetPeriod === k ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#3f3f44] hover:bg-black/[0.08]")}>
                     {l}
                   </button>
                 ))}
@@ -199,12 +200,12 @@ export function ExportDialog({ period, onClose }: { period: Period; onClose: () 
                 {DATASETS.map(d => (
                   <div key={d.key} className="flex items-center gap-3 px-3 py-2">
                     <div className="w-36 shrink-0">
-                      <p className="text-[12.5px] font-medium text-[#111]">{d.title}</p>
-                      <p className="text-[10.5px] text-[#6e6e73]">{d.hint}</p>
+                      <p className="text-[13px] font-medium text-[#111]">{d.title}</p>
+                      <p className="text-[11px] text-[#6e6e73]">{d.hint}</p>
                     </div>
-                    <code className="flex-1 min-w-0 truncate text-[10.5px] text-[#545458] bg-black/[0.03] rounded-md px-2 py-1">{formula(d.key)}</code>
+                    <code className="flex-1 min-w-0 truncate text-[11px] text-[#545458] bg-black/[0.03] rounded-md px-2 py-1">{formula(d.key)}</code>
                     <button onClick={() => copy(d.key, formula(d.key))} title="Скопировать формулу"
-                      className="shrink-0 h-7 px-2 rounded-md text-[11.5px] bg-black/[0.04] hover:bg-black/[0.08] inline-flex items-center gap-1">
+                      className="shrink-0 h-7 px-2 rounded-md text-[12px] bg-black/[0.04] hover:bg-black/[0.08] inline-flex items-center gap-1">
                       {copied === d.key ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                       {copied === d.key ? "Скопировано" : "Копировать"}
                     </button>

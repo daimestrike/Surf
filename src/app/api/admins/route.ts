@@ -17,7 +17,8 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
   });
 
-  return NextResponse.json(admins);
+  // isMe — чтобы страница не предлагала удалить или понизить самого себя
+  return NextResponse.json(admins.map(a => ({ ...a, isMe: a.id === session.id })));
 }
 
 export async function POST(req: NextRequest) {

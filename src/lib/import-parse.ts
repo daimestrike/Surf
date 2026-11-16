@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { parseBirthday } from "./birthday";
 
 /**
  * Разбор рабочей таблицы с резидентами.
@@ -63,6 +64,8 @@ export interface ParsedPerson {
   internalNote: string | null;
   /** Группа мастермайнда — приезжает с отдельного листа-матрицы */
   mmGroup: string | null;
+  /** День рождения в форме lib/birthday («1985-03-12» / «--03-12») */
+  birthday: string | null;
   /** Что показалось странным в этой строке */
   notes: string[];
 }
@@ -253,6 +256,10 @@ export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
     if (usernameRaw && !username) notes.push(`ник «${usernameRaw}» не разобрали`);
 
     if (!phoneDigits && !username) notes.push("нет ни телефона, ни ника — сверить будет не с чем");
+
+    const birthdayCell = idx.birthday >= 0 ? row[idx.birthday] : undefined;
+    const birthday = birthdayCell === undefined || clean(birthdayCell) === "" ? null : parseBirthday(birthdayCell);
+    if (birthdayCell !== undefined && clean(birthdayCell) !== "" && !birthday) notes.push(`день рождения «${clean(birthdayCell)}» не разобрали`);
     if (rawName && !GIVEN.has(split.firstName)) notes.push("имя не из словаря — проверьте, где имя, а где фамилия");
 
     people.push({
@@ -268,6 +275,7 @@ export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
       about: idx.about >= 0 ? clean(row[idx.about]) || null : null,
       internalNote: idx.internalNote >= 0 ? clean(row[idx.internalNote]) || null : null,
       mmGroup: mastermind.get(nameKey(source)) ?? null,
+      birthday,
       notes,
     });
   }
@@ -309,6 +317,7 @@ export function mergeDuplicates(people: ParsedPerson[]): {
     seen.bizField ??= p.bizField;
     seen.about ??= p.about;
     seen.internalNote ??= p.internalNote;
+    seen.birthday ??= p.birthday;
     seen.mmGroup ??= p.mmGroup;
   }
 
@@ -336,6 +345,7 @@ export function mergeDuplicates(people: ParsedPerson[]): {
     into.bizField ??= from.bizField;
     into.about ??= from.about;
     into.internalNote ??= from.internalNote;
+    into.birthday ??= from.birthday;
     into.mmGroup ??= from.mmGroup;
     rowsOf.set(strong, [...(rowsOf.get(strong) ?? []), ...(rowsOf.get(keyless) ?? [])].sort((a, b) => a - b));
     byKey.delete(keyless);

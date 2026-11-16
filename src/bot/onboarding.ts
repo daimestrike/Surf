@@ -23,10 +23,15 @@ import { findUnboundCardByUsername } from "@/lib/duplicates";
 type TgFrom = NonNullable<Context["from"]>;
 
 export interface BindResult {
-  kind: "bound" | "need_phone" | "request" | "none";
+  /** duplicate — этот Telegram уже у другой карточки: привязывать нечего, менеджеру — про дубль */
+  kind: "bound" | "need_phone" | "request" | "none" | "duplicate";
   userId?: string;
   firstName?: string;
+  /** Для duplicate: вторая карточка того же человека (из таблицы или по ссылке) */
+  duplicate?: DuplicateCard;
 }
+
+export interface DuplicateCard { id: string; firstName: string; lastName: string | null }
 
 /**
  * Что берём из Telegram при привязке к готовой карточке.
@@ -53,21 +58,48 @@ function profileFrom(from: TgFrom) {
   };
 }
 
-/** Привязываем настоящий ID к заранее заведённой карточке */
+const isUniqueClash = (e: unknown) => (e as { code?: string })?.code === "P2002";
+
+/**
+ * Привязываем настоящий ID к заранее заведённой карточке.
+ *
+ * Telegram ID уникален: у одного человека бывает две карточки — из таблицы
+ * (с телефоном, без Telegram) и из одобренной заявки в боте (с Telegram, без
+ * телефона). Раньше попытка отдать ID второй карточке падала на ограничении
+ * базы, и вместе с ней останавливался весь бот. Теперь такую пару не
+ * склеиваем сами — у обеих может быть история оплат, — а отдаём менеджеру
+ * как дубль: в панели есть «Возможные дубли» с объединением.
+ */
 async function bindCard(
-  card: { id: string; firstName: string; lastName: string | null },
-  from: TgFrom
-) {
-  return prisma.user.update({
-    where: { id: card.id },
-    data: {
-      telegramId: String(from.id),
-      ...profileForCard(from, card),
-      inviteCode: null,
-      source: "invite",
-      status: "active",
-    },
-  });
+  card: { id: string; firstName: string; lastName: string | null; phone?: string | null },
+  from: TgFrom,
+  extra: { phone?: string | null; phoneDigits?: string } = {}
+): Promise<BindResult> {
+  const telegramId = String(from.id);
+  const owner = await prisma.user.findUnique({ where: { telegramId }, select: { id: true, firstName: true } });
+  if (owner && owner.id !== card.id) {
+    return { kind: "duplicate", userId: owner.id, firstName: owner.firstName, duplicate: { id: card.id, firstName: card.firstName, lastName: card.lastName } };
+  }
+  try {
+    const user = await prisma.user.update({
+      where: { id: card.id },
+      data: {
+        telegramId,
+        ...profileForCard(from, card),
+        ...extra,
+        inviteCode: null,
+        source: "invite",
+        status: "active",
+      },
+    });
+    return { kind: "bound", userId: user.id, firstName: user.firstName };
+  } catch (e) {
+    // Гонка: ID занял параллельный запрос между проверкой и записью
+    if (!isUniqueClash(e)) throw e;
+    const taken = await prisma.user.findUnique({ where: { telegramId }, select: { id: true, firstName: true } });
+    if (!taken) throw e;
+    return { kind: "duplicate", userId: taken.id, firstName: taken.firstName, duplicate: { id: card.id, firstName: card.firstName, lastName: card.lastName } };
+  }
 }
 
 /**
@@ -81,10 +113,7 @@ export async function handleStartCode(from: TgFrom, code: string, joinCode: stri
   const card = await prisma.user.findFirst({
     where: { inviteCode: clean, telegramId: null },
   });
-  if (card) {
-    const user = await bindCard(card, from);
-    return { kind: "bound", userId: user.id, firstName: user.firstName };
-  }
+  if (card) return bindCard(card, from);
 
   if (joinCode && joinCode === clean) {
     // Общая ссылка: кто именно пришёл — поймём по телефону
@@ -98,8 +127,7 @@ export async function handleStartCode(from: TgFrom, code: string, joinCode: stri
 export async function handleKnownUsername(from: TgFrom): Promise<BindResult> {
   const card = await findUnboundCardByUsername(from.username);
   if (!card) return { kind: "none" };
-  const user = await bindCard(card, from);
-  return { kind: "bound", userId: user.id, firstName: user.firstName };
+  return bindCard(card, from);
 }
 
 /** Резидент поделился номером — ищем карточку, заведённую менеджером */
@@ -111,25 +139,29 @@ export async function handleSharedPhone(from: TgFrom, rawPhone: string): Promise
     where: { phoneDigits: digits, telegramId: null },
   });
 
-  if (card) {
-    const user = await prisma.user.update({
-      where: { id: card.id },
-      data: {
-        telegramId: String(from.id),
-        ...profileForCard(from, card),
-        phone: card.phone ?? rawPhone,
-        phoneDigits: digits,
-        inviteCode: null,
-        source: "invite",
-        status: "active",
-      },
-    });
-    return { kind: "bound", userId: user.id, firstName: user.firstName };
-  }
+  if (card) return bindCard(card, from, { phone: card.phone ?? rawPhone, phoneDigits: digits });
 
   // Телефона в списке нет — пусть решает менеджер, но заявка уже с номером
   await upsertJoinRequest(from, rawPhone);
   return { kind: "request" };
+}
+
+/**
+ * Номер прислал тот, чей Telegram уже привязан к карточке. Сохраняем номер
+ * в его карточку. Если тот же номер есть у другой, ещё не привязанной
+ * карточки — это тот же человек, заведённый дважды: возвращаем её, чтобы
+ * бот сказал менеджеру. Склеивает менеджер в панели — там видно, что
+ * у какой карточки за плечами
+ */
+export async function saveKnownPhone(existingId: string, rawPhone: string): Promise<{ duplicate: DuplicateCard | null }> {
+  const digits = phoneDigits(rawPhone);
+  await prisma.user.update({ where: { id: existingId }, data: { phone: rawPhone, phoneDigits: digits } });
+  if (!digits) return { duplicate: null };
+  const other = await prisma.user.findFirst({
+    where: { phoneDigits: digits, telegramId: null, isDuplicate: false, id: { not: existingId } },
+    select: { id: true, firstName: true, lastName: true },
+  });
+  return { duplicate: other };
 }
 
 /** Заявка от того, кого нет ни в списке, ни по ссылке */

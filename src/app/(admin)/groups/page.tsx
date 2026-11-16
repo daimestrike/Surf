@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Users, UserPlus, RefreshCw, ChevronDown,
-  AlertTriangle, CheckCircle, Hash, Plus, X, Crown, Trash2,
-} from "lucide-react";
+import { UserPlus, RefreshCw, ChevronDown, AlertTriangle, CheckCircle, Hash, Plus, X, Crown, Trash2 } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
 import { DuplicatesPanel, type DupGroupView } from "@/components/admin/duplicates-panel";
+import { notify, ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Group {
   id: string; chatId: string; title: string; type: string;
@@ -129,12 +128,12 @@ export default function GroupsPage() {
       }
       load();
     } else {
-      alert(`Ошибка синхронизации: ${data.error}`);
+      notify(`Ошибка синхронизации: ${data.error}`);
     }
   };
 
   const deleteGroup = async (g: Group) => {
-    if (!confirm(`Удалить группу «${g.title}»? Все данные об участниках группы будут удалены.`)) return;
+    if (!await ask(`Удалить группу «${g.title}»? Все данные об участниках группы будут удалены.`)) return;
     setDeletingId(g.chatId);
     const res = await fetch("/api/groups", {
       method: "DELETE",
@@ -148,7 +147,7 @@ export default function GroupsPage() {
       if (selectedGroup?.chatId === g.chatId) setSelectedGroup(null);
       load();
     } else {
-      alert(`Ошибка удаления: ${data.error}`);
+      notify(`Ошибка удаления: ${data.error}`);
     }
   };
 
@@ -188,9 +187,9 @@ export default function GroupsPage() {
 
     if (res.ok) {
       if (data.alreadyResident) {
-        alert(`ℹ️ ${member.firstName} уже был резидентом — карточка привязана к участнику группы.`);
+        notify(`ℹ️ ${member.firstName} уже был резидентом — карточка привязана к участнику группы.`);
       } else if (data.duplicates?.length > 0) {
-        alert(`✅ Добавлен!\n⚠️ Возможный дубль: ${data.duplicates[0].firstName} ${data.duplicates[0].lastName || ""}`);
+        notify(`✅ Добавлен!\n⚠️ Возможный дубль: ${data.duplicates[0].firstName} ${data.duplicates[0].lastName || ""}`);
       }
       // Обновляем список
       setMembers(prev => prev.map(m =>
@@ -200,7 +199,7 @@ export default function GroupsPage() {
       ));
       load();
     } else {
-      alert(`Не удалось добавить в клуб\n\n${data?.error ?? `HTTP ${res.status}`}`);
+      notify(`Не удалось добавить в клуб\n\n${data?.error ?? `HTTP ${res.status}`}`);
     }
   };
 
@@ -209,8 +208,9 @@ export default function GroupsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Группы и участники</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Чаты Telegram</h1>
             <PageHelp
               title="Группы и участники"
               description="Управление Telegram-группами клуба и их участниками. Система автоматически отслеживает кто состоит в группах."
@@ -391,14 +391,14 @@ export default function GroupsPage() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <p className="text-[12.5px] font-medium text-[#111] truncate">
+                                <p className="text-[13px] font-medium text-[#111] truncate">
                                   {m.firstName} {m.lastName}
                                 </p>
                                 {(m.status === "admin" || m.status === "creator") && (
                                   <Crown className="h-3 w-3 text-amber-500 shrink-0" />
                                 )}
                               </div>
-                              <p className="text-[10.5px] text-[#6e6e73]">
+                              <p className="text-[11px] text-[#6e6e73]">
                                 {m.username ? `@${m.username} · ` : ""}
                                 TG: {m.telegramId}
                               </p>

@@ -70,16 +70,16 @@ export function CompanyCheckPanel({
             className="h-7 w-[170px] rounded-lg border border-black/10 bg-white/80 px-2 text-[12px] tabular-nums focus:outline-none focus:ring-2 focus:ring-black/10"
           />
         )}
-        <Button type="button" size="sm" variant="outline" disabled={!canRun || busy} onClick={run} className="h-7 text-[11.5px] gap-1">
+        <Button type="button" size="sm" variant="outline" disabled={!canRun || busy} onClick={run} className="h-7 text-[12px] gap-1">
           {check ? <RefreshCw className={cn("h-3 w-3", busy && "animate-spin")} /> : <Search className="h-3 w-3" />}
           {check ? "Обновить выписку" : "Проверить по ИНН"}
         </Button>
-        {when && !stale && <span className="text-[10.5px] text-[#86868b]">ЕГРЮЛ/ЕГРИП · {new Date(when).toLocaleDateString("ru-RU")}</span>}
-        {stale && <span className="text-[10.5px] text-amber-600">ИНН изменён — выписка по старому</span>}
-        {!innInput && !canRun && !check && <span className="text-[10.5px] text-[#86868b]">впишите ИНН — 10 или 12 цифр</span>}
-        {innInput && digits.length > 0 && !canRun && <span className="text-[10.5px] text-amber-600">нужно 10 цифр у ООО или 12 у ИП</span>}
+        {when && !stale && <span className="text-[11px] text-[#86868b]">ЕГРЮЛ/ЕГРИП · {new Date(when).toLocaleDateString("ru-RU")}</span>}
+        {stale && <span className="text-[11px] text-amber-600">ИНН изменён — выписка по старому</span>}
+        {!innInput && !canRun && !check && <span className="text-[11px] text-[#86868b]">впишите ИНН — 10 или 12 цифр</span>}
+        {innInput && digits.length > 0 && !canRun && <span className="text-[11px] text-amber-600">нужно 10 цифр у ООО или 12 у ИП</span>}
       </div>
-      {error && <p className="text-[11.5px] text-red-600">{error}</p>}
+      {error && <p className="text-[12px] text-red-600">{error}</p>}
       {check && <Report c={check} />}
     </div>
   );
@@ -113,13 +113,13 @@ function Report({ c }: { c: CompanyCheck }) {
       {c.flags.length > 0 ? (
         <ul className="space-y-1">
           {c.flags.map((f, i) => (
-            <li key={i} className={cn("flex items-start gap-1.5 text-[11.5px]", f.level === "bad" ? "text-red-700" : "text-amber-700")}>
+            <li key={i} className={cn("flex items-start gap-1.5 text-[12px]", f.level === "bad" ? "text-red-700" : "text-amber-700")}>
               <ShieldAlert className="h-3 w-3 mt-0.5 shrink-0" />{f.text}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="flex items-center gap-1.5 text-[11.5px] text-emerald-700"><ShieldCheck className="h-3 w-3" />Анкета сходится с реестром</p>
+        <p className="flex items-center gap-1.5 text-[12px] text-emerald-700"><ShieldCheck className="h-3 w-3" />Анкета сходится с реестром</p>
       )}
 
       {/* Цифры */}
@@ -149,7 +149,7 @@ function Report({ c }: { c: CompanyCheck }) {
           ))}
         </p>
       )}
-      {c.notes.map((n, i) => <p key={i} className="text-[10.5px] text-[#86868b]">{n}</p>)}
+      {c.notes.map((n, i) => <p key={i} className="text-[11px] text-[#86868b]">{n}</p>)}
 
       {/* Люди */}
       {c.head && (
@@ -165,7 +165,7 @@ function Report({ c }: { c: CompanyCheck }) {
           <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
           <span className="group-open:hidden">Подробнее</span><span className="hidden group-open:inline">Свернуть</span>
         </summary>
-        <div className="mt-2 space-y-1.5 text-[11.5px] border-t border-black/[0.06] pt-2">
+        <div className="mt-2 space-y-1.5 text-[12px] border-t border-black/[0.06] pt-2">
           {c.fullName && c.fullName !== c.name && <p><span className="text-[#6e6e73]">Полное:</span> {c.fullName}</p>}
           {c.address && <p><span className="text-[#6e6e73]">Адрес:</span> {c.address}</p>}
           {c.managers.length > 0 && <p><span className="text-[#6e6e73]">Руководители:</span> {c.managers.map(m => `${m.name}${m.post ? ` — ${m.post}` : ""}`).join("; ")}</p>}

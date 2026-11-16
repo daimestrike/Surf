@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { makeInviteCode } from "@/lib/invite";
 import type { ParsedPerson } from "@/lib/import-parse";
+import { parseBirthday } from "@/lib/birthday";
 
 /**
  * Запись подтверждённого плана.
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
         const about = fill(p.about, current.about); if (about) data.about = about.value;
         const note = fill(p.internalNote, current.internalNote); if (note) data.internalNote = note.value;
         const mm = fill(p.mmGroup, current.mmGroup); if (mm) data.mmGroup = mm.value;
+        const bday = fill(p.birthday ? parseBirthday(p.birthday) : null, current.birthday); if (bday) data.birthday = bday.value;
         if (p.phoneDigits && !current.phoneDigits) { data.phone = p.phone; data.phoneDigits = p.phoneDigits; }
         // Telegram ID человек подтверждает сам — из файла ставим только в пустое
         if (p.telegramId && !current.telegramId) { data.telegramId = p.telegramId; data.inviteCode = null; }
@@ -69,6 +71,8 @@ export async function POST(req: NextRequest) {
           about: p.about,
           internalNote: p.internalNote,
           mmGroup: p.mmGroup,
+          // Из клиента приходит уже разобранное — но проверяем ещё раз, это внешние данные
+          birthday: p.birthday ? parseBirthday(p.birthday) : null,
           status: "active",
           source: "excel",
           // Без Telegram ID человек ещё не в боте: заводим карточку-приглашение

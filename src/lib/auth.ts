@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "./prisma";
 import { sectionsFor, type SectionKey } from "./section-access";
+import { seenIsStale } from "./admin-review";
 
 const secret = new TextEncoder().encode(
   process.env.JWT_SECRET || "fallback-secret"
@@ -35,8 +36,13 @@ export async function getSession() {
   const payload = await verifyToken(token);
   if (!payload) return null;
   // Права и роль читаются заново: отзыв доступа действует с тем же токеном.
-  const admin = await prisma.admin.findUnique({ where: { id: payload.id }, select: { id: true, email: true, role: true, canSeeAnalytics: true, sectionAccess: true } });
-  return admin ? { ...admin, sections: sectionsFor(admin) } : null;
+  const found = await prisma.admin.findUnique({ where: { id: payload.id }, select: { id: true, email: true, role: true, canSeeAnalytics: true, sectionAccess: true, lastSeenAt: true } });
+  if (!found) return null;
+  const { lastSeenAt, ...admin } = found;
+  // «Был в панели» на странице администраторов. Не ждём записи и не падаем
+  // из-за неё: это отметка для людей, а не часть проверки доступа
+  if (seenIsStale(lastSeenAt)) prisma.admin.update({ where: { id: admin.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
+  return { ...admin, sections: sectionsFor(admin) };
 }
 
 /**

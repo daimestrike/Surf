@@ -44,14 +44,14 @@ export function MenuItem({ icon: Icon, children, onSelect, danger = false, hint 
     <DropdownMenu.Item
       onSelect={onSelect}
       className={cn(
-        "flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] outline-none select-none",
+        "flex cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none select-none",
         danger ? "text-red-600 data-[highlighted]:bg-red-50" : "text-[#1d1d1f] data-[highlighted]:bg-black/[0.05]",
       )}
     >
       {Icon && <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", danger ? "text-red-500" : "text-[#6e6e73]")} />}
       <span className="min-w-0">
         <span className="block">{children}</span>
-        {hint && <span className="block text-[10.5px] text-[#86868b] leading-snug mt-0.5">{hint}</span>}
+        {hint && <span className="block text-[11px] text-[#86868b] leading-snug mt-0.5">{hint}</span>}
       </span>
     </DropdownMenu.Item>
   );

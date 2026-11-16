@@ -10,6 +10,8 @@ import { PageHelp } from "@/components/ui/page-help";
 import {
   Plus, Check, AlertTriangle, Trash2, Eye, EyeOff, X,
 } from "lucide-react";
+import { notify, ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Tariff {
   id: string;
@@ -115,7 +117,7 @@ export default function SalesPage() {
   };
 
   const removeTariff = async (t: Tariff) => {
-    if (!confirm(`Удалить тариф «${t.title}»?`)) return;
+    if (!await ask(`Удалить тариф «${t.title}»?`)) return;
     const res = await fetch(`/api/tariffs/${t.id}`, { method: "DELETE" });
     if (!res.ok) { setMsg({ ok: false, text: await reasonOf(res) }); return; }
     const d = await res.json();
@@ -127,8 +129,9 @@ export default function SalesPage() {
     <div className="space-y-5 max-w-4xl">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Тарифы</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Тарифы</h1>
             <PageHelp
               title="Тарифы"
               description="Варианты вступления, которые бот продаж предлагает купить."
@@ -167,7 +170,7 @@ export default function SalesPage() {
               </InfoBox>
 
               {tariffs.length === 0 && !addingTariff && (
-                <p className="text-[12.5px] text-[#6e6e73] text-center py-4">
+                <p className="text-[13px] text-[#6e6e73] text-center py-4">
                   Тарифов пока нет. Без них бот продаж скажет, что условия обновляются.
                 </p>
               )}
@@ -189,24 +192,24 @@ export default function SalesPage() {
                           {t.price.toLocaleString("ru-RU")} ₽{t.period ? ` ${t.period}` : ""}
                         </span>
                         {t.months > 0 && (
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                          <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
                             членство +{t.months} мес.
                           </span>
                         )}
                         {t._count?.leads ? (
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.04] text-[#636366]">
+                          <span className="text-[11px] px-1.5 py-0.5 rounded bg-black/[0.04] text-[#636366]">
                             заявок: {t._count.leads}
                           </span>
                         ) : null}
                       </div>
                       {t.description && (
-                        <p className="text-[11.5px] text-[#6e6e73] mt-0.5 line-clamp-2">{t.description}</p>
+                        <p className="text-[12px] text-[#6e6e73] mt-0.5 line-clamp-2">{t.description}</p>
                       )}
                     </div>
 
                     <button
                       onClick={() => editTariff(t)}
-                      className="text-[11.5px] text-[#636366] hover:text-[#111] shrink-0 px-2 py-1"
+                      className="text-[12px] text-[#636366] hover:text-[#111] shrink-0 px-2 py-1"
                     >
                       Изменить
                     </button>
@@ -316,7 +319,7 @@ export default function SalesPage() {
                       <ImageField
                         value={tariffForm.paymentImage}
                         onChange={v => setTariffForm(f => ({ ...f, paymentImage: v }))}
-                        onError={msg => alert(msg)}
+                        onError={msg => notify(msg)}
                         hint="QR-код или реквизиты картинкой — бот пришлёт её вместе с суммой. JPG, PNG, WEBP или GIF, до 8 МБ."
                       />
                     </div>

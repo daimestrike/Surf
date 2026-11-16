@@ -6,10 +6,12 @@ import { BotVideoComposer } from "@/components/admin/video-notes";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle, Send, Bot, User, Shield, ArrowLeft, ChevronRight, BellOff, Sparkles, AlertTriangle, Video, X } from "lucide-react";
+import { CheckCircle, Send, Bot, User, Shield, ArrowLeft, ChevronRight, BellOff, Sparkles, AlertTriangle, Video, X, FileText } from "lucide-react";
+import { TemplatePicker, TemplateManager, useReplyTemplates } from "@/components/admin/reply-templates";
 import { PageHelp } from "@/components/ui/page-help";
 import { RichText, TgHtml } from "@/components/ui/rich-text";
 import { htmlToPlain, isEmptyHtml } from "@/lib/tg-html";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Message {
   id: string; text: string; fromBot: boolean; fromAdmin: boolean; createdAt: string;
@@ -117,6 +119,9 @@ export default function DialogsPage() {
   const [filter, setFilter] = useState<"all" | "needs_manager" | "manager" | "bot" | "closed">("all");
   const [mobileView, setMobileView] = useState<"list" | "chat">("list");
   const [error, setError] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const replyTemplates = useReplyTemplates();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollBoxRef = useRef<HTMLDivElement>(null);
 
@@ -201,8 +206,16 @@ export default function DialogsPage() {
     scrollMarkRef.current = { id: selected.id, count: selected.messages.length };
   }, [selected]);
 
+  // «/» в пустом поле — открыть шаблоны, как в мессенджерах команды
+  useEffect(() => {
+    if (reply.trim() !== "/") return;
+    const t = setTimeout(() => { setReply(""); setPickerOpen(true); }, 0);
+    return () => clearTimeout(t);
+  }, [reply]);
+
   const handleSelect = (d: Dialog) => {
     setVideoMenuOpen(false);
+    setPickerOpen(false);
     setSelected(d);
     setVideoNoteId(""); setReply("");
     setMobileView("chat");
@@ -215,6 +228,23 @@ export default function DialogsPage() {
     setVideoMenuOpen(false);
     setSelected(null);
   };
+
+  // ?open=<id> — пришли из «Сегодня» или поиска написать конкретному человеку
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || loading) return;
+    const id = new URLSearchParams(window.location.search).get("open");
+    if (!id) { openedFromLink.current = true; return; }
+    const d = dialogs.find(x => x.id === id);
+    if (!d) return;
+    openedFromLink.current = true;
+    const t = setTimeout(() => {
+      handleSelect(d);
+      window.history.replaceState(null, "", window.location.pathname);
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialogs, loading]);
 
   const handleReply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,8 +303,9 @@ export default function DialogsPage() {
       {/* ── HEADER ── */}
       <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Диалоги</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Диалоги</h1>
             <PageHelp
               title="Диалоги"
               description="Переписка резидентов с ботом. Здесь видны все чаты — автоматические и те, где требуется ответ менеджера."
@@ -575,7 +606,17 @@ export default function DialogsPage() {
 
                 {/* Input — iMessage style */}
                 {selected.status !== "closed" && (
-                  <form onSubmit={handleReply} className="flex items-end gap-2 px-3 py-3 border-t border-[#F2F2F7] bg-white/90 shrink-0">
+                  <form onSubmit={handleReply} className="relative flex items-end gap-2 px-3 py-3 border-t border-[#F2F2F7] bg-white/90 shrink-0">
+                    {pickerOpen && (
+                      <TemplatePicker
+                        templates={replyTemplates.templates}
+                        context={replyTemplates.context}
+                        person={{ firstName: selected.user.firstName, lastName: selected.user.lastName }}
+                        onClose={() => setPickerOpen(false)}
+                        onManage={() => { setPickerOpen(false); setManagerOpen(true); }}
+                        onPick={html => { setReply(r => (isEmptyHtml(r) ? html : `${r}\n${html}`)); setPickerOpen(false); }}
+                      />
+                    )}
                     <div className="flex-1 min-w-0">
                       {videoNoteId && <div className="mb-2 flex items-center gap-2 rounded-xl bg-[#F2F2F7] p-2">
                         <video key={videoNoteId} src={`/api/video-notes/${videoNoteId}`} controls playsInline preload="metadata" aria-label="Прикреплённый кружок" className="h-16 w-16 rounded-full object-cover bg-black shrink-0" />
@@ -584,6 +625,10 @@ export default function DialogsPage() {
                       </div>}
                       <RichText value={reply} onChange={setReply} placeholder="Сообщение" compact />
                     </div>
+                    <button type="button" disabled={sending} onClick={() => setPickerOpen(o => !o)} aria-label="Шаблоны ответов" aria-expanded={pickerOpen}
+                      title="Шаблоны ответов — или наберите «/»" className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 disabled:opacity-30 ${pickerOpen ? "bg-[#111] text-white" : "bg-[#F2F2F7] text-[#545458] hover:bg-[#E9E9EB]"}`}>
+                      <FileText className="h-4 w-4" />
+                    </button>
                     <button type="button" disabled={sending} onClick={() => setVideoMenuOpen(true)} aria-label="Выбрать видеокружок" aria-haspopup="dialog" aria-expanded={videoMenuOpen}
                       title="Прикрепить кружок" className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 disabled:opacity-30 ${videoNoteId ? "bg-[#E5F0FF] text-[#007AFF]" : "bg-[#F2F2F7] text-[#545458] hover:bg-[#E9E9EB]"}`}>
                       <Video className="h-4 w-4" />
@@ -614,6 +659,8 @@ export default function DialogsPage() {
 
         </div>
       )}
+      <TemplateManager open={managerOpen} onClose={() => setManagerOpen(false)}
+        templates={replyTemplates.templates} setTemplates={replyTemplates.setTemplates} onChanged={replyTemplates.reload} />
       {videoMenuOpen && selected && <Modal open onClose={() => setVideoMenuOpen(false)} title="Прикрепить кружок">
         <BotVideoComposer botId={replyBotId} videoNoteId={videoNoteId} disabled={sending} onChange={(botId, id) => { setReplyBotId(botId); setVideoNoteId(id); }} />
         <div className="mt-5 flex justify-end"><Button type="button" onClick={() => setVideoMenuOpen(false)}>Готово</Button></div>

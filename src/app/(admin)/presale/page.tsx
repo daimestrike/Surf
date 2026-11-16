@@ -18,6 +18,8 @@ import {
   Plus, Trash2, Edit2, Eye, EyeOff, Loader2, ArrowUp, ArrowDown,
   Image as ImageIcon, Video, MessageSquare, X, Link2,
 } from "lucide-react";
+import { notify, ask, undoable } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Bot { id: string; displayName: string; username: string | null; modules: string[]; enabled: boolean }
 interface Person {
@@ -90,7 +92,7 @@ export default function PresalePage() {
     const res = await fetch(`/api/presale/screens/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
-    if (!res.ok) { alert(`Не удалось сохранить блок\n\n${await reasonOf(res)}`); return false; }
+    if (!res.ok) { notify(`Не удалось сохранить блок\n\n${await reasonOf(res)}`); return false; }
     await load(botId);
     return true;
   };
@@ -100,7 +102,7 @@ export default function PresalePage() {
     const res = await fetch("/api/presale/screens", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ botId, kind }),
     });
-    if (!res.ok) { alert(`Не удалось добавить блок\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось добавить блок\n\n${await reasonOf(res)}`); return; }
     const created: Screen = await res.json();
     await load(botId);
     // Пустой блок сам по себе бесполезен — сразу открываем на заполнение
@@ -108,9 +110,9 @@ export default function PresalePage() {
   };
 
   const removeScreen = async (s: Screen) => {
-    if (!confirm(`Удалить блок «${s.title}»? Человек в боте его больше не увидит.`)) return;
+    if (!await ask(`Удалить блок «${s.title}»? Человек в боте его больше не увидит.`)) return;
     const res = await fetch(`/api/presale/screens/${s.id}`, { method: "DELETE" });
-    if (!res.ok) { alert(`Не удалось удалить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось удалить\n\n${await reasonOf(res)}`); return; }
     load(botId);
   };
 
@@ -125,14 +127,14 @@ export default function PresalePage() {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ botId, ids: next.map(s => s.id) }),
     });
-    if (!res.ok) alert(`Не удалось изменить порядок\n\n${await reasonOf(res)}`);
+    if (!res.ok) notify(`Не удалось изменить порядок\n\n${await reasonOf(res)}`);
     load(botId);
   };
 
   // ── Люди клуба ─────────────────────────────────────────────────────────────
 
   const savePerson = async () => {
-    if (!form.name.trim()) { alert("Укажите имя"); return; }
+    if (!form.name.trim()) { notify("Укажите имя"); return; }
     setSaving(true);
     const res = editing
       ? await fetch(`/api/presale/people/${editing.id}`, {
@@ -142,7 +144,7 @@ export default function PresalePage() {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, botId }),
         });
     setSaving(false);
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     setEditing(null);
     setForm({ ...emptyPerson });
     setModalOpen(false);
@@ -153,15 +155,16 @@ export default function PresalePage() {
     const res = await fetch(`/api/presale/people/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
-    if (!res.ok) { alert(`Не удалось изменить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось изменить\n\n${await reasonOf(res)}`); return; }
     load(botId);
   };
 
   const removePerson = async (p: Person) => {
-    if (!confirm(`Убрать ${p.name} из блока «Люди»?`)) return;
-    const res = await fetch(`/api/presale/people/${p.id}`, { method: "DELETE" });
-    if (!res.ok) { alert(`Не удалось удалить\n\n${await reasonOf(res)}`); return; }
-    load(botId);
+    undoable(`${p.name} убран из блока «Люди»`, {
+      url: `/api/presale/people/${p.id}`,
+      hide: () => setPeople(list => list.filter(x => x.id !== p.id)),
+      restore: () => { load(botId); },
+    });
   };
 
   /** Меняет местами с соседом — порядок карточек человек видит в боте */
@@ -195,8 +198,9 @@ export default function PresalePage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[28px] text-[#1d1d1f] tracking-[-0.03em]">Воронка</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Сценарий бота</h1>
             <PageHelp
               title="Воронка знакомства"
               description="Путь человека с рекламы: от первого экрана до приглашения на гостевую встречу. Идёт в боте продаж на /start."
@@ -275,7 +279,7 @@ export default function PresalePage() {
                 className="rounded-2xl border border-dashed border-black/[0.13] min-h-[120px] flex flex-col items-center justify-center gap-1 text-[#6e6e73] hover:border-black/25 hover:text-[#1d1d1f] transition-colors"
               >
                 <Plus className="h-5 w-5" />
-                <span className="text-[12.5px] font-medium">Добавить блок</span>
+                <span className="text-[13px] font-medium">Добавить блок</span>
               </button>
             </div>
           </div>
@@ -314,8 +318,8 @@ export default function PresalePage() {
                   )}
 
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-[13.5px] text-[#1d1d1f]">{p.name}</p>
-                    <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                    <p className="font-medium text-[14px] text-[#1d1d1f]">{p.name}</p>
+                    <p className="text-[12px] text-[#6e6e73] mt-0.5">
                       {[p.field, p.role, p.scale].filter(Boolean).join(" · ") || "сфера не указана"}
                     </p>
                     {p.competence && <p className="text-[12px] text-[#3a3a3c] mt-1">Сильная сторона: {p.competence}</p>}
@@ -369,7 +373,7 @@ export default function PresalePage() {
                     {k.label}
                     {taken && <span className="text-[11px] text-[#86868b] font-normal"> — уже в воронке</span>}
                   </p>
-                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5">{k.hint}</p>
+                  <p className="text-[12px] text-[#6e6e73] mt-0.5">{k.hint}</p>
                 </button>
               );
             })}
@@ -416,12 +420,12 @@ export default function PresalePage() {
               <ImageField
                 value={form.photoUrl}
                 onChange={url => setForm({ ...form, photoUrl: url })}
-                onError={m => alert(m)}
+                onError={m => notify(m)}
                 hint="Лицо человека — блок «Люди» ради этого и делается. JPG, PNG, WEBP или GIF, до 8 МБ."
               />
             </div>
 
-            <p className="text-[11.5px] text-[#6e6e73]">
+            <p className="text-[12px] text-[#6e6e73]">
               Это витрина для людей вне клуба. Показывайте только то, на что резидент дал согласие.
             </p>
 
@@ -478,7 +482,7 @@ function PersonAssistPanel({ form, onApply }: {
       </div>
 
       {!result && !error && (
-        <p className="text-[11.5px] text-[#6e6e73]">
+        <p className="text-[12px] text-[#6e6e73]">
           Оценит карточку глазами человека вне клуба, укажет слабые места и предложит формулировки. Факты не выдумывает — только переписывает ваше.
         </p>
       )}
@@ -494,7 +498,7 @@ function PersonAssistPanel({ form, onApply }: {
                 <div key={f} className="flex items-start justify-between gap-2 rounded-lg bg-[#f5f5f7] px-2.5 py-2">
                   <div className="min-w-0">
                     <div className="text-[11px] text-[#6e6e73]">{FIELD_LABELS[f]}</div>
-                    <div className="text-[12.5px] text-[#111]">{result.suggestions[f]}</div>
+                    <div className="text-[13px] text-[#111]">{result.suggestions[f]}</div>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => onApply(f, result.suggestions[f]!)}>Принять</Button>
                 </div>
@@ -502,7 +506,7 @@ function PersonAssistPanel({ form, onApply }: {
               {pending.length > 1 && (
                 <button
                   type="button"
-                  className="text-[11.5px] text-[#545458] hover:text-[#111] underline-offset-2 hover:underline"
+                  className="text-[12px] text-[#545458] hover:text-[#111] underline-offset-2 hover:underline"
                   onClick={() => pending.forEach(f => onApply(f, result.suggestions[f]!))}
                 >
                   Принять все
@@ -510,7 +514,7 @@ function PersonAssistPanel({ form, onApply }: {
               )}
             </div>
           ) : (
-            <p className="text-[11.5px] text-[#6e6e73]">Правок по формулировкам нет.</p>
+            <p className="text-[12px] text-[#6e6e73]">Правок по формулировкам нет.</p>
           )}
         </>
       )}
@@ -525,7 +529,7 @@ function AssistSummary({ score, verdict, issues }: { score: number; verdict: str
     <>
       <div className="flex items-baseline gap-2">
         <span className={`text-[20px] font-semibold tabular-nums ${tone}`}>{score}<span className="text-[12px] text-[#6e6e73] font-normal">/10</span></span>
-        <span className="text-[12.5px] text-[#3a3a3c]">{verdict}</span>
+        <span className="text-[13px] text-[#3a3a3c]">{verdict}</span>
       </div>
       {issues.length > 0 && (
         <ul className="text-[12px] text-[#3a3a3c] space-y-0.5 list-disc pl-4">
@@ -576,7 +580,7 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
       </div>
 
       {!result && !error && (
-        <p className="text-[11.5px] text-[#6e6e73]">
+        <p className="text-[12px] text-[#6e6e73]">
           Оценит экран как часть цепочки — с учётом того, что человек прочитал до этого и куда пойдёт дальше. Предложит более сильный текст и подпись кнопки.
         </p>
       )}
@@ -589,7 +593,7 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
           {textPending && (
             <div className="rounded-lg bg-[#f5f5f7] px-2.5 py-2 space-y-1.5">
               <div className="text-[11px] text-[#6e6e73]">Предложенный текст</div>
-              <div className="text-[12.5px] text-[#111] whitespace-pre-wrap">{htmlToPlain(result.text)}</div>
+              <div className="text-[13px] text-[#111] whitespace-pre-wrap">{htmlToPlain(result.text)}</div>
               <div className="flex justify-end">
                 <Button size="sm" variant="ghost" onClick={() => onApplyText(result.text)}>Заменить текст</Button>
               </div>
@@ -600,14 +604,14 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
             <div className="flex items-center justify-between gap-2 rounded-lg bg-[#f5f5f7] px-2.5 py-2">
               <div className="min-w-0">
                 <div className="text-[11px] text-[#6e6e73]">Подпись кнопки</div>
-                <div className="text-[12.5px] text-[#111]">{result.buttonLabel}</div>
+                <div className="text-[13px] text-[#111]">{result.buttonLabel}</div>
               </div>
               <Button size="sm" variant="ghost" onClick={() => onApplyButton(result.buttonLabel)}>Принять</Button>
             </div>
           )}
 
           {!textPending && !buttonPending && (
-            <p className="text-[11.5px] text-[#6e6e73]">Правок по формулировкам нет.</p>
+            <p className="text-[12px] text-[#6e6e73]">Правок по формулировкам нет.</p>
           )}
         </>
       )}
@@ -642,7 +646,7 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
       }`}
     >
       <div className="flex items-start gap-2">
-        <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[10.5px] font-semibold text-[#545458] flex items-center justify-center shrink-0 mt-0.5">
+        <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[11px] font-semibold text-[#545458] flex items-center justify-center shrink-0 mt-0.5">
           {index + 1}
         </span>
         <div className="flex-1 min-w-0">
@@ -655,7 +659,7 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
         </div>
       </div>
 
-      <p className="text-[11.5px] text-[#6e6e73] mt-2 line-clamp-3 flex-1">
+      <p className="text-[12px] text-[#6e6e73] mt-2 line-clamp-3 flex-1">
         {preview || <span className="text-[#a1a1a6]">текста нет</span>}
       </p>
 
@@ -742,7 +746,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
           <span className="inline-flex items-center rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#3a3a3c]">
             {info.label}
           </span>
-          <span className="text-[11.5px] text-[#6e6e73]">{info.hint}</span>
+          <span className="text-[12px] text-[#6e6e73]">{info.hint}</span>
         </div>
 
         <Field label="Название блока — только для панели" value={title} onChange={setTitle} />
@@ -751,22 +755,22 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
             Порядок как в Telegram: сначала уходит кружок, потом картинка с текстом */}
         <EditorSection title="Содержимое" hint="В таком порядке человек это и увидит">
           <div>
-            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Видеокружок перед текстом</label>
+            <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Видеокружок перед текстом</label>
             <VideoNotePicker botId={botId} value={videoNoteId} onChange={setVideoNoteId} />
           </div>
 
           <div>
-            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Картинка</label>
+            <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Картинка</label>
             <ImageField
               value={imageUrl}
               onChange={setImageUrl}
-              onError={m => alert(m)}
+              onError={m => notify(m)}
               hint="Уйдёт вместе с текстом, картинкой над сообщением. JPG, PNG, WEBP или GIF, до 8 МБ."
             />
           </div>
 
           <div>
-            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Текст</label>
+            <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Текст</label>
             <RichText value={text} onChange={setText} rows={8} placeholder="Что человек прочитает на этом экране" />
           </div>
 
@@ -800,7 +804,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
         )}
 
         {screen.kind === "people" && (
-          <div className="rounded-xl border border-dashed border-black/[0.12] px-3 py-2.5 text-[11.5px] text-[#6e6e73]">
+          <div className="rounded-xl border border-dashed border-black/[0.12] px-3 py-2.5 text-[12px] text-[#6e6e73]">
             Карточки резидентов бот возьмёт из блока «Люди клуба» ниже на этой странице.
           </div>
         )}
@@ -867,7 +871,7 @@ function EditorSection({ title, count, max, hint, children }: {
     <div className="rounded-xl border border-black/[0.07] bg-black/[0.015] p-3 space-y-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[12.5px] font-semibold text-[#1d1d1f]">{title}</p>
+          <p className="text-[13px] font-semibold text-[#1d1d1f]">{title}</p>
           {hint && <p className="text-[11px] text-[#6e6e73] mt-0.5">{hint}</p>}
         </div>
         {count !== undefined && max !== undefined && (
@@ -930,7 +934,7 @@ function ButtonsEditor({ buttons, onChange, fallbackLabel, onFallbackChange, scr
     >
       {buttons.length === 0 ? (
         <div className="space-y-1.5">
-          <label className="text-[11.5px] font-medium text-[#545458] block">Подпись кнопки «дальше»</label>
+          <label className="text-[12px] font-medium text-[#545458] block">Подпись кнопки «дальше»</label>
           <Input value={fallbackLabel} onChange={e => onFallbackChange(e.target.value)} placeholder="Дальше →" />
           <p className="text-[11px] text-[#86868b]">
             Одна кнопка к следующему блоку. Пусто — кнопки не будет, и воронка здесь остановится.

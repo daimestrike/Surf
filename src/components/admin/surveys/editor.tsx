@@ -179,7 +179,7 @@ export function SurveyEditor({ survey, onSaved, onSent }: { survey: SurveyData; 
           <div className="flex flex-wrap gap-1.5">
             {AUDIENCES.map(a => (
               <button key={a.key} type="button" onClick={() => { setAudience(a.key); touch(); }}
-                className={cn("h-8 rounded-full px-3 text-[12.5px] border transition-colors",
+                className={cn("h-8 rounded-full px-3 text-[13px] border transition-colors",
                   audience === a.key ? "bg-[#111] text-white border-[#111]" : "bg-white/70 border-black/10 text-[#333] hover:bg-white")}>
                 {a.label}
               </button>
@@ -201,7 +201,7 @@ export function SurveyEditor({ survey, onSaved, onSent }: { survey: SurveyData; 
               {selected.length > 0 && <button className="text-[12px] text-[#6e6e73] hover:text-[#111]" onClick={() => { setSelected([]); touch(); }}>очистить</button>}
             </div>
           )}
-          <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12.5px] text-[#333] flex items-center gap-2">
+          <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[13px] text-[#333] flex items-center gap-2">
             {reachLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6e6e73]" /> : <span className="text-[15px] font-semibold tabular-nums">{reach?.count ?? 0}</span>}
             <span className="text-[#545458] truncate">
               {reachLoading ? "считаем…" : `получат в боте${reach?.sample.length ? ` — ${reach.sample.join(", ")}${(reach.count ?? 0) > reach.sample.length ? " и др." : ""}` : ""}`}
@@ -209,8 +209,8 @@ export function SurveyEditor({ survey, onSaved, onSent }: { survey: SurveyData; 
           </div>
           <label className="flex items-center justify-between gap-3 pt-1">
             <span>
-              <span className="block text-[12.5px] text-[#111]">Анонимный опрос</span>
-              <span className="block text-[11.5px] text-[#6e6e73]">В результатах не будет имён — честнее отвечают на неудобные вопросы</span>
+              <span className="block text-[13px] text-[#111]">Анонимный опрос</span>
+              <span className="block text-[12px] text-[#6e6e73]">В результатах не будет имён — честнее отвечают на неудобные вопросы</span>
             </span>
             <Switch checked={anonymous} onChange={v => { setAnonymous(v); touch(); }} label="Анонимный опрос" />
           </label>
@@ -223,14 +223,14 @@ export function SurveyEditor({ survey, onSaved, onSent }: { survey: SurveyData; 
             <div key={q.key} onFocusCapture={() => setPreview(i)} onPointerDownCapture={() => setPreview(i)}
               className={cn("surface p-3.5 space-y-2.5", preview === i && "ring-2 ring-black/10")}>
               <div className="flex items-center gap-2">
-                <span className="h-6 w-6 shrink-0 rounded-full bg-black/[0.06] text-[11.5px] font-semibold flex items-center justify-center">{i + 1}</span>
+                <span className="h-6 w-6 shrink-0 rounded-full bg-black/[0.06] text-[12px] font-semibold flex items-center justify-center">{i + 1}</span>
                 <NativeSelect value={q.kind} className="w-48" onChange={e => {
                   const kind = e.target.value;
                   patchQ(q.key, { kind, options: needsOptions(kind) ? (q.options.length >= 2 ? q.options : ["", ""]) : q.options });
                 }}>
                   {QUESTION_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
                 </NativeSelect>
-                <span className="hidden sm:inline text-[11.5px] text-[#86868b] truncate">{QUESTION_KINDS.find(k => k.key === q.kind)?.hint}</span>
+                <span className="hidden sm:inline text-[12px] text-[#86868b] truncate">{QUESTION_KINDS.find(k => k.key === q.kind)?.hint}</span>
                 <div className="ml-auto flex items-center">
                   <IconBtn title="Выше" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></IconBtn>
                   <IconBtn title="Ниже" disabled={i === questions.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></IconBtn>
@@ -258,7 +258,7 @@ export function SurveyEditor({ survey, onSaved, onSent }: { survey: SurveyData; 
                   </div>
                 </div>
               )}
-              {q.kind === "rating" && <p className="text-[11.5px] text-[#6e6e73] pl-1">Кнопки 1 2 3 4 5 — в результатах будет средняя оценка</p>}
+              {q.kind === "rating" && <p className="text-[12px] text-[#6e6e73] pl-1">Кнопки 1 2 3 4 5 — в результатах будет средняя оценка</p>}
 
               <div className="flex items-center gap-4 flex-wrap pt-0.5">
                 {needsOptions(q.kind) && (
@@ -361,7 +361,7 @@ export function TelegramPreview({ survey, q, index, total }: { survey: { title: 
   );
   return (
     <div className="rounded-2xl bg-[#c9d8c2] dark:bg-[#1f2a22] p-3">
-      <p className="text-[10.5px] text-center text-black/40 mb-2">Так увидит резидент</p>
+      <p className="text-[11px] text-center text-black/40 mb-2">Так увидит резидент</p>
       <div className="rounded-2xl rounded-bl-md bg-white px-3 py-2 text-[13px] leading-snug text-[#111] shadow-sm whitespace-pre-wrap break-words"
         // Текст экранирован в questionMessage — свои здесь только <b> и <i>
         dangerouslySetInnerHTML={{ __html: m.text }} />
@@ -392,10 +392,10 @@ function AiDraftModal({ open, onClose, eventId, hasQuestions, onApply }: {
   return (
     <Modal open={open} onClose={onClose} title="Составить опрос с ИИ">
       <div className="space-y-3">
-        <p className="text-[12.5px] text-[#545458]">Опишите, что хотите узнать. {eventId ? "ИИ учтёт выбранное мероприятие." : "Можно выбрать мероприятие — ИИ учтёт его."} Потом всё можно поправить.</p>
+        <p className="text-[13px] text-[#545458]">Опишите, что хотите узнать. {eventId ? "ИИ учтёт выбранное мероприятие." : "Можно выбрать мероприятие — ИИ учтёт его."} Потом всё можно поправить.</p>
         <Textarea value={goal} onChange={e => setGoal(e.target.value)} rows={3} autoFocus
           placeholder={eventId ? "Например: понравился ли спикер, удобно ли место, придут ли на следующую встречу" : "Например: какие темы встреч интересны резидентам на осень и в какой день удобнее"} />
-        {hasQuestions && <p className="text-[11.5px] text-amber-700">Текущие вопросы заменятся предложенными.</p>}
+        {hasQuestions && <p className="text-[12px] text-amber-700">Текущие вопросы заменятся предложенными.</p>}
         {error && <p className="text-[12px] text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Отмена</Button>
@@ -429,17 +429,17 @@ function PeoplePicker({ open, onClose, selected, onChange }: { open: boolean; on
         </div>
         <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-black/[0.06] divide-y divide-black/[0.04]">
           {people === null ? <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-[#86868b]" /></div>
-            : shown.length === 0 ? <p className="py-6 text-center text-[12.5px] text-[#6e6e73]">Никого не нашли</p>
+            : shown.length === 0 ? <p className="py-6 text-center text-[13px] text-[#6e6e73]">Никого не нашли</p>
             : shown.map(p => (
               <label key={p.id} className="flex items-center gap-2.5 px-3 py-2 text-[13px] cursor-pointer hover:bg-black/[0.02]">
                 <input type="checkbox" checked={set.has(p.id)} onChange={() => toggle(p.id)} className="h-3.5 w-3.5 accent-[#111]" />
                 <span className="truncate">{p.firstName} {p.lastName ?? ""}</span>
-                {p.isStaff && <span className="ml-auto text-[10.5px] text-[#86868b]">сотрудник</span>}
+                {p.isStaff && <span className="ml-auto text-[11px] text-[#86868b]">сотрудник</span>}
               </label>
             ))}
         </div>
         <div className="flex justify-between items-center">
-          <span className="text-[11.5px] text-[#86868b]">Только люди с Telegram</span>
+          <span className="text-[12px] text-[#86868b]">Только люди с Telegram</span>
           <Button onClick={onClose}>Готово</Button>
         </div>
       </div>

@@ -7,6 +7,7 @@ import {
   Check, Plus, Wallet, Clock3, Hourglass,
 } from "lucide-react";
 import { CardLink, useCards } from "@/components/admin/pipeline/card-provider";
+import { notify } from "@/components/ui/feedback";
 
 // ── Быстрые действия ──────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ export function QuickActions({ expiredCount }: { expiredCount: number }) {
                 <span className="w-6 h-6 rounded-full bg-[#f0f0f0] text-[10px] font-bold text-[#3f3f44] flex items-center justify-center shrink-0">
                   {u.firstName[0]}{u.lastName?.[0] ?? ""}
                 </span>
-                <span className="flex-1 min-w-0 text-[12.5px] text-[#111] truncate">
+                <span className="flex-1 min-w-0 text-[13px] text-[#111] truncate">
                   {u.firstName} {u.lastName ?? ""}
                   {u.username && <span className="text-[#86868b]"> @{u.username}</span>}
                 </span>
@@ -100,14 +101,14 @@ export function QuickActions({ expiredCount }: { expiredCount: number }) {
               el?.scrollIntoView({ behavior: "smooth", block: "center" });
               el?.focus({ preventScroll: true });
             } : undefined}
-            className="shrink-0 flex items-center gap-1.5 h-9 rounded-xl px-3 text-[12.5px] font-medium text-[#333] bg-black/[0.035] hover:bg-black/[0.07] transition-colors">
+            className="shrink-0 flex items-center gap-1.5 h-9 rounded-xl px-3 text-[13px] font-medium text-[#333] bg-black/[0.035] hover:bg-black/[0.07] transition-colors">
             <Icon className="h-3.5 w-3.5 text-[#636366]" />{label}
           </Link>
         ))}
         {expiredCount > 0 && (
           <Link href="/users?who=in_club&due=expired"
             title="Список просроченных — отметьте всех и продлите разом"
-            className="shrink-0 flex items-center gap-1.5 h-9 rounded-xl px-3 text-[12.5px] font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors">
+            className="shrink-0 flex items-center gap-1.5 h-9 rounded-xl px-3 text-[13px] font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors">
             <CalendarClock className="h-3.5 w-3.5" />Продлить просроченных · {expiredCount}
           </Link>
         )}
@@ -180,7 +181,7 @@ export function GroupedInbox({ items }: { items: InboxItem[] }) {
 
   if (items.length === 0) {
     return (
-      <div className="surface px-4 py-3 flex items-center gap-2 text-[12.5px] text-[#6e6e73]">
+      <div className="surface px-4 py-3 flex items-center gap-2 text-[13px] text-[#6e6e73]">
         <Inbox className="h-3.5 w-3.5 text-emerald-600" />Ничего не ждёт решения — всё в работе.
       </div>
     );
@@ -193,8 +194,8 @@ export function GroupedInbox({ items }: { items: InboxItem[] }) {
       <>
         <span className={`w-2 h-2 rounded-full shrink-0 ${nested ? "opacity-0" : dot[it.tone]}`} />
         <div className="flex-1 min-w-0">
-          <p className="text-[12.5px] text-[#111] truncate">{nested && it.person ? it.person : it.title}</p>
-          <p className="text-[10.5px] text-[#6e6e73] truncate">{it.sub}</p>
+          <p className="text-[13px] text-[#111] truncate">{nested && it.person ? it.person : it.title}</p>
+          <p className="text-[11px] text-[#6e6e73] truncate">{it.sub}</p>
         </div>
         <ArrowRight className="h-3 w-3 text-[#a1a1a6] shrink-0" />
       </>
@@ -226,16 +227,16 @@ export function GroupedInbox({ items }: { items: InboxItem[] }) {
               <div className="flex items-center gap-3 px-4 py-2.5">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${dot[g.tone]}`} />
                 <button type="button" onClick={() => setOpenGroup(expanded ? null : r.group)} className="flex-1 min-w-0 text-left group">
-                  <p className="text-[12.5px] font-medium text-[#111] truncate flex items-center gap-1.5">
+                  <p className="text-[13px] font-medium text-[#111] truncate flex items-center gap-1.5">
                     <Icon className="h-3.5 w-3.5 text-[#6e6e73] shrink-0" />{g.title(r.items.length)}
                     <ChevronDown className={`h-3.5 w-3.5 text-[#86868b] group-hover:text-[#111] transition-transform ${expanded ? "" : "-rotate-90"}`} />
                   </p>
-                  <p className="text-[10.5px] text-[#6e6e73] truncate">
+                  <p className="text-[11px] text-[#6e6e73] truncate">
                     {names.slice(0, 3).join(", ")}{names.length > 3 ? ` и ещё ${names.length - 3}` : ""} · {g.hint}
                   </p>
                 </button>
                 <Link href={g.action.href}
-                  className="shrink-0 rounded-lg px-2.5 py-1 text-[11.5px] font-medium bg-[#111] text-white hover:bg-black/80 transition-colors">
+                  className="shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-medium bg-[#111] text-white hover:bg-black/80 transition-colors">
                   {g.action.label}
                 </Link>
               </div>
@@ -301,7 +302,7 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
     const r = await fetch(`/api/tasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: true }) });
     if (!r.ok) {
       setDone(s => { const n = new Set(s); n.delete(id); return n; });
-      alert("Не удалось закрыть задачу");
+      notify("Не удалось закрыть задачу");
       return;
     }
     onChanged();
@@ -319,7 +320,7 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
       body: JSON.stringify({ title: t, dueAt: due === "none" ? null : iso, assigneeId: assignee || undefined }),
     });
     setSaving(false);
-    if (!r.ok) { alert(`Не удалось добавить задачу\n\n${(await r.json().catch(() => null))?.error ?? r.status}`); return; }
+    if (!r.ok) { notify(`Не удалось добавить задачу\n\n${(await r.json().catch(() => null))?.error ?? r.status}`); return; }
     setTitle("");
     onChanged();
   };
@@ -335,7 +336,7 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
         </p>
         <div className="flex items-center gap-2">
           {scope?.all && (
-            <div className="flex rounded-lg bg-black/[0.04] p-0.5 text-[10.5px]">
+            <div className="flex rounded-lg bg-black/[0.04] p-0.5 text-[11px]">
               {([[false, "Все"], [true, "Мои"]] as const).map(([v, l]) => (
                 <button key={l} onClick={() => setOnlyMine(v)}
                   className={`px-2 py-0.5 rounded-md ${onlyMine === v ? "bg-white text-[#111] shadow-sm" : "text-[#636366]"}`}>{l}</button>
@@ -356,9 +357,9 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
           <form onSubmit={e => { e.preventDefault(); add(); }} className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-black/[0.05]">
             <Plus className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
             <input id="dash-new-task" value={title} onChange={e => setTitle(e.target.value)} placeholder="Новая задача — Enter, чтобы добавить"
-              className="flex-1 min-w-[160px] h-8 bg-transparent text-[12.5px] outline-none placeholder:text-[#86868b]" />
+              className="flex-1 min-w-[160px] h-8 bg-transparent text-[13px] outline-none placeholder:text-[#86868b]" />
             <select value={due} onChange={e => setDue(e.target.value as typeof due)} aria-label="Срок"
-              className="h-7 rounded-lg bg-black/[0.04] px-1.5 text-[11.5px] text-[#3f3f44] outline-none">
+              className="h-7 rounded-lg bg-black/[0.04] px-1.5 text-[12px] text-[#3f3f44] outline-none">
               <option value="today">сегодня</option>
               <option value="tomorrow">завтра</option>
               <option value="week">через неделю</option>
@@ -366,13 +367,13 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
             </select>
             {scope?.all && staff.length > 0 && (
               <select value={assignee} onChange={e => setAssignee(e.target.value)} aria-label="Кому"
-                className="h-7 max-w-[130px] rounded-lg bg-black/[0.04] px-1.5 text-[11.5px] text-[#3f3f44] outline-none">
+                className="h-7 max-w-[130px] rounded-lg bg-black/[0.04] px-1.5 text-[12px] text-[#3f3f44] outline-none">
                 <option value="">общая</option>
                 {staff.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
               </select>
             )}
             {title.trim() && (
-              <button type="submit" disabled={saving} className="h-7 rounded-lg bg-[#111] text-white px-2.5 text-[11.5px] font-medium disabled:opacity-50">
+              <button type="submit" disabled={saving} className="h-7 rounded-lg bg-[#111] text-white px-2.5 text-[12px] font-medium disabled:opacity-50">
                 {saving ? "…" : "Добавить"}
               </button>
             )}
@@ -391,10 +392,10 @@ export function TasksCard({ tasks, scope, staff, onChanged }: {
                       <Check className="h-2.5 w-2.5 text-emerald-600 opacity-0 group-hover:opacity-100" />
                     </button>
                     <div className="flex-1 min-w-0">
-                      <Link href="/tasks" className="block text-[12.5px] text-[#111] truncate hover:underline">
+                      <Link href="/tasks" className="block text-[13px] text-[#111] truncate hover:underline">
                         {t.priority === "urgent" && <span className="text-red-600 mr-1">!</span>}{t.title}
                       </Link>
-                      <p className="text-[10.5px] text-[#6e6e73] truncate">
+                      <p className="text-[11px] text-[#6e6e73] truncate">
                         {t.about && (
                           <CardLink kind={t.about.kind} id={t.about.id} className="hover:text-[#111] hover:underline">{t.about.name}</CardLink>
                         )}

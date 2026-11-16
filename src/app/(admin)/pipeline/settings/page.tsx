@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { reasonOf } from "@/components/admin/pipeline/types";
+import { notify, undoable } from "@/components/ui/feedback";
 
 interface Reason { id: string; scope: string; label: string; isActive: boolean }
 interface Step { id: string; title: string; dayOffset: number; forWhom: string; message: string; isActive: boolean }
@@ -38,7 +39,7 @@ export default function PipelineSettingsPage() {
   /** Одна колонка — одним запросом: название или галочка */
   const saveColumn = async (key: string, patch: Partial<Pick<Column, "label" | "notifyResident" | "notifyStaff">>) => {
     const r = await json("PUT", "/api/pipeline/columns", { key, ...patch });
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     load();
   };
   useEffect(() => { load(); }, [load]);
@@ -54,7 +55,7 @@ export default function PipelineSettingsPage() {
     }
     const r = await json("PATCH", "/api/pipeline/settings", body);
     setSaving(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     setSettings(await r.json());
   };
 
@@ -64,7 +65,7 @@ export default function PipelineSettingsPage() {
     <div className="space-y-5 max-w-3xl">
       <div className="flex items-center gap-3">
         <Link href="/pipeline" className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/[0.05]"><ArrowLeft className="h-4 w-4" /></Link>
-        <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Настройки воронки</h1>
+        <h1 className="page-title">Настройки воронки</h1>
       </div>
 
       {/*
@@ -77,13 +78,13 @@ export default function PipelineSettingsPage() {
         <section className="surface p-4 space-y-3">
           <div>
             <h2 className="text-[13px] font-semibold text-[#111]">Стадии воронки</h2>
-            <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12px] text-[#6e6e73] mt-0.5">
               Название видно на канбане и в уведомлениях. Галочки — кому бот пишет, когда карточка попадает в стадию.
             </p>
           </div>
 
           <div className="rounded-xl border border-black/[0.07] divide-y divide-black/[0.05]">
-            <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-3 py-1.5 text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-3 py-1.5 text-[11px] uppercase tracking-wide text-[#86868b] font-medium">
               <span>Стадия</span><span className="w-[92px] text-center">резиденту</span><span className="w-[92px] text-center">сотруднику</span>
             </div>
             {columns.map(c => (
@@ -104,7 +105,7 @@ export default function PipelineSettingsPage() {
           />
           <div className="flex items-center gap-3 pl-8">
             <span className="text-[12px] text-[#4a4a4f]">За сколько дней:</span>
-            <Input defaultValue={days} onBlur={e => e.target.value !== days && saveSettings({ paymentReminderDays: e.target.value })} className="h-8 w-[120px] text-[12.5px]" placeholder="7, 3, 1" />
+            <Input defaultValue={days} onBlur={e => e.target.value !== days && saveSettings({ paymentReminderDays: e.target.value })} className="h-8 w-[120px] text-[13px]" placeholder="7, 3, 1" />
             <span className="text-[11px] text-[#86868b]">0 — в последний день</span>
           </div>
           <Toggle
@@ -122,7 +123,7 @@ export default function PipelineSettingsPage() {
           <EventReminderExclusions enabled={settings.remindEventParticipants} />
           <div className="flex items-center gap-3">
             <span className="text-[12px] text-[#4a4a4f]">Срок внедрения нового резидента:</span>
-            <Input type="number" min={1} max={90} defaultValue={settings.onboardingDays} onBlur={e => +e.target.value !== settings.onboardingDays && saveSettings({ onboardingDays: +e.target.value })} className="h-8 w-[80px] text-[12.5px]" />
+            <Input type="number" min={1} max={90} defaultValue={settings.onboardingDays} onBlur={e => +e.target.value !== settings.onboardingDays && saveSettings({ onboardingDays: +e.target.value })} className="h-8 w-[80px] text-[13px]" />
             <span className="text-[12px] text-[#4a4a4f]">дней</span>
           </div>
           <div className="space-y-1">
@@ -136,14 +137,14 @@ export default function PipelineSettingsPage() {
       <section className="surface p-4 space-y-3">
         <div>
           <h2 className="text-[13px] font-semibold text-[#111]">Шаги внедрения</h2>
-          <p className="text-[11.5px] text-[#636366]">При входе резидента из них заводятся задачи. Шаг «резиденту» бот отправит сам в назначенный день.</p>
+          <p className="text-[12px] text-[#636366]">При входе резидента из них заводятся задачи. Шаг «резиденту» бот отправит сам в назначенный день.</p>
         </div>
         <ul className="space-y-2">
           {steps.map(s => (
             <li key={s.id} className="flex items-start gap-2 rounded-[10px] bg-black/[0.03] px-3 py-2">
               <span className="text-[11px] text-[#6e6e73] w-[52px] shrink-0 pt-1">день {s.dayOffset}</span>
               <div className="flex-1 min-w-0 space-y-1">
-                <Input defaultValue={s.title} onBlur={e => e.target.value !== s.title && json("PATCH", `/api/onboarding-steps/${s.id}`, { title: e.target.value }).then(load)} className="h-8 text-[12.5px]" />
+                <Input defaultValue={s.title} onBlur={e => e.target.value !== s.title && json("PATCH", `/api/onboarding-steps/${s.id}`, { title: e.target.value }).then(load)} className="h-8 text-[13px]" />
                 {s.forWhom === "resident" && (
                   <Textarea defaultValue={s.message} rows={2} onBlur={e => e.target.value !== s.message && json("PATCH", `/api/onboarding-steps/${s.id}`, { message: e.target.value }).then(load)} className="text-[12px]" placeholder="Текст, который бот отправит резиденту" />
                 )}
@@ -153,7 +154,7 @@ export default function PipelineSettingsPage() {
                 <option value="resident">резиденту</option>
               </select>
               <Input type="number" min={0} defaultValue={s.dayOffset} onBlur={e => +e.target.value !== s.dayOffset && json("PATCH", `/api/onboarding-steps/${s.id}`, { dayOffset: +e.target.value }).then(load)} className="h-8 w-[64px] text-[12px]" />
-              <button onClick={() => confirm("Удалить шаг?") && json("DELETE", `/api/onboarding-steps/${s.id}`).then(load)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#86868b] hover:text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button onClick={() => undoable(`Шаг «${s.title}» удалён`, { url: `/api/onboarding-steps/${s.id}`, hide: () => setSteps(l => l.filter(x => x.id !== s.id)), restore: () => { void load(); } })} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#86868b] hover:text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
             </li>
           ))}
         </ul>
@@ -164,13 +165,13 @@ export default function PipelineSettingsPage() {
         <section key={scope} className="surface p-4 space-y-3">
           <div>
             <h2 className="text-[13px] font-semibold text-[#111]">{scope === "reject" ? "Причины отказа" : "Причины выхода из клуба"}</h2>
-            <p className="text-[11.5px] text-[#636366]">{scope === "reject" ? "Спрашиваются при переводе заявки в «Отказ»." : "Спрашиваются при выходе резидента. По ним строится статистика оттока."}</p>
+            <p className="text-[12px] text-[#636366]">{scope === "reject" ? "Спрашиваются при переводе заявки в «Отказ»." : "Спрашиваются при выходе резидента. По ним строится статистика оттока."}</p>
           </div>
           <ul className="flex flex-wrap gap-1.5">
             {reasons.filter(r => r.scope === scope).map(r => (
               <li key={r.id} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${r.isActive ? "bg-white/70 border-black/10 text-[#333]" : "bg-black/[0.03] border-transparent text-[#86868b] line-through"}`}>
                 <button onClick={() => json("PATCH", `/api/reasons/${r.id}`, { isActive: !r.isActive }).then(load)} title={r.isActive ? "Скрыть" : "Вернуть"}>{r.label}</button>
-                <button onClick={() => confirm("Удалить причину?") && json("DELETE", `/api/reasons/${r.id}`).then(load)} className="text-[#a1a1a6] hover:text-red-600"><Trash2 className="h-3 w-3" /></button>
+                <button onClick={() => undoable(`Причина «${r.label}» удалена`, { url: `/api/reasons/${r.id}`, hide: () => setReasons(l => l.filter(x => x.id !== r.id)), restore: () => { void load(); } })} className="text-[#a1a1a6] hover:text-red-600"><Trash2 className="h-3 w-3" /></button>
               </li>
             ))}
           </ul>
@@ -189,7 +190,7 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
         {checked && <Check className="h-3.5 w-3.5" />}
       </button>
       <span>
-        <span className="text-[12.5px] text-[#111] block">{label}</span>
+        <span className="text-[13px] text-[#111] block">{label}</span>
         {hint && <span className="text-[11px] text-[#6e6e73] block">{hint}</span>}
       </span>
     </label>
@@ -201,7 +202,7 @@ function AddRow({ placeholder, onAdd }: { placeholder: string; onAdd: (v: string
   const submit = () => { if (v.trim()) { onAdd(v.trim()); setV(""); } };
   return (
     <div className="flex gap-1.5">
-      <Input value={v} onChange={e => setV(e.target.value)} placeholder={placeholder} className="h-8 text-[12.5px]" onKeyDown={e => e.key === "Enter" && submit()} />
+      <Input value={v} onChange={e => setV(e.target.value)} placeholder={placeholder} className="h-8 text-[13px]" onKeyDown={e => e.key === "Enter" && submit()} />
       <Button size="sm" variant="outline" onClick={submit} className="h-8"><Plus className="h-3.5 w-3.5" />Добавить</Button>
     </div>
   );
@@ -231,7 +232,7 @@ function ColumnRow({ column, onSave }: {
             onBlur={() => label.trim() !== column.label && onSave({ label })}
             onKeyDown={e => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             maxLength={40}
-            className="h-8 text-[12.5px] max-w-[260px]"
+            className="h-8 text-[13px] max-w-[260px]"
           />
           {renamed && (
             <button

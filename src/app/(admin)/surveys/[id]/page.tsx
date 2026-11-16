@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { QUESTION_KINDS, SURVEY_STATUS } from "@/lib/survey-core";
 import { SurveyEditor, TelegramPreview, type SurveyData } from "@/components/admin/surveys/editor";
 import { SurveyResults, type Results } from "@/components/admin/surveys/results";
+import { ask } from "@/components/ui/feedback";
 
 type Survey = SurveyData & { sentAt: string | null; closedAt: string | null; createdAt: string };
 
@@ -73,7 +74,7 @@ export default function SurveyPage({ params }: { params: Promise<{ id: string }>
         <Link href="/surveys" className="mt-1 h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-[#545458] hover:bg-black/[0.06]" title="Все опросы"><ArrowLeft className="h-4 w-4" /></Link>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em] truncate">{survey.title}</h1>
+            <h1 className="page-title truncate">{survey.title}</h1>
             <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium inline-flex items-center gap-1", st.tone)}>
               {survey.status === "sending" && <Loader2 className="h-3 w-3 animate-spin" />}{st.label}
             </span>
@@ -103,7 +104,7 @@ export default function SurveyPage({ params }: { params: Promise<{ id: string }>
           )}
           {survey.status !== "draft" && <MenuSeparator />}
           <MenuItem icon={Trash2} danger onSelect={async () => {
-            if (!confirm(draft ? "Удалить черновик?" : "Удалить опрос вместе со всеми ответами?")) return;
+            if (!await ask(draft ? "Удалить черновик?" : "Удалить опрос вместе со всеми ответами?")) return;
             if (await act("DELETE", `/api/surveys/${id}`)) router.push("/surveys");
           }}>
             Удалить
@@ -111,12 +112,12 @@ export default function SurveyPage({ params }: { params: Promise<{ id: string }>
         </Menu>
       </div>
 
-      {error && <p className="text-[12.5px] text-red-600">{error}</p>}
+      {error && <p className="text-[13px] text-red-600">{error}</p>}
 
       <div className="flex rounded-xl bg-black/[0.04] p-0.5 w-fit">
         <TabBtn active={tab === "edit"} onClick={() => setTab("edit")}><ListChecks className="h-3.5 w-3.5" />{draft ? "Конструктор" : "Вопросы"}</TabBtn>
         <TabBtn active={tab === "results"} onClick={() => { setTab("results"); loadResults(); }}>
-          <BarChart3 className="h-3.5 w-3.5" />Результаты{results?.stats.started ? <span className="ml-1 rounded-full bg-[#111] text-white px-1.5 text-[10.5px] leading-4">{results.stats.started}</span> : null}
+          <BarChart3 className="h-3.5 w-3.5" />Результаты{results?.stats.started ? <span className="ml-1 rounded-full bg-[#111] text-white px-1.5 text-[11px] leading-4">{results.stats.started}</span> : null}
         </TabBtn>
       </div>
 
@@ -133,7 +134,7 @@ export default function SurveyPage({ params }: { params: Promise<{ id: string }>
 
 function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className={cn("h-8 px-3 rounded-lg text-[12.5px] inline-flex items-center gap-1.5 transition-colors", active ? "bg-white shadow-sm text-[#111] font-medium" : "text-[#545458] hover:text-[#111]")}>
+    <button onClick={onClick} className={cn("h-8 px-3 rounded-lg text-[13px] inline-flex items-center gap-1.5 transition-colors", active ? "bg-white shadow-sm text-[#111] font-medium" : "text-[#545458] hover:text-[#111]")}>
       {children}
     </button>
   );
@@ -156,10 +157,10 @@ function SentQuestions({ survey, onSaved }: { survey: Survey; onSaved: () => voi
         {survey.intro && <div className="surface p-4 text-[13px] text-[#333] whitespace-pre-wrap">{survey.intro}</div>}
         {survey.questions.map((q, i) => (
           <button key={q.id} onClick={() => setPreview(i)} className={cn("surface w-full text-left p-3.5 flex gap-3", preview === i && "ring-2 ring-black/10")}>
-            <span className="h-6 w-6 shrink-0 rounded-full bg-black/[0.06] text-[11.5px] font-semibold flex items-center justify-center">{i + 1}</span>
+            <span className="h-6 w-6 shrink-0 rounded-full bg-black/[0.06] text-[12px] font-semibold flex items-center justify-center">{i + 1}</span>
             <span className="min-w-0">
-              <span className="block text-[13.5px] text-[#111]">{q.text}</span>
-              <span className="block text-[11.5px] text-[#6e6e73] mt-0.5">
+              <span className="block text-[14px] text-[#111]">{q.text}</span>
+              <span className="block text-[12px] text-[#6e6e73] mt-0.5">
                 {QUESTION_KINDS.find(k => k.key === q.kind)?.label}
                 {q.options.length > 0 && q.kind !== "rating" && q.kind !== "text" && ` · ${q.options.join(" / ")}`}
                 {q.allowOther && " · «Другое»"}{q.optional && " · можно пропустить"}

@@ -12,6 +12,8 @@ import { PageHelp } from "@/components/ui/page-help";
 import { ImageField } from "@/components/ui/image-field";
 import { Modal } from "@/components/ui/modal";
 import { Tip } from "@/components/ui/tip";
+import { notify, ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Photo {
   id: string; albumUrl: string; coverUrl: string | null; showInBot: boolean; createdAt: string;
@@ -127,7 +129,7 @@ export default function MediaPage() {
     e.preventDefault();
     const res = await fetch("/api/media", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
     // Форму не закрываем при ошибке — иначе введённая ссылка пропадёт
-    if (!res.ok) { alert(`Не удалось добавить альбом\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось добавить альбом\n\n${await reasonOf(res)}`); return; }
     setShowForm(false);
     setForm({ eventId: "", albumUrl: "", coverUrl: "" });
     setEventQuery("");
@@ -148,15 +150,15 @@ export default function MediaPage() {
       body: JSON.stringify({ id: coverEdit.id, coverUrl: coverDraft }),
     });
     setSavingCover(false);
-    if (!res.ok) { alert(`Не удалось сохранить обложку\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить обложку\n\n${await reasonOf(res)}`); return; }
     setCoverEdit(null);
     load();
   };
 
   const handleDelete = async (photo: Photo) => {
-    if (!confirm(`Удалить альбом мероприятия «${photo.event.title}»?`)) return;
+    if (!await ask(`Удалить альбом мероприятия «${photo.event.title}»?`)) return;
     const res = await fetch("/api/media", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: photo.id }) });
-    if (!res.ok) { alert(`Не удалось удалить альбом\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось удалить альбом\n\n${await reasonOf(res)}`); return; }
     load();
   };
 
@@ -167,7 +169,7 @@ export default function MediaPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: photo.id, showInBot: !photo.showInBot }),
     });
-    if (!res.ok) alert(`Не удалось изменить видимость\n\n${await reasonOf(res)}`);
+    if (!res.ok) notify(`Не удалось изменить видимость\n\n${await reasonOf(res)}`);
     await load();
     setToggling(null);
   };
@@ -184,8 +186,9 @@ export default function MediaPage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[28px] text-[#1d1d1f] tracking-[-0.03em]">Медиатека</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Медиатека</h1>
             <PageHelp
               title="Медиатека"
               description="Фотоальбомы с прошедших мероприятий клуба. Резиденты просматривают их через Telegram-бота."
@@ -319,7 +322,7 @@ export default function MediaPage() {
                 <ImageField
                   value={form.coverUrl}
                   onChange={(url) => setForm({ ...form, coverUrl: url })}
-                  onError={(m) => alert(m)}
+                  onError={(m) => notify(m)}
                   hint="Обложка карточки в панели и Telegram-боте. JPG, PNG, WEBP или GIF, до 8 МБ. Необязательно."
                 />
               </div>
@@ -379,7 +382,7 @@ export default function MediaPage() {
                     <button
                       type="button"
                       onClick={() => openCoverEdit(photo)}
-                      className="absolute bottom-2 left-2 text-[10.5px] font-medium text-[#545458] bg-white/85 hover:bg-white rounded-md px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="absolute bottom-2 left-2 text-[11px] font-medium text-[#545458] bg-white/85 hover:bg-white rounded-md px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       Добавить обложку
                     </button>
@@ -435,7 +438,7 @@ export default function MediaPage() {
                 <ImageField
                   value={coverDraft}
                   onChange={setCoverDraft}
-                  onError={(m) => alert(m)}
+                  onError={(m) => notify(m)}
                   hint="Обложка карточки в панели и Telegram-боте. JPG, PNG, WEBP или GIF, до 8 МБ."
                 />
                 <div className="flex gap-2 justify-end">

@@ -5,6 +5,7 @@ import { Loader2, Plus, Pencil, Trash2, Repeat, Sparkles, X, ChevronDown, Wallet
 import { Stat, Bars, Panel } from "@/components/admin/charts";
 import { cn } from "@/lib/utils";
 import { EXPENSE_CATEGORIES, REPEATS, categoryColor } from "@/lib/expenses";
+import { notify, ask as askConfirm } from "@/components/ui/feedback";
 
 /**
  * Финансы клуба: выручка против расходов, прибыль, во что клуб обходится
@@ -70,7 +71,7 @@ export function FinanceTab({ query }: { query: string }) {
             <p className="text-[14px] font-semibold text-[#111]">Внесите расходы — и здесь появится прибыль</p>
             <p className="text-[12px] text-[#6e6e73]">ФОТ, аренда, реклама, сервисы. Повторяющиеся вписываются один раз — дальше считаются сами каждый месяц.</p>
           </div>
-          <button onClick={() => setEditing({ category: "payroll", repeat: "monthly" })} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#111] text-white text-[12.5px] font-medium hover:bg-black">
+          <button onClick={() => setEditing({ category: "payroll", repeat: "monthly" })} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#111] text-white text-[13px] font-medium hover:bg-black">
             <Plus className="h-4 w-4" />Начать с ФОТ
           </button>
         </div>
@@ -100,7 +101,7 @@ export function FinanceTab({ query }: { query: string }) {
             { name: "Расходы", color: COSTS, data: d.months.map(m => ({ label: m.label, value: m.expenses })) },
           ]} />
           <div className="overflow-x-auto -mx-1">
-            <table className="w-full text-[11.5px] tabular-nums">
+            <table className="w-full text-[12px] tabular-nums">
               <tbody>
                 <tr className="text-[#6e6e73]">
                   <td className="px-1 py-1">Прибыль</td>
@@ -124,7 +125,7 @@ export function FinanceTab({ query }: { query: string }) {
         <Panel title="Куда уходят деньги" hint={`за период · ${rub(t.expenses)}`}>
           <Breakdown rows={d.byCategory} total={t.expenses} />
           {d.payroll.shareOfRevenue !== null && d.payroll.spent > 0 && (
-            <p className="text-[11.5px] text-[#545458]">ФОТ — <strong>{d.payroll.shareOfRevenue}%</strong> от выручки</p>
+            <p className="text-[12px] text-[#545458]">ФОТ — <strong>{d.payroll.shareOfRevenue}%</strong> от выручки</p>
           )}
           <div className="pt-2 border-t border-black/[0.05]">
             <p className="text-[11px] font-medium text-[#6e6e73] mb-2">Выручка по источникам</p>
@@ -181,22 +182,22 @@ function Expenses({ rows, onEdit, onChanged }: { rows: ExpenseRow[]; onEdit: (e:
   const live = recurring.filter(r => r.active);
 
   const remove = async (r: ExpenseRow) => {
-    if (!confirm(`Удалить «${r.title}»? Он пропадёт из всех месяцев, и прошлых тоже.\n\nЕсли расход просто закончился — лучше поставьте дату окончания.`)) return;
+    if (!await askConfirm(`Удалить «${r.title}»? Он пропадёт из всех месяцев, и прошлых тоже.\n\nЕсли расход просто закончился — лучше поставьте дату окончания.`)) return;
     const res = await fetch(`/api/analytics/expenses/${r.id}`, { method: "DELETE" });
-    if (res.ok) onChanged(); else alert((await res.json().catch(() => null))?.error ?? "Не удалось удалить");
+    if (res.ok) onChanged(); else notify((await res.json().catch(() => null))?.error ?? "Не удалось удалить");
   };
 
   const line = (r: ExpenseRow) => (
     <div key={r.id} className={cn("grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.6fr)_140px_120px_110px_64px] gap-x-3 gap-y-0.5 items-center px-3 py-2.5", !r.active && r.repeat !== "once" && "opacity-55")}>
       <div className="min-w-0">
-        <p className="text-[12.5px] font-medium text-[#111] truncate">{r.title}{r.person && <span className="font-normal text-[#6e6e73]"> · {r.person}</span>}</p>
+        <p className="text-[13px] font-medium text-[#111] truncate">{r.title}{r.person && <span className="font-normal text-[#6e6e73]"> · {r.person}</span>}</p>
         <p className="text-[11px] text-[#6e6e73] truncate">
           <span className="inline-block w-2 h-2 rounded-sm mr-1 align-middle" style={{ background: categoryColor(r.category) }} />
           {r.categoryLabel}{r.note && ` · ${r.note}`}
         </p>
       </div>
-      <p className="text-[12.5px] text-right sm:text-left tabular-nums text-[#111]">{rub(r.amount)}</p>
-      <p className="hidden sm:block text-[11.5px] text-[#545458]">
+      <p className="text-[13px] text-right sm:text-left tabular-nums text-[#111]">{rub(r.amount)}</p>
+      <p className="hidden sm:block text-[12px] text-[#545458]">
         {r.repeat === "once" ? day(r.startDate) : <><Repeat className="inline h-3 w-3 mr-1 -mt-0.5" />{r.repeatLabel.toLowerCase()}</>}
       </p>
       <p className="hidden sm:block text-[11px] text-[#6e6e73]">
@@ -215,7 +216,7 @@ function Expenses({ rows, onEdit, onChanged }: { rows: ExpenseRow[]; onEdit: (e:
       <div className="flex flex-wrap gap-1.5">
         {TEMPLATES.map(t => (
           <button key={t.label} onClick={() => onEdit({ ...t.draft })}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-black/10 bg-white/70 text-[11.5px] text-[#333] hover:bg-white">
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
             <Plus className="h-3 w-3" />{t.label}
           </button>
         ))}
@@ -291,61 +292,61 @@ function ExpenseForm({ initial, onClose, onSaved }: { initial: Partial<ExpenseRo
       <form role="dialog" aria-modal="true" aria-label="Расход" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); save(); }}
         className="w-full max-w-lg max-h-full overflow-y-auto rounded-2xl bg-white shadow-2xl p-5 space-y-3.5">
         <div className="flex items-center">
-          <h2 className="font-heading text-[17px] font-bold text-[#111]">{initial.id ? "Изменить расход" : "Новый расход"}</h2>
+          <h2 className="font-heading text-[16px] font-bold text-[#111]">{initial.id ? "Изменить расход" : "Новый расход"}</h2>
           <button type="button" onClick={onClose} aria-label="Закрыть" className="ml-auto h-8 w-8 rounded-full bg-black/[0.05] flex items-center justify-center"><X className="h-4 w-4" /></button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {EXPENSE_CATEGORIES.map(c => (
             <button key={c.key} type="button" onClick={() => setF(v => ({ ...v, category: c.key }))} title={c.hint}
-              className={cn("inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11.5px]", f.category === c.key ? "border-[#111] bg-[#111] text-white" : "border-black/10 text-[#333] hover:bg-black/[0.03]")}>
+              className={cn("inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[12px]", f.category === c.key ? "border-[#111] bg-[#111] text-white" : "border-black/10 text-[#333] hover:bg-black/[0.03]")}>
               <span className="w-2 h-2 rounded-sm" style={{ background: c.color }} />{c.label}
             </button>
           ))}
           <button type="button" onClick={() => setF(v => ({ ...v, category: "custom" }))}
-            className={cn("h-7 px-2.5 rounded-full border text-[11.5px]", f.category === "custom" ? "border-[#111] bg-[#111] text-white" : "border-black/10 text-[#333] hover:bg-black/[0.03]")}>Своя…</button>
+            className={cn("h-7 px-2.5 rounded-full border text-[12px]", f.category === "custom" ? "border-[#111] bg-[#111] text-white" : "border-black/10 text-[#333] hover:bg-black/[0.03]")}>Своя…</button>
         </div>
         {f.category === "custom" && <input value={f.custom} onChange={set("custom")} placeholder="Название категории" maxLength={40} className={field} />}
 
         <label className="block space-y-1">
-          <span className="text-[11.5px] text-[#545458]">Что это</span>
+          <span className="text-[12px] text-[#545458]">Что это</span>
           <input ref={first} value={f.title} onChange={set("title")} maxLength={120} className={field}
             placeholder={f.category === "payroll" ? "Зарплата менеджера" : f.category === "rent" ? "Аренда офиса" : "Например, Тильда"} />
         </label>
         {f.category === "payroll" && (
           <label className="block space-y-1">
-            <span className="text-[11.5px] text-[#545458]">Сотрудник или должность</span>
+            <span className="text-[12px] text-[#545458]">Сотрудник или должность</span>
             <input value={f.person} onChange={set("person")} maxLength={80} className={field} placeholder="Операционный директор" />
           </label>
         )}
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="text-[11.5px] text-[#545458]">Сумма за раз, ₽</span>
+            <span className="text-[12px] text-[#545458]">Сумма за раз, ₽</span>
             <input value={f.amount} onChange={set("amount")} inputMode="decimal" className={field} placeholder="80 000" />
           </label>
           <label className="block space-y-1">
-            <span className="text-[11.5px] text-[#545458]">Как часто</span>
+            <span className="text-[12px] text-[#545458]">Как часто</span>
             <select value={f.repeat} onChange={set("repeat")} className={field}>
               {REPEATS.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="text-[11.5px] text-[#545458]">{f.repeat === "once" ? "Дата" : "Первый платёж"}</span>
+            <span className="text-[12px] text-[#545458]">{f.repeat === "once" ? "Дата" : "Первый платёж"}</span>
             <input type="date" value={f.startDate} onChange={set("startDate")} className={field} />
           </label>
           {f.repeat !== "once" && (
             <label className="block space-y-1">
-              <span className="text-[11.5px] text-[#545458]">Последний платёж <span className="text-[#86868b]">— необязательно</span></span>
+              <span className="text-[12px] text-[#545458]">Последний платёж <span className="text-[#86868b]">— необязательно</span></span>
               <input type="date" value={f.endDate} onChange={set("endDate")} className={field} />
             </label>
           )}
         </div>
-        {perMonth > 0 && f.repeat !== "monthly" && <p className="text-[11.5px] text-[#6e6e73]">≈ {rub(perMonth)} в месяц</p>}
-        {f.repeat !== "once" && <p className="text-[11.5px] text-[#6e6e73]">Платёж повторяется в то же число; в коротком месяце — в последний день.</p>}
+        {perMonth > 0 && f.repeat !== "monthly" && <p className="text-[12px] text-[#6e6e73]">≈ {rub(perMonth)} в месяц</p>}
+        {f.repeat !== "once" && <p className="text-[12px] text-[#6e6e73]">Платёж повторяется в то же число; в коротком месяце — в последний день.</p>}
 
         <label className="block space-y-1">
-          <span className="text-[11.5px] text-[#545458]">Заметка</span>
+          <span className="text-[12px] text-[#545458]">Заметка</span>
           <input value={f.note} onChange={set("note")} maxLength={500} className={field} placeholder="Необязательно" />
         </label>
 
@@ -406,7 +407,7 @@ function AdvicePanel({ query }: { query: string }) {
   };
 
   const remove = async (id: string) => {
-    if (!confirm("Удалить этот разбор из истории?")) return;
+    if (!await askConfirm("Удалить этот разбор из истории?")) return;
     await fetch(`/api/analytics/advice/${id}`, { method: "DELETE" });
     if (current?.id === id) setCurrent(null);
     loadList();
@@ -421,7 +422,7 @@ function AdvicePanel({ query }: { query: string }) {
         <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center shrink-0"><Sparkles className="h-[18px] w-[18px] text-amber-600" /></div>
         <div>
           <h2 className="text-[14px] font-semibold text-[#111]">Разбор с ИИ</h2>
-          <p className="text-[11.5px] text-[#6e6e73]">ИИ смотрит выручку, расходы, обязательства, резидентов и воронку за выбранный период и советует, что делать. В модель уходят только сводные цифры и названия статей, без контактов резидентов.</p>
+          <p className="text-[12px] text-[#6e6e73]">ИИ смотрит выручку, расходы, обязательства, резидентов и воронку за выбранный период и советует, что делать. В модель уходят только сводные цифры и названия статей, без контактов резидентов.</p>
         </div>
       </div>
 
@@ -436,16 +437,16 @@ function AdvicePanel({ query }: { query: string }) {
       <div className="flex flex-wrap gap-1.5">
         {QUESTIONS.map(q => (
           <button key={q} type="button" disabled={thinking} onClick={() => ask(q)}
-            className="h-7 px-2.5 rounded-full border border-black/10 bg-white/80 text-[11.5px] text-[#333] hover:bg-white disabled:opacity-50">{q}</button>
+            className="h-7 px-2.5 rounded-full border border-black/10 bg-white/80 text-[12px] text-[#333] hover:bg-white disabled:opacity-50">{q}</button>
         ))}
       </div>
       {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
 
       {current && (
         <div className="rounded-2xl border border-black/[0.06] bg-white p-4 space-y-2">
-          {current.question && <p className="text-[12.5px] font-medium text-[#111]">«{current.question}»</p>}
-          {current.status === "pending" && <p className="text-[12.5px] text-[#6e6e73] flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Считаю и думаю — обычно до минуты</p>}
-          {current.status === "error" && <p className="text-[12.5px] text-red-600 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />{current.error}</p>}
+          {current.question && <p className="text-[13px] font-medium text-[#111]">«{current.question}»</p>}
+          {current.status === "pending" && <p className="text-[13px] text-[#6e6e73] flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Считаю и думаю — обычно до минуты</p>}
+          {current.status === "error" && <p className="text-[13px] text-red-600 flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />{current.error}</p>}
           {current.status === "done" && <MiniMarkdown text={current.answer} />}
         </div>
       )}
@@ -458,7 +459,7 @@ function AdvicePanel({ query }: { query: string }) {
               <div key={a.id}>
                 <div className="flex items-center gap-2 px-3 py-2">
                   <button onClick={() => setOpenId(v => v === a.id ? "" : a.id)} className="flex-1 min-w-0 text-left">
-                    <p className="text-[12.5px] text-[#111] truncate">{a.question || "Общий разбор"}</p>
+                    <p className="text-[13px] text-[#111] truncate">{a.question || "Общий разбор"}</p>
                     <p className="text-[11px] text-[#6e6e73]">{day(a.createdAt)} · период {a.periodFrom} — {a.periodTo}{a.adminName && ` · ${a.adminName}`}</p>
                   </button>
                   <ChevronDown className={cn("h-4 w-4 text-[#86868b] transition-transform", openId === a.id && "rotate-180")} />
@@ -494,7 +495,7 @@ function MiniMarkdown({ text }: { text: string }) {
   return (
     <div className="space-y-1.5 text-[13px] leading-relaxed text-[#333]">
       {blocks.map((b, i) =>
-        b.kind === "h" ? <h3 key={i} className="pt-2 first:pt-0 text-[13.5px] font-semibold text-[#111]">{inline(b.text)}</h3>
+        b.kind === "h" ? <h3 key={i} className="pt-2 first:pt-0 text-[14px] font-semibold text-[#111]">{inline(b.text)}</h3>
         : b.kind === "li" ? <p key={i} className="flex gap-2 pl-1"><span className="text-amber-600">•</span><span>{inline(b.text)}</span></p>
         : b.kind === "ol" ? <p key={i} className="flex gap-2 pl-1"><span className="text-amber-600 tabular-nums">{b.n}.</span><span>{inline(b.text)}</span></p>
         : <p key={i}>{inline(b.text)}</p>)}

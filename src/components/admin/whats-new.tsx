@@ -85,7 +85,7 @@ export function WhatsNew() {
           <div className={cn("p-5 sm:p-6 space-y-4", !s.image && "mx-auto w-full max-w-2xl sm:py-8")}>
             <h2 className="font-heading text-[22px] font-bold leading-tight tracking-[-0.02em] text-[#111]">{s.title}</h2>
             <div className="rounded-2xl bg-amber-50/70 px-4 py-3">
-              <p className="text-[10.5px] uppercase tracking-wide font-semibold text-amber-700 mb-1">Зачем</p>
+              <p className="text-[11px] uppercase tracking-wide font-semibold text-amber-700 mb-1">Зачем</p>
               <p className="text-[13px] leading-relaxed text-[#5b4a1f]">{s.why}</p>
             </div>
             <ul className="space-y-2">

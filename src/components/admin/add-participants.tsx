@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Search, Check, Loader2, AlertTriangle } from "lucide-react";
 import { seatsLeft, hasSeatLimit } from "@/lib/event-input";
+import { notify as toast } from "@/components/ui/feedback";
 
 /**
  * Ручная запись резидентов на мероприятие.
@@ -133,7 +134,7 @@ export function AddParticipants({
 
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      alert(`Не удалось записать гостя\n\n${data?.error ?? `HTTP ${res.status}`}`);
+      toast(`Не удалось записать гостя\n\n${data?.error ?? `HTTP ${res.status}`}`);
       return;
     }
     const name = `${guest.firstName} ${guest.lastName}`.trim();
@@ -153,7 +154,7 @@ export function AddParticipants({
 
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      alert(`Не удалось записать\n\n${data?.error ?? `HTTP ${res.status}`}`);
+      toast(`Не удалось записать\n\n${data?.error ?? `HTTP ${res.status}`}`);
       return;
     }
     setResult(await res.json());
@@ -168,7 +169,7 @@ export function AddParticipants({
         <div className="space-y-3">
           <div className="flex items-start gap-2 rounded-[12px] border border-emerald-100 bg-emerald-50 px-3 py-2.5">
             <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div className="text-[12.5px] text-emerald-800 space-y-0.5">
+            <div className="text-[13px] text-emerald-800 space-y-0.5">
               {result.added.length > 0 && <p>Записано: {result.added.join(", ")}</p>}
               {result.updated.length > 0 && <p>Статус изменён: {result.updated.join(", ")}</p>}
               {result.added.length === 0 && result.updated.length === 0 && <p>Список участников не изменился.</p>}
@@ -225,7 +226,7 @@ export function AddParticipants({
                 {label}
               </button>
             ))}
-            <span className="text-[11.5px] text-[#6e6e73]">
+            <span className="text-[12px] text-[#6e6e73]">
               {status === "paid"
                 ? "Сразу в списке участников"
                 : "Попадёт в «Ожидают подтверждения» — как заявка из бота"}
@@ -313,7 +314,7 @@ export function AddParticipants({
                       {checked && <Check className="h-3 w-3 text-white" />}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-[12.5px] text-[#111] truncate">
+                      <span className="block text-[13px] text-[#111] truncate">
                         {u.firstName} {u.lastName ?? ""}
                       </span>
                       <span className="block text-[11px] text-[#6e6e73] truncate">

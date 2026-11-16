@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { toMskInputValue } from "@/lib/msk";
 import { type Board, type BoardCard, type Column, fmtDateTime, fmtDate, reasonOf, useNow } from "./types";
 import { realTelegramId } from "@/lib/app-lead";
+import { notify, ask } from "@/components/ui/feedback";
 
 const LEGAL = [
   { key: "ip", label: "ИП" }, { key: "ooo", label: "ООО" }, { key: "self_employed", label: "Самозанятый" }, { key: "none", label: "Физлицо" },
@@ -92,7 +93,7 @@ export function Drawer({
       <aside className="fixed right-0 top-0 bottom-0 z-50 w-full sm:w-[460px] bg-white/95 backdrop-blur-xl shadow-[-8px_0_40px_rgba(0,0,0,0.12)] flex flex-col">
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-black/[0.06] shrink-0">
           <div className="min-w-0">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#6e6e73]">{card.kind === "lead" ? "Заявка" : "Резидент"}</p>
+            <p className="text-[11px] uppercase tracking-wide text-[#6e6e73]">{card.kind === "lead" ? "Заявка" : "Резидент"}</p>
             <h2 className="font-heading font-semibold text-[16px] text-[#111] truncate">{card.name}</h2>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -101,7 +102,7 @@ export function Drawer({
             {card.kind === "user" && (
               <>
                 <button onClick={() => setEditing(true)} title="Изменить профиль"
-                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full bg-black/6 hover:bg-black/10 text-[11.5px] text-[#333]">
+                  className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full bg-black/6 hover:bg-black/10 text-[12px] text-[#333]">
                   <Pencil className="h-3 w-3" />Изменить
                 </button>
                 <Link href={fullCardHref(card.id)} title="Полная карточка: история, членство, мероприятия"
@@ -125,7 +126,7 @@ export function Drawer({
           <div className="grid grid-cols-2 gap-3">
             <Field label="Стадия">
               <select
-                className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]"
+                className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]"
                 value={card.kind === "lead" ? card.column : card.stage}
                 onChange={e => onMove(card, e.target.value)}
               >
@@ -134,7 +135,7 @@ export function Drawer({
             </Field>
             <Field label="Ответственный">
               <select
-                className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]"
+                className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]"
                 value={card.assignee?.id ?? ""}
                 onChange={e => onAssign(card, e.target.value || null)}
               >
@@ -142,7 +143,7 @@ export function Drawer({
                 {board.admins.map(a => <option key={a.id} value={a.id}>{a.name}{a.telegramId ? "" : " (не заходил в бота)"}</option>)}
               </select>
               {board.admins.length === 0 && (
-                <p className="text-[10.5px] text-amber-700">Сотрудников нет: в «Резидентах» отметьте карточки галочкой «Сотрудник клуба»</p>
+                <p className="text-[11px] text-amber-700">Сотрудников нет: в «Резидентах» отметьте карточки галочкой «Сотрудник клуба»</p>
               )}
             </Field>
           </div>
@@ -160,9 +161,9 @@ export function Drawer({
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <div className="space-y-1">
-      <p className="text-[10.5px] text-[#6e6e73]">{label}</p>
+      <p className="text-[11px] text-[#6e6e73]">{label}</p>
       {children}
-      {hint && <p className="text-[10.5px] text-[#86868b]">{hint}</p>}
+      {hint && <p className="text-[11px] text-[#86868b]">{hint}</p>}
     </div>
   );
 }
@@ -218,16 +219,16 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
     setSaving(true);
     const r = await fetch(`/api/leads/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setSaving(false);
-    if (!r.ok) { alert(await reasonOf(r)); return false; }
+    if (!r.ok) { notify(await reasonOf(r)); return false; }
     await load(); onChanged(); return true;
   };
 
   const doc = async (kind: "contract" | "invoice", action: "send" | "delete") => {
-    if (action === "delete" && !confirm("Удалить файл?")) return;
+    if (action === "delete" && !await ask("Удалить файл?")) return;
     setSaving(true);
     const r = await fetch(`/api/leads/${id}/documents`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, action }) });
     setSaving(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     await load(); onChanged();
   };
 
@@ -236,7 +237,7 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
     setSaving(true);
     const r = await fetch(`/api/leads/${id}/documents`, { method: "POST", body: fd });
     setSaving(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     await load(); onChanged();
   };
 
@@ -265,7 +266,7 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
           {lead.role && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#636366]">{lead.role === "owner" ? "владелец" : "топ-менеджер"}</span>}
           {lead.source && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#636366]">из: {lead.source}</span>}
         </div>
-        {superAdmin && <Link href="/sales" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><ExternalLink className="h-3 w-3" />В продажах: тарифы и чек</Link>}
+        {superAdmin && <Link href="/sales" className="inline-flex items-center gap-1 text-[12px] text-[#111] hover:underline"><ExternalLink className="h-3 w-3" />В продажах: тарифы и чек</Link>}
       </Block>
 
       {/* Пойман ловцом в чате: что человек написал и где — с этого менеджер начинает разговор */}
@@ -277,10 +278,10 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
               : "ИИ увидел интерес к клубу"}
           </p>
           {lead.chatMessage && (
-            <blockquote className="rounded-lg bg-black/[0.03] border-l-2 border-black/15 px-3 py-2 text-[12.5px] text-[#333] whitespace-pre-wrap">{lead.chatMessage}</blockquote>
+            <blockquote className="rounded-lg bg-black/[0.03] border-l-2 border-black/15 px-3 py-2 text-[13px] text-[#333] whitespace-pre-wrap">{lead.chatMessage}</blockquote>
           )}
           {lead.chatLink && (
-            <a href={lead.chatLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline">
+            <a href={lead.chatLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-[#111] hover:underline">
               <ExternalLink className="h-3 w-3" />Открыть сообщение в Telegram
             </a>
           )}
@@ -290,13 +291,13 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
       <Block title="План">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Тариф">
-            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={lead.tariffId ?? ""} onChange={e => patch({ tariffId: e.target.value || null })}>
+            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]" value={lead.tariffId ?? ""} onChange={e => patch({ tariffId: e.target.value || null })}>
               <option value="">— не выбран</option>
               {tariffs.filter(t => t.isActive || t.id === lead.tariffId).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
             </select>
           </Field>
           <Field label="Группа после входа">
-            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={lead.targetGroup?.id ?? ""} onChange={e => patch({ targetGroupId: e.target.value || null })}>
+            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]" value={lead.targetGroup?.id ?? ""} onChange={e => patch({ targetGroupId: e.target.value || null })}>
               <option value="">— не выбрана</option>
               {board.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
@@ -306,26 +307,26 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
 
       <Block title="Встреча с основателями">
         <DateTimePicker value={v("meetingAt") ? toMskInputValue(v("meetingAt")!) : ""} onChange={val => setDraft(d => ({ ...d, meetingAt: val || null }))} />
-        <Textarea rows={2} value={v("meetingNote")} onChange={e => setDraft(d => ({ ...d, meetingNote: e.target.value }))} placeholder="Как прошла, что решили" className="text-[12.5px]" />
+        <Textarea rows={2} value={v("meetingNote")} onChange={e => setDraft(d => ({ ...d, meetingNote: e.target.value }))} placeholder="Как прошла, что решили" className="text-[13px]" />
       </Block>
 
       <Block title="Верификация" right={<Verdict value={v("verified")} onChange={val => setDraft(d => ({ ...d, verified: val }))} />}>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Тип">
-            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={v("legalType") ?? ""} onChange={e => setDraft(d => ({ ...d, legalType: e.target.value || null }))}>
+            <select className="w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]" value={v("legalType") ?? ""} onChange={e => setDraft(d => ({ ...d, legalType: e.target.value || null }))}>
               <option value="">—</option>
               {LEGAL.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}
             </select>
           </Field>
-          <Field label="ИНН"><Input value={v("inn") ?? ""} onChange={e => setDraft(d => ({ ...d, inn: e.target.value }))} className="h-8 text-[12.5px]" /></Field>
+          <Field label="ИНН"><Input value={v("inn") ?? ""} onChange={e => setDraft(d => ({ ...d, inn: e.target.value }))} className="h-8 text-[13px]" /></Field>
         </div>
-        <Field label="Название ИП / ООО"><Input value={v("legalName") ?? ""} onChange={e => setDraft(d => ({ ...d, legalName: e.target.value }))} className="h-8 text-[12.5px]" /></Field>
+        <Field label="Название ИП / ООО"><Input value={v("legalName") ?? ""} onChange={e => setDraft(d => ({ ...d, legalName: e.target.value }))} className="h-8 text-[13px]" /></Field>
         <BusinessSources key={`${v("legalName")}:${v("inn")}`} name={v("legalName")} inn={v("inn")} />
         <CompanyCheckPanel key={lead.companyCheckedAt ?? "none"} target={{ leadId: lead.id }} inn={v("inn")} legalType={v("legalType")} legalName={v("legalName")}
           initial={parseCompanyCheck(lead.companyCheck)} checkedAt={lead.companyCheckedAt}
           onChecked={() => (Object.keys(draft).length ? patch(draft) : load())} />
-        <Field label="Реквизиты"><Textarea rows={3} value={v("requisites")} onChange={e => setDraft(d => ({ ...d, requisites: e.target.value }))} placeholder="Р/с, банк, БИК, юр. адрес" className="text-[12.5px] font-mono" /></Field>
-        <Field label="Заметка проверяющего"><Input value={v("verifiedNote")} onChange={e => setDraft(d => ({ ...d, verifiedNote: e.target.value }))} className="h-8 text-[12.5px]" /></Field>
+        <Field label="Реквизиты"><Textarea rows={3} value={v("requisites")} onChange={e => setDraft(d => ({ ...d, requisites: e.target.value }))} placeholder="Р/с, банк, БИК, юр. адрес" className="text-[13px] font-mono" /></Field>
+        <Field label="Заметка проверяющего"><Input value={v("verifiedNote")} onChange={e => setDraft(d => ({ ...d, verifiedNote: e.target.value }))} className="h-8 text-[13px]" /></Field>
       </Block>
 
       {dirty && (
@@ -360,7 +361,7 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
       <Tasks tasks={lead.tasks} leadId={id} onChanged={async () => { await load(); onChanged(); }} admins={board.admins} />
 
       <Block title="Заметки">
-        <Textarea rows={3} defaultValue={lead.notes} onBlur={e => e.target.value !== lead.notes && patch({ notes: e.target.value })} className="text-[12.5px]" placeholder="Сохраняется при потере фокуса" />
+        <Textarea rows={3} defaultValue={lead.notes} onBlur={e => e.target.value !== lead.notes && patch({ notes: e.target.value })} className="text-[13px]" placeholder="Сохраняется при потере фокуса" />
       </Block>
 
       <History logs={lead.stageLogs} onChanged={async () => { await load(); onChanged(); }} />
@@ -435,13 +436,13 @@ function UserBody({ id, card, board, onChanged, onMove, editing, onEditDone }: {
           {!user.telegramId && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">не заходил в бота</span>}
         </div>
         {user.bizField && <p className="text-[12px] text-[#3f3f44]"><span className="text-[#6e6e73]">Направление: </span>{user.bizField}</p>}
-        {user.dialog && <Link href="/dialogs" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><MessageSquare className="h-3 w-3" />Открыть диалог</Link>}
+        {user.dialog && <Link href="/dialogs" className="inline-flex items-center gap-1 text-[12px] text-[#111] hover:underline"><MessageSquare className="h-3 w-3" />Открыть диалог</Link>}
       </Block>
 
       <Block title="Группы">
         <ResidentGroups userId={id} groups={board.groups} selected={user.currentGroups} onChanged={async () => { await load(); await onChanged(); }} compact />
         {user.memberships.filter(m => m.to).length > 0 && (
-          <p className="text-[10.5px] text-[#86868b]">
+          <p className="text-[11px] text-[#86868b]">
             Раньше: {user.memberships.filter(m => m.to).map(m => `${m.group.name} (до ${fmtDate(m.to)})`).join(", ")}
           </p>
         )}
@@ -500,7 +501,7 @@ function Tasks({ tasks, userId, leadId, onChanged, admins }: { tasks: Task[]; us
   const add = async () => {
     if (!title.trim()) return;
     const r = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, userId, leadId, dueAt: due || null }) });
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     setTitle(""); setDue(""); setAdding(false); onChanged();
   };
   const open = tasks.filter(t => !t.doneAt);
@@ -508,11 +509,11 @@ function Tasks({ tasks, userId, leadId, onChanged, admins }: { tasks: Task[]; us
 
   return (
     <Block title={`Задачи${open.length ? ` · ${open.length}` : ""}`} right={
-      <button onClick={() => setAdding(a => !a)} className="text-[11.5px] text-[#111] hover:underline inline-flex items-center gap-1"><Plus className="h-3 w-3" />Добавить</button>
+      <button onClick={() => setAdding(a => !a)} className="text-[12px] text-[#111] hover:underline inline-flex items-center gap-1"><Plus className="h-3 w-3" />Добавить</button>
     }>
       {adding && (
         <div className="flex gap-1.5">
-          <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Что сделать" className="h-8 text-[12.5px]" onKeyDown={e => e.key === "Enter" && add()} />
+          <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Что сделать" className="h-8 text-[13px]" onKeyDown={e => e.key === "Enter" && add()} />
           <input type="date" value={due} onChange={e => setDue(e.target.value)} className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12px]" />
           <Button size="sm" onClick={add} className="h-8">OK</Button>
         </div>
@@ -522,13 +523,13 @@ function Tasks({ tasks, userId, leadId, onChanged, admins }: { tasks: Task[]; us
         {[...open, ...closed].map(t => {
           const overdue = t.dueAt && !t.doneAt && new Date(t.dueAt).getTime() < now;
           return (
-            <li key={t.id} className="flex items-start gap-2 text-[12.5px]">
+            <li key={t.id} className="flex items-start gap-2 text-[13px]">
               <button onClick={() => toggle(t)} className={cn("mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0", t.doneAt ? "bg-[#111] border-[#111] text-white" : "border-black/20 bg-white")}>
                 {t.doneAt && <Check className="h-3 w-3" />}
               </button>
               <div className="min-w-0 flex-1">
                 <p className={cn("leading-tight", t.doneAt ? "line-through text-[#86868b]" : "text-[#333]")}>{t.title}</p>
-                <p className={cn("text-[10.5px]", overdue ? "text-red-600" : "text-[#86868b]")}>
+                <p className={cn("text-[11px]", overdue ? "text-red-600" : "text-[#86868b]")}>
                   {t.forWhom === "resident" ? (t.sentAt ? `бот написал ${fmtDate(t.sentAt)}` : "бот напишет резиденту") : t.assignee?.name ?? (admins.length ? "не назначена" : "")}
                   {t.dueAt && ` · ${fmtDate(t.dueAt)}`}
                 </p>
@@ -569,17 +570,17 @@ function History({ logs, onChanged }: { logs: Log[]; onChanged?: () => void | Pr
       body: JSON.stringify({ createdAt: when, note }),
     });
     setBusy(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     setEditingId("");
     await onChanged?.();
   };
 
   const remove = async (l: Log) => {
-    if (!confirm("Удалить запись из истории? Даты входа и выхода пересчитаются по оставшимся.")) return;
+    if (!await ask("Удалить запись из истории? Даты входа и выхода пересчитаются по оставшимся.")) return;
     setBusy(true);
     const r = await fetch(`/api/pipeline/history/${l.id}`, { method: "DELETE" });
     setBusy(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     await onChanged?.();
   };
 
@@ -590,7 +591,7 @@ function History({ logs, onChanged }: { logs: Log[]; onChanged?: () => void | Pr
           <li key={l.id} className="rounded-[10px] border border-black/[0.08] bg-white/70 p-2 space-y-1.5">
             <div className="flex items-center gap-1.5">
               <Input type="date" value={when} onChange={e => setWhen(e.target.value)} className="h-7 w-[150px] text-[12px]" />
-              <span className="text-[11.5px] text-[#636366] truncate">
+              <span className="text-[12px] text-[#636366] truncate">
                 {l.from !== l.to ? `${stageName(l.from)} → ${stageName(l.to)}` : "запись"}
               </span>
             </div>
@@ -601,7 +602,7 @@ function History({ logs, onChanged }: { logs: Log[]; onChanged?: () => void | Pr
             </div>
           </li>
         ) : (
-          <li key={l.id} className="group text-[11.5px] text-[#3f3f44] flex gap-2 items-start">
+          <li key={l.id} className="group text-[12px] text-[#3f3f44] flex gap-2 items-start">
             <span className="text-[#86868b] shrink-0 w-[92px]">{fmtDateTime(l.createdAt)}</span>
             <span className="min-w-0 flex-1">
               {l.from !== l.to ? <>{stageName(l.from)} → <b className="font-medium text-[#111]">{stageName(l.to)}</b></> : null}
@@ -691,13 +692,13 @@ function NextStep({ step, busy, onClick }: { step: Step | null; busy?: boolean; 
   return (
     <div className="rounded-[12px] bg-[#111] text-white px-3.5 py-3 flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[10.5px] uppercase tracking-wide text-white/50">Следующий шаг</p>
-        {step.hint && <p className="text-[11.5px] text-white/70 mt-0.5 leading-snug">{step.hint}</p>}
+        <p className="text-[11px] uppercase tracking-wide text-white/50">Следующий шаг</p>
+        {step.hint && <p className="text-[12px] text-white/70 mt-0.5 leading-snug">{step.hint}</p>}
       </div>
       {step.href ? (
-        <Link href={step.href} className="shrink-0 h-8 px-3 inline-flex items-center rounded-lg bg-white text-[#111] text-[12.5px] font-medium hover:bg-white/90">{step.label}</Link>
+        <Link href={step.href} className="shrink-0 h-8 px-3 inline-flex items-center rounded-lg bg-white text-[#111] text-[13px] font-medium hover:bg-white/90">{step.label}</Link>
       ) : (
-        <button onClick={onClick} disabled={disabled} className={cn("shrink-0 h-8 px-3 rounded-lg text-[12.5px] font-medium transition-colors", disabled ? "bg-white/15 text-white/40 cursor-not-allowed" : "bg-white text-[#111] hover:bg-white/90")}>
+        <button onClick={onClick} disabled={disabled} className={cn("shrink-0 h-8 px-3 rounded-lg text-[13px] font-medium transition-colors", disabled ? "bg-white/15 text-white/40 cursor-not-allowed" : "bg-white text-[#111] hover:bg-white/90")}>
           {step.label}
         </button>
       )}

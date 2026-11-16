@@ -164,3 +164,36 @@ test("обновление старой базы добавляет колонк
   assert.ok(sectionsFor(admin).includes("analytics"));
   assert.ok(sectionsFor(admin).includes("events"));
 });
+
+test("страница администраторов: «это вы», отметка активности, доступ меняется сразу", async () => {
+  const list = await import("../src/app/api/admins/route");
+  const one = await import("../src/app/api/admins/[id]/route");
+  const events = await import("../src/app/api/events/route");
+
+  // Ассистенту список аккаунтов закрыт
+  assert.equal((await invoke(request("/api/admins", assistantToken), list.GET)).status, 403);
+
+  await db.admin.update({ where: { id: "staff" }, data: { lastSeenAt: null, sectionAccess: '["events"]' } });
+  const res = await invoke(request("/api/admins", rootToken), list.GET);
+  const rows = await res.json() as Array<{ id: string; isMe: boolean; lastSeenAt: string | null; password?: string }>;
+  assert.deepEqual(rows.map(r => [r.id, r.isMe]), [["root", true], ["staff", false]]);
+  assert.ok(rows.every(r => r.password === undefined), "пароль не уходит на страницу");
+
+  // Первый запрос ассистента отмечает активность, повторный в течение 5 минут — не трогает
+  await invoke(request("/api/events", assistantToken), events.GET);
+  await new Promise(r => setTimeout(r, 50));
+  const first = (await db.admin.findUniqueOrThrow({ where: { id: "staff" } })).lastSeenAt;
+  assert.ok(first, "отметка появилась");
+  await invoke(request("/api/events", assistantToken), events.GET);
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal((await db.admin.findUniqueOrThrow({ where: { id: "staff" } })).lastSeenAt?.getTime(), first.getTime());
+
+  // Супер-админ закрывает мероприятия — тот же токен ассистента сразу получает отказ
+  const patch = await invoke(request("/api/admins/staff", rootToken, { sections: ["mastermind"] }), r => one.PATCH(r, { params: Promise.resolve({ id: "staff" }) }));
+  assert.equal(patch.status, 200);
+  assert.equal((await invoke(request("/api/events", assistantToken), events.GET)).status, 403);
+
+  // Себя понизить нельзя
+  const self = await invoke(request("/api/admins/root", rootToken, { role: "assistant" }), r => one.PATCH(r, { params: Promise.resolve({ id: "root" }) }));
+  assert.equal(self.status, 400);
+});

@@ -52,7 +52,7 @@ export function ProofView({
       <div className={compact ? "" : "mt-2"}>
         <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-[8px] px-3 py-2">
           <ImageOff className="h-4 w-4 text-amber-500 shrink-0" />
-          <span className="text-[11.5px] text-amber-800 flex-1">
+          <span className="text-[12px] text-amber-800 flex-1">
             Чек не открывается — файл получен другим ботом, до смены токена
           </span>
           {downloadLink}

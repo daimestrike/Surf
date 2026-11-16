@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { UsersRound, Plus, Pencil, Calendar, Loader2, Search, RefreshCw, Send, UserMinus, MapPin, UserRound, MessageCircle, ChevronDown, Check } from "lucide-react";
+import { UsersRound, Plus, Pencil, Calendar, Loader2, Search, RefreshCw, Send, UserMinus, MapPin, UserRound, MessageCircle, ChevronDown } from "lucide-react";
 import { CardLink, useCards } from "@/components/admin/pipeline/card-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,9 @@ import { ResidentGroups } from "@/components/admin/resident-groups";
 import { ExtendMembership, type MembershipTariff } from "@/components/admin/extend-membership";
 import { GROUP_KINDS, fmtDateTime, reasonOf } from "@/components/admin/pipeline/types";
 import { membershipState, formatUntil, type MembershipState } from "@/lib/membership";
+import { notify, undoable } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
+import { useFocusTarget } from "@/components/admin/focus-target";
 
 interface MemberUser {
   id: string; firstName: string; lastName: string | null; username: string | null; phone: string | null; stage: string;
@@ -74,7 +77,13 @@ export default function ClubGroupsPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [notice, setNotice] = useState("");
+  // ?group=<id> из поиска: снимаем фильтры, раскрываем состав и ведём к карточке
+  const focusGroup = useCallback((id: string) => {
+    setFilter("all"); setSearch("");
+    setExpanded(s => new Set(s).add(id));
+    if (groups?.some(g => g.id === id && !g.isActive)) setShowInactive(true);
+  }, [groups]);
+  useFocusTarget("group", groups !== null, focusGroup);
 
   const load = useCallback(() => Promise.all([fetch("/api/club-groups"), fetch("/api/staff")]).then(async ([g, a]) => {
     if (g.ok) { const d = await g.json(); setGroups(d.groups); setChats(d.chats); }
@@ -87,13 +96,6 @@ export default function ClubGroupsPage() {
       setTariffs(list.filter(t => t.isActive !== false))).catch(() => {});
   }, []);
 
-  // Подсказка после быстрого действия гаснет сама
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(""), 4000);
-    return () => clearTimeout(t);
-  }, [notice]);
-
   const json = (method: string, url: string, body?: unknown) =>
     fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
 
@@ -104,24 +106,25 @@ export default function ClubGroupsPage() {
   };
   const save = async () => {
     const r = editing?.id ? await json("PATCH", `/api/club-groups/${editing.id}`, form) : await json("POST", "/api/club-groups", form);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     setEditing(null); load();
   };
   const refreshMembers = async () => { await load(); await reload(); };
   const add = async (userId: string, groupId: string) => {
     const r = await json("POST", "/api/club-groups/members", { userId, groupId, action: "add" });
-    if (!r.ok) { alert(await reasonOf(r)); return false; }
+    if (!r.ok) { notify(await reasonOf(r)); return false; }
     await refreshMembers();
     setAdding(null);
     return true;
   };
   const remove = async (u: MemberUser, g: Group) => {
     // В другие группы человек остаётся, а выход пишется в историю
-    if (!confirm(`Убрать ${fullName(u)} из группы «${g.name}»? В остальных группах резидент останется.`)) return;
-    const r = await json("POST", "/api/club-groups/members", { userId: u.id, groupId: g.id, action: "remove" });
-    if (!r.ok) { alert(await reasonOf(r)); return; }
-    setNotice(`${fullName(u)} больше не в «${g.name}»`);
-    await refreshMembers();
+    undoable(`${fullName(u)} убран из «${g.name}»`, {
+      url: "/api/club-groups/members", method: "POST", body: { userId: u.id, groupId: g.id, action: "remove" },
+      hide: () => setGroups(list => list && list.map(x => x.id === g.id ? { ...x, memberships: x.memberships.filter(m => m.user.id !== u.id) } : x)),
+      restore: () => { void refreshMembers(); },
+      done: () => { void refreshMembers(); },
+    });
   };
 
   const groupsByUser = useMemo(() => {
@@ -183,16 +186,16 @@ export default function ClubGroupsPage() {
     <div className="space-y-4">
       {/* Заголовок и поиск в одной строке: страница — про список, а не про шапку */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 mr-auto">
-          <UsersRound className="h-4.5 w-4.5 text-[#111]" />
-          <h1 className="font-heading font-bold text-[18px] text-[#111] tracking-[-0.02em]">Группы клуба</h1>
+        <div className="flex items-center gap-2.5 mr-auto">
+          <PageIcon />
+          <h1 className="page-title">Группы клуба</h1>
           <PageHelp title="Группы клуба" description="Мастермайнды, городские и особые группы: кто в какой, кто ведёт, когда встречи." sections={HELP} />
         </div>
         <div className="relative w-full sm:w-[260px] order-last sm:order-none">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Группа или резидент…" className="pl-8 h-8 text-[12.5px]" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Группа или резидент…" className="pl-8 h-8 text-[13px]" />
         </div>
-        <label className="text-[11.5px] text-[#636366] flex items-center gap-1.5"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />выключенные</label>
+        <label className="text-[12px] text-[#636366] flex items-center gap-1.5"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />выключенные</label>
         <Button size="sm" onClick={openNew}><Plus className="h-3.5 w-3.5" />Группа</Button>
       </div>
 
@@ -322,18 +325,13 @@ export default function ClubGroupsPage() {
             const who = fullName(extending);
             setExtending(null);
             await refreshMembers();
-            setNotice(`Членство ${who} обновлено`);
+            notify(`Членство ${who} обновлено`, "success");
           }}
         />
       )}
 
       {adding && <AddMember group={adding} onClose={() => setAdding(null)} onPick={userId => add(userId, adding.id)} />}
 
-      {notice && (
-        <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full bg-[#111] px-4 py-2 text-[12.5px] text-white shadow-lg">
-          <Check className="h-3.5 w-3.5 text-emerald-400" />{notice}
-        </div>
-      )}
     </div>
   );
 }
@@ -350,16 +348,16 @@ function GroupCard({ group: g, full, chatTitle, shown, hidden, onExpand, onAdd, 
   const [next, ...later] = g.events;
 
   return (
-    <div className={`surface min-w-0 overflow-hidden ${!g.isActive ? "opacity-60" : ""}`}>
+    <div data-focus={g.id} className={`surface min-w-0 overflow-hidden ${!g.isActive ? "opacity-60" : ""}`}>
       <div className="p-3.5 sm:p-4 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="break-words text-[15px] font-semibold leading-tight text-[#111]">
               {g.name}
-              {!g.isActive && <span className="ml-2 align-middle text-[10.5px] font-normal rounded bg-black/5 px-1.5 py-0.5 text-[#636366]">выключена</span>}
+              {!g.isActive && <span className="ml-2 align-middle text-[11px] font-normal rounded bg-black/5 px-1.5 py-0.5 text-[#636366]">выключена</span>}
             </h3>
             {/* Всё о группе одной строкой: город, куратор, чат, тег календаря */}
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-[#636366]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#636366]">
               {g.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3 text-[#86868b]" />{g.city}</span>}
               <span className="inline-flex items-center gap-1"><UserRound className="h-3 w-3 text-[#86868b]" />{g.curator?.name ?? <span className="text-[#86868b]">без куратора</span>}</span>
               {chatTitle && <span className="inline-flex items-center gap-1 min-w-0"><MessageCircle className="h-3 w-3 text-[#86868b] shrink-0" /><span className="truncate max-w-[160px]">{chatTitle}</span></span>}
@@ -369,7 +367,7 @@ function GroupCard({ group: g, full, chatTitle, shown, hidden, onExpand, onAdd, 
           <div className="flex shrink-0 items-center gap-1">
             {g.isActive && (
               <button onClick={onAdd} title="Добавить резидента" aria-label={`Добавить в группу ${g.name}`}
-                className="h-7 px-2 rounded-lg flex items-center gap-1 text-[11.5px] font-medium text-[#3f3f44] bg-black/[0.04] hover:bg-black/[0.08] hover:text-[#111]">
+                className="h-7 px-2 rounded-lg flex items-center gap-1 text-[12px] font-medium text-[#3f3f44] bg-black/[0.04] hover:bg-black/[0.08] hover:text-[#111]">
                 <Plus className="h-3.5 w-3.5" />Добавить
               </button>
             )}
@@ -378,7 +376,7 @@ function GroupCard({ group: g, full, chatTitle, shown, hidden, onExpand, onAdd, 
           </div>
         </div>
 
-        {g.description && <p className="text-[11.5px] text-[#4a4a4f] leading-snug line-clamp-2">{g.description}</p>}
+        {g.description && <p className="text-[12px] text-[#4a4a4f] leading-snug line-clamp-2">{g.description}</p>}
 
         {/* Состав одной полосой: зелёный — оплачено, янтарный — истекает, красный — просрочено */}
         {total > 0 && (
@@ -401,7 +399,7 @@ function GroupCard({ group: g, full, chatTitle, shown, hidden, onExpand, onAdd, 
         {next && (
           <div className="flex items-center gap-2 rounded-[10px] bg-black/[0.03] px-2.5 py-1.5">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-[#6e6e73]" />
-            <p className="min-w-0 text-[11.5px] text-[#3f3f44] truncate">
+            <p className="min-w-0 text-[12px] text-[#3f3f44] truncate">
               <span className="font-medium text-[#111]">{fmtDateTime(next.date)}</span> · {next.title}
               {later.length > 0 && <span className="text-[#86868b]"> · ещё {later.length}</span>}
             </p>
@@ -410,7 +408,7 @@ function GroupCard({ group: g, full, chatTitle, shown, hidden, onExpand, onAdd, 
       </div>
 
       {shown.length === 0
-        ? <p className="border-t border-black/[0.04] px-4 py-3 text-[11.5px] text-[#86868b]">Пока никого — нажмите «Добавить»</p>
+        ? <p className="border-t border-black/[0.04] px-4 py-3 text-[12px] text-[#86868b]">Пока никого — нажмите «Добавить»</p>
         : (
           <ul className="border-t border-black/[0.04] divide-y divide-black/[0.04]">
             {shown.map(renderMember)}
@@ -443,12 +441,12 @@ function MemberRow({ m, also, onExtend, onGroups, onRemove }: {
       <div className="min-w-0 flex-1">
         {/* Имя не сокращаем никогда: за ним сюда и приходят. Сжимается сфера */}
         <div className="flex flex-wrap items-baseline gap-x-1.5">
-          <CardLink kind="user" id={m.user.id} title="Открыть карточку" className="text-[12.5px] font-medium text-[#111] hover:underline whitespace-nowrap text-left">
+          <CardLink kind="user" id={m.user.id} title="Открыть карточку" className="text-[13px] font-medium text-[#111] hover:underline whitespace-nowrap text-left">
             {name}
           </CardLink>
           {m.user.bizField && <span className="text-[11px] text-[#6e6e73] truncate min-w-0 flex-1 basis-0">{m.user.bizField}</span>}
         </div>
-        <p className="text-[10.5px] text-[#86868b] truncate">
+        <p className="text-[11px] text-[#86868b] truncate">
           {m.user.paidUntil && state !== "none" && <>до {formatUntil(m.user.paidUntil)}</>}
           {m.user.paidUntil && also.length > 0 && " · "}
           {also.length > 0 && <>также: {also.map(o => o.name).join(", ")}</>}
@@ -456,7 +454,7 @@ function MemberRow({ m, also, onExtend, onGroups, onRemove }: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {m.user.stage === "onboarding" && <span className="text-[9.5px] rounded-full bg-teal-50 text-teal-700 px-1.5 py-px">внедрение</span>}
+        {m.user.stage === "onboarding" && <span className="text-[10px] rounded-full bg-teal-50 text-teal-700 px-1.5 py-px">внедрение</span>}
         <MembershipBadge paidUntil={m.user.paidUntil} />
 
         <div className={`flex items-center gap-0.5 ${urgent ? "" : "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100"} transition-opacity`}>
@@ -464,7 +462,7 @@ function MemberRow({ m, also, onExtend, onGroups, onRemove }: {
             onClick={onExtend}
             title="Продлить членство"
             aria-label={`Продлить членство: ${name}`}
-            className={`h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors ${
+            className={`h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[12px] font-medium transition-colors ${
               urgent ? "bg-[#111] text-white hover:bg-black" : "text-[#4a4a4f] hover:bg-black/[0.06] hover:text-[#111]"
             }`}
           >
@@ -522,14 +520,14 @@ function AddMember({ group, onClose, onPick }: { group: Group; onClose: () => vo
     <Modal open onClose={onClose} title={`В группу «${group.name}»`}>
       <div className="space-y-3">
         <ResidentPicker residents={list} value={picked} onChange={id => setPicked(id)} autoFocus />
-        <p className="text-[11.5px] text-[#6e6e73]">
+        <p className="text-[12px] text-[#6e6e73]">
           Резидент останется во всех своих группах. Здесь добавится ещё одна.
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" disabled={saving} onClick={onClose}>Отмена</Button>
           <Button size="sm" disabled={!picked || saving} onClick={async () => {
             setSaving(true);
-            try { await onPick(picked); } catch { alert("Не удалось добавить резидента — попробуйте ещё раз."); }
+            try { await onPick(picked); } catch { notify("Не удалось добавить резидента — попробуйте ещё раз."); }
             finally { setSaving(false); }
           }}>{saving ? "Добавление…" : "Добавить"}</Button>
         </div>

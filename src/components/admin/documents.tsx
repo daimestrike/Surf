@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal } from "@/components/ui/modal";
 import { fmtDateTime, reasonOf } from "@/components/admin/pipeline/types";
+import { notify, ask, undoable } from "@/components/ui/feedback";
 
 export type DocKind = "contract" | "invoice";
 
@@ -19,14 +20,14 @@ export function DocRow({ label, file, sentAt, busy, onUpload, onSend, onDelete, 
     <div className="rounded-[10px] border border-black/[0.06] bg-white/60 px-3 py-2 space-y-1">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[12.5px] font-medium text-[#111]">{label}</p>
+          <p className="text-[13px] font-medium text-[#111]">{label}</p>
           {file
             ? <a href={`/api/documents/${file}`} target="_blank" rel="noreferrer" className="text-[11px] text-[#3f3f44] hover:underline truncate block">{file}</a>
             : <p className="text-[11px] text-[#86868b]">файл не загружен</p>}
-          {sentAt && <p className="text-[10.5px] text-emerald-700">отправлен {fmtDateTime(sentAt)}</p>}
+          {sentAt && <p className="text-[11px] text-emerald-700">отправлен {fmtDateTime(sentAt)}</p>}
         </div>
         {!readOnly && <div className="flex gap-1 shrink-0">
-          <label className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white/80 text-[11.5px] cursor-pointer hover:bg-white">
+          <label className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white/80 text-[12px] cursor-pointer hover:bg-white">
             <Upload className="h-3 w-3" />{file ? "Заменить" : "Загрузить"}
             <input type="file" className="hidden" accept=".pdf,.doc,.docx,.jpg,.png" onChange={e => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ""; }} />
           </label>
@@ -34,7 +35,7 @@ export function DocRow({ label, file, sentAt, busy, onUpload, onSend, onDelete, 
           {file && <Button size="sm" variant="ghost" disabled={busy} onClick={onDelete} className="h-7 w-7 px-0"><Trash2 className="h-3 w-3" /></Button>}
         </div>}
       </div>
-      {!readOnly && hint && <p className="text-[10.5px] text-[#86868b]">{hint}</p>}
+      {!readOnly && hint && <p className="text-[11px] text-[#86868b]">{hint}</p>}
     </div>
   );
 }
@@ -119,7 +120,7 @@ export function DocumentsArchive({ target, hasTelegram, onChanged }: {
   };
 
   const send = async (d: ArchiveDoc) => {
-    if (!confirm(`Отправить «${d.title}» человеку в Telegram?`)) return;
+    if (!await ask(`Отправить «${d.title}» человеку в Telegram?`)) return;
     setBusy(d.id); setError("");
     const r = await fetch(`/api/card-documents/${d.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send" }) });
     setBusy("");
@@ -128,32 +129,32 @@ export function DocumentsArchive({ target, hasTelegram, onChanged }: {
   };
 
   const remove = async (d: ArchiveDoc) => {
-    if (!confirm(`Удалить «${d.title}» из архива?`)) return;
-    setBusy(d.id);
-    const r = await fetch(`/api/card-documents/${d.id}`, { method: "DELETE" });
-    setBusy("");
-    if (!r.ok) { setError(await reasonOf(r)); return; }
-    await done();
+    undoable(`«${d.title}» удалён из архива`, {
+      url: `/api/card-documents/${d.id}`,
+      hide: () => setDocs(list => list && list.filter(x => x.id !== d.id)),
+      restore: () => { void load(); },
+      done: () => { void onChanged?.(); },
+    });
   };
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <select value={kind} onChange={e => setKind(e.target.value)} aria-label="Вид документа"
-          className="h-7 rounded-lg border border-black/10 bg-white/80 px-2 text-[11.5px]">
+          className="h-7 rounded-lg border border-black/10 bg-white/80 px-2 text-[12px]">
           {KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
         </select>
-        <label className={`h-7 px-2.5 inline-flex items-center gap-1 rounded-lg bg-[#111] text-white text-[11.5px] cursor-pointer hover:bg-[#222] ${busy === "upload" ? "opacity-50 pointer-events-none" : ""}`}>
+        <label className={`h-7 px-2.5 inline-flex items-center gap-1 rounded-lg bg-[#111] text-white text-[12px] cursor-pointer hover:bg-[#222] ${busy === "upload" ? "opacity-50 pointer-events-none" : ""}`}>
           <Upload className="h-3 w-3" />{busy === "upload" ? "Загружаем…" : "Добавить файл"}
           <input type="file" multiple className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
             onChange={e => { upload(e.target.files); e.target.value = ""; }} />
         </label>
-        <span className="text-[10.5px] text-[#86868b]">PDF, Word, Excel, фото · до 20 МБ</span>
+        <span className="text-[11px] text-[#86868b]">PDF, Word, Excel, фото · до 20 МБ</span>
       </div>
 
-      {error && <p role="alert" className="text-[11.5px] text-red-600">{error}</p>}
-      {!docs && !error && <p className="text-[11.5px] text-[#86868b]">Загрузка…</p>}
-      {docs?.length === 0 && <p className="text-[11.5px] text-[#86868b]">Документов пока нет</p>}
+      {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
+      {!docs && !error && <p className="text-[12px] text-[#86868b]">Загрузка…</p>}
+      {docs?.length === 0 && <p className="text-[12px] text-[#86868b]">Документов пока нет</p>}
 
       {docs && docs.length > 0 && (
         <ul className="divide-y divide-black/[0.05] rounded-[10px] border border-black/[0.06] bg-white/60">
@@ -162,13 +163,13 @@ export function DocumentsArchive({ target, hasTelegram, onChanged }: {
               <span className={`mt-0.5 shrink-0 rounded px-1.5 py-px text-[10px] font-medium ${KIND_TONE[d.kind] ?? KIND_TONE.other}`}>{kindLabel(d.kind)}</span>
               <div className="min-w-0 flex-1">
                 <a href={`/api/documents/${d.file}?name=${encodeURIComponent(d.originalName || d.title)}`} target="_blank" rel="noreferrer"
-                  className="block text-[12.5px] font-medium text-[#111] hover:underline truncate">{d.title}</a>
-                <p className="text-[10.5px] text-[#86868b] truncate">
+                  className="block text-[13px] font-medium text-[#111] hover:underline truncate">{d.title}</a>
+                <p className="text-[11px] text-[#86868b] truncate">
                   {fmtDateTime(d.createdAt)}{d.uploadedBy ? ` · ${d.uploadedBy}` : ""}{d.size ? ` · ${fmtSize(d.size)}` : ""}
                   {d.leadId && "userId" in target ? " · из заявки" : ""}
                 </p>
                 {d.note && <p className="text-[11px] text-[#4a4a4f] whitespace-pre-wrap break-words">{d.note}</p>}
-                {d.sentAt && <p className="text-[10.5px] text-emerald-700">отправлен в Telegram {fmtDateTime(d.sentAt)}</p>}
+                {d.sentAt && <p className="text-[11px] text-emerald-700">отправлен в Telegram {fmtDateTime(d.sentAt)}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100">
                 {hasTelegram && (
@@ -185,7 +186,7 @@ export function DocumentsArchive({ target, hasTelegram, onChanged }: {
         </ul>
       )}
       {!hasTelegram && docs && docs.length > 0 && (
-        <p className="text-[10.5px] text-[#86868b]">Человек не заходил в бота — документы хранятся здесь, отправить их можно будет после подключения.</p>
+        <p className="text-[11px] text-[#86868b]">Человек не заходил в бота — документы хранятся здесь, отправить их можно будет после подключения.</p>
       )}
 
       {editing && <EditDoc doc={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await done(); }} />}
@@ -203,7 +204,7 @@ function EditDoc({ doc, onClose, onSaved }: { doc: ArchiveDoc; onClose: () => vo
     setBusy(true);
     const r = await fetch(`/api/card-documents/${doc.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, kind, note }) });
     setBusy(false);
-    if (!r.ok) { alert(await reasonOf(r)); return; }
+    if (!r.ok) { notify(await reasonOf(r)); return; }
     onSaved();
   };
 

@@ -8,6 +8,7 @@ import { taskScope } from "@/lib/tasks";
 import { listStaff } from "@/lib/staff";
 import { isPaying } from "@/lib/resident-state";
 import { mineWhere, visibleWhere } from "@/lib/task-board";
+import { upcomingBirthdays } from "@/lib/birthday-list";
 
 export async function GET() {
   const sectionDenied = await denyUnlessSection("dashboard");
@@ -169,6 +170,7 @@ export async function GET() {
   ]);
 
   const allowed = (key: import("@/lib/section-access").SectionKey) => session.sections.includes(key);
+  const birthdays = allowed("users") ? await upcomingBirthdays(14, now) : null;
   return NextResponse.json({
     /** Резиденты — те, у кого членство оплачено на сегодня; остальные — в «всего» */
     payingResidents: allowed("users") ? clubUsers.filter(u => isPaying(u, now)).length : 0,
@@ -185,6 +187,9 @@ export async function GET() {
     coffeeWaiting: allowed("coffee") ? coffeeWaiting : 0,
     membershipDue: allowed("users") ? membershipDue : [],
     membershipDueCount: allowed("users") ? membershipDueCount : 0,
+    birthdays: birthdays?.list ?? [],
+    // null — раздел «Резиденты» закрыт: блок не показываем вовсе
+    birthdaysKnown: birthdays ? birthdays.withBirthday : null,
     adminName: admin?.name ?? "",
     // Задачи — в своём блоке с галочкой «готово»: во входящих они бы повторялись.
     // Остальное — только из разделов, открытых сотруднику

@@ -42,6 +42,8 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "BotSettings", column: "catcherSheetSyncedAt", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetSyncedAt" DATETIME` },
   { table: "BotSettings", column: "catcherSheetError", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetError" TEXT NOT NULL DEFAULT ''` },
   { table: "BotSettings", column: "catcherSheetLockUntil", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetLockUntil" DATETIME` },
+  { table: "User", column: "birthday", ddl: `ALTER TABLE "User" ADD COLUMN "birthday" TEXT` },
+  { table: "Admin", column: "lastSeenAt", ddl: `ALTER TABLE "Admin" ADD COLUMN "lastSeenAt" DATETIME` },
   { table: "Lead", column: "sheetHash", ddl: `ALTER TABLE "Lead" ADD COLUMN "sheetHash" TEXT` },
 ];
 
@@ -264,6 +266,16 @@ const TABLES: Array<{ table: string; ddl: string[] }> = [
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 )`, `CREATE INDEX IF NOT EXISTS "FinanceAdvice_createdAt_idx" ON "FinanceAdvice"("createdAt")`] },
+  // Шаблоны ответов в диалогах
+  { table: "ReplyTemplate", ddl: [`CREATE TABLE IF NOT EXISTS "ReplyTemplate" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "title" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "uses" INTEGER NOT NULL DEFAULT 0,
+    "createdBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`] },
 ];
 
 let done: Promise<void> | null = null;

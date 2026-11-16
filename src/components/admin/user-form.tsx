@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BusinessSources } from "@/components/admin/business-sources";
 import { ChevronRight } from "lucide-react";
+import { notify } from "@/components/ui/feedback";
+import { parseBirthday, formatBirthday, birthdayInput, daysUntilBirthday, turningAge, whenText, yearsText } from "@/lib/birthday";
 
 /**
  * Форма резидента.
@@ -30,6 +32,8 @@ export interface UserFormValues {
   joinedAt: string;
   /** Стадия нужна форме, чтобы понять, можно ли править дату выхода */
   stage: string;
+  /** День рождения как его набирают: «12.03.1985» или «12.03». Разбирает сервер */
+  birthday: string;
 }
 
 export const emptyUserForm: UserFormValues = {
@@ -37,7 +41,7 @@ export const emptyUserForm: UserFormValues = {
   isStaff: false, isModerator: false,
   bizField: "", bizDescription: "", about: "", internalNote: "",
   legalType: "", legalName: "", inn: "", requisites: "",
-  joinedAt: "", stage: "active",
+  joinedAt: "", stage: "active", birthday: "",
 };
 
 /** Значения формы по карточке из базы — поля там nullable, в форме всегда строки */
@@ -52,6 +56,7 @@ export function userFormValues(u: Partial<Record<string, string | boolean | null
     about: str(u.about), internalNote: str(u.internalNote),
     legalType: str(u.legalType), legalName: str(u.legalName), inn: str(u.inn), requisites: str(u.requisites),
     joinedAt: dateInput(u.joinedAt), stage: str(u.stage) || "active",
+    birthday: birthdayInput(str(u.birthday)),
   };
 }
 
@@ -125,7 +130,7 @@ export function UserForm({
     });
     setSaving(false);
     // Форму не закрываем при ошибке — иначе введённое пропадёт
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     onSaved(await res.json());
   };
 
@@ -158,6 +163,8 @@ export function UserForm({
           <Input value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} required={req} placeholder={placeholder} />
         </div>
       ))}
+
+      <BirthdayField value={form.birthday} onChange={birthday => setForm({ ...form, birthday })} />
 
       {/* ── Анкета: по ней ИИ подбирает пары в Квантум Кофе ── */}
       <Fold
@@ -230,7 +237,7 @@ export function UserForm({
           <select
             value={form.legalType}
             onChange={e => setForm({ ...form, legalType: e.target.value })}
-            className="h-9 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]"
+            className="h-9 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]"
           >
             <option value="">Тип не указан</option>
             <option value="ip">ИП</option>
@@ -238,9 +245,9 @@ export function UserForm({
             <option value="self_employed">Самозанятый</option>
             <option value="none">Физлицо</option>
           </select>
-          <Input value={form.inn} onChange={e => setForm({ ...form, inn: e.target.value })} placeholder="ИНН" className="text-[12.5px]" />
+          <Input value={form.inn} onChange={e => setForm({ ...form, inn: e.target.value })} placeholder="ИНН" className="text-[13px]" />
         </div>
-        <Input value={form.legalName} onChange={e => setForm({ ...form, legalName: e.target.value })} placeholder="Название ИП / ООО" className="text-[12.5px]" />
+        <Input value={form.legalName} onChange={e => setForm({ ...form, legalName: e.target.value })} placeholder="Название ИП / ООО" className="text-[13px]" />
         <Textarea value={form.requisites} onChange={e => setForm({ ...form, requisites: e.target.value })} rows={3} placeholder="Р/с, банк, БИК, юр. адрес" className="text-[12px] font-mono resize-none" />
       </Fold>
 
@@ -309,5 +316,28 @@ export function UserForm({
         <Button type="submit" size="sm" disabled={saving}>{saving ? "Сохранение…" : "Сохранить"}</Button>
       </div>
     </form>
+  );
+}
+
+/** День рождения: свободный ввод, под полем — как панель его поняла */
+function BirthdayField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const parsed = value.trim() ? parseBirthday(value) : null;
+  const days = parsed ? daysUntilBirthday(parsed) : null;
+  const age = parsed ? turningAge(parsed) : null;
+  return (
+    <div className="sm:col-span-2">
+      <label className="text-[11px] font-medium text-[#636366] block mb-1">День рождения</label>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Input value={value} onChange={e => onChange(e.target.value)} placeholder="12.03.1985 или 12.03" className="sm:max-w-[200px]" inputMode="numeric" />
+        {value.trim() && (parsed ? (
+          <span className="text-[12px] text-[#3f3f44]">
+            🎂 {formatBirthday(parsed)}
+            {days !== null && <span className="text-[#6e6e73]"> · {whenText(days)}{age ? `, исполнится ${yearsText(age)}` : ""}</span>}
+          </span>
+        ) : (
+          <span className="text-[12px] text-amber-700">Не понимаю дату — напишите как 12.03.1985</span>
+        ))}
+      </div>
+    </div>
   );
 }
