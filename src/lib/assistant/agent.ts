@@ -24,7 +24,23 @@ import { NAV_TOOLS, WRITE_TOOLS } from "./tools-write";
 import { PAGES, canOpen, pageByKey, pageOfPath } from "./pages";
 import type { AssistantReply, ChatTurn, Nav, Proposal, Step, Tool, Who } from "./types";
 
-export const TOOLS: Tool[] = [...READ_TOOLS, ...NAV_TOOLS, ...WRITE_TOOLS];
+const TOOL_SECTIONS: Record<string, import("@/lib/section-access").SectionKey> = {
+  today: "dashboard", list_tasks: "tasks", get_task: "tasks", open_task: "tasks",
+  create_task: "tasks", update_task: "tasks", comment_task: "tasks",
+  list_events: "events", get_event: "events", create_event: "events", update_event: "events",
+  register_to_event: "events", add_event_guest: "events",
+  create_resident: "users", update_resident: "users", move_stage: "pipeline", assign_person: "pipeline",
+  create_article: "knowledge", create_broadcast: "broadcasts", reply_dialog: "dialogs",
+  pipeline_overview: "pipeline", expiring_memberships: "users", recent_dialogs: "dialogs", club_numbers: "analytics",
+};
+export const TOOLS: Tool[] = [...READ_TOOLS, ...NAV_TOOLS, ...WRITE_TOOLS].map(tool => ({
+  ...tool,
+  deny: (who: Who) => {
+    const section = TOOL_SECTIONS[tool.name];
+    if (section && !who.sections.includes(section)) return "Доступ к разделу закрыт супер-администратором";
+    return tool.deny?.(who) ?? null;
+  },
+}));
 export const toolByName = (name: string) => TOOLS.find(t => t.name === name);
 
 const MAX_ROUNDS = 6;
@@ -126,12 +142,12 @@ function calendar(now: Date): string {
 }
 
 /** Что сейчас открыто у сотрудника — чтобы «его», «это мероприятие» что-то значили */
-async function whereNow(path: string): Promise<string> {
+async function whereNow(path: string, who: Who): Promise<string> {
   const url = new URL(path || "/", "http://panel.local");
   const page = pageOfPath(url.pathname);
   const parts = [`страница «${page?.label ?? url.pathname}» (${url.pathname})`];
   const card = /^(lead|user):(.+)$/.exec(url.searchParams.get("card") ?? "") ?? (url.pathname.match(/^\/users\/([^/]+)$/) ? ["", "user", url.pathname.split("/")[2]] : null);
-  if (card) {
+  if (card && (who.sections.includes(card[1] === "user" ? "users" : "pipeline"))) {
     const [, kind, id] = card;
     const row = kind === "user"
       ? await prisma.user.findUnique({ where: { id }, select: { firstName: true, lastName: true } })
@@ -163,7 +179,7 @@ async function systemPrompt(who: Who, c: Classification, tools: Tool[], path: st
 
   return `Ты — ИИ-ассистент панели управления закрытого бизнес-клуба «Квантум». С тобой работает сотрудник клуба: ${who.name}, ${who.superAdmin ? "супер-админ (видит и может всё)" : `ассистент${who.analytics ? ", аналитика открыта" : ""}`}.
 Сейчас ${formatMsk(now, { weekday: "long" })} по Москве. Календарь: ${calendar(now)}.
-Где сотрудник: ${await whereNow(path)}.
+Где сотрудник: ${await whereNow(path, who)}.
 
 Классификатор понял запрос так: намерение — ${c.intent} («${INTENTS[c.intent]}», уверенность ${Math.round(c.intentConfidence * 100)}%), раздел — ${sections}. Это подсказка: если по смыслу иначе — делай по смыслу.
 

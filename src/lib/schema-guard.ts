@@ -11,6 +11,7 @@ import { prisma } from "./prisma";
  * Только добавление с значением по умолчанию: существующие данные не меняются.
  */
 const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
+  { table: "Admin", column: "sectionAccess", ddl: `ALTER TABLE "Admin" ADD COLUMN "sectionAccess" TEXT` },
   { table: "User", column: "isModerator", ddl: `ALTER TABLE "User" ADD COLUMN "isModerator" BOOLEAN NOT NULL DEFAULT false` },
   { table: "MastermindMeeting", column: "endDate", ddl: `ALTER TABLE "MastermindMeeting" ADD COLUMN "endDate" DATETIME` },
   { table: "Admin", column: "seenRelease", ddl: `ALTER TABLE "Admin" ADD COLUMN "seenRelease" TEXT NOT NULL DEFAULT ''` },

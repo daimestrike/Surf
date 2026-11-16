@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { staffSelect, staffRef } from "@/lib/staff";
 
 /**
@@ -12,6 +12,8 @@ import { staffSelect, staffRef } from "@/lib/staff";
  * пользуются форма и бот, и лишние связи там ни к чему.
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -25,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       stageLogs: { orderBy: { createdAt: "desc" }, take: 30 },
       tasks: { orderBy: [{ doneAt: "asc" }, { dueAt: "asc" }], include: { assignee: { select: staffSelect } } },
       networkingProfile: true,
-      registrations: { include: { event: true }, orderBy: { createdAt: "desc" } },
+      registrations: { where: session.sections.includes("events") ? {} : { id: "__no_access__" }, include: { event: true }, orderBy: { createdAt: "desc" } },
       payments: { orderBy: { createdAt: "desc" } },
       membershipLogs: { include: { tariff: true }, orderBy: { createdAt: "desc" } },
       leads: { include: { tariff: true }, orderBy: { createdAt: "desc" } },
@@ -67,7 +69,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   ].sort((x, y) => +new Date(y.createdAt) - +new Date(x.createdAt));
 
   // Оба списка уже слиты в `coffee` — наружу отдаём только его
-  const rest = { ...user, coffeeAsA: undefined, coffeeAsB: undefined };
+  const rest = { ...user, coffeeAsA: undefined, coffeeAsB: undefined, dialogs: undefined,
+    memberships: session.sections.includes("club_groups") ? user.memberships : [],
+    stageLogs: session.sections.includes("pipeline") ? user.stageLogs : [],
+    leads: session.sections.includes("pipeline") ? user.leads : [],
+    networkingProfile: session.sections.includes("coffee") ? user.networkingProfile : null,
+  };
   const dialog = user.dialogs[0] ?? null;
 
   // У резидента может быть несколько незакрытых периодов в разных группах.
@@ -76,12 +83,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return NextResponse.json({
     ...rest,
     assignee: staffRef(user.assignee),
-    tasks: user.tasks.map((t) => ({ ...t, assignee: staffRef(t.assignee) })),
-    coffee,
-    groups,
-    currentGroups,
-    currentGroup: currentGroups[0] ?? null,
+    tasks: (session.sections.includes("tasks") ? user.tasks : []).map((t) => ({ ...t, assignee: staffRef(t.assignee) })),
+    coffee: session.sections.includes("coffee") ? coffee : [],
+    groups: session.sections.includes("groups") ? groups : [],
+    currentGroups: session.sections.includes("club_groups") ? currentGroups : [],
+    currentGroup: session.sections.includes("club_groups") ? currentGroups[0] ?? null : null,
     // Сообщения приходят от новых к старым — в ленте их разворачивает страница
-    dialog: dialog ? { id: dialog.id, status: dialog.status, messages: dialog.messages } : null,
+    dialog: session.sections.includes("dialogs") && dialog ? { id: dialog.id, status: dialog.status, messages: dialog.messages } : null,
   });
 }

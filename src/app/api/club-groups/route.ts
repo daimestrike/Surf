@@ -1,12 +1,14 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { staffSelect, staffRef } from "@/lib/staff";
 
 const KINDS = ["mastermind", "city", "special"];
 
 /** Группы клуба с составом */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("club_groups");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -27,6 +29,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("club_groups");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => ({}));

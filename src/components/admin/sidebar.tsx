@@ -11,6 +11,8 @@ import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
 import { openWhatsNew } from "@/components/admin/whats-new";
 import { sectionOf } from "@/lib/nav-sections";
+import { useSectionAccess } from "@/components/admin/role-context";
+import { canAccessPath, firstSectionHref, type SectionKey } from "@/lib/section-access";
 
 /**
  * Разделы только для супер-админа — ассистенту их не показываем. Деньги
@@ -55,11 +57,16 @@ type NavItem = { href: string; label: string; icon: React.ElementType };
 const isItem = (n: (typeof nav)[number]): n is NavItem => "href" in n;
 
 /** Пункты меню, доступные этому сотруднику. Аналитику открывает супер-админ */
-function visibleNav(role?: string, analytics?: boolean) {
-  return nav.filter(n => {
+function visibleNav(role: string, sections: SectionKey[]) {
+  const visible = nav.filter(n => {
     if (!isItem(n)) return true;
-    if (n.href === "/analytics") return role === "super_admin" || analytics === true;
-    return role === "super_admin" || !SUPER_ADMIN_ONLY.includes(n.href);
+    return role === "super_admin" || (!SUPER_ADMIN_ONLY.includes(n.href) && canAccessPath(n.href, sections));
+  });
+  return visible.filter((item, index) => {
+    if (isItem(item)) return true;
+    const next = visible.slice(index + 1);
+    const end = next.findIndex(n => !isItem(n));
+    return next.slice(0, end < 0 ? next.length : end).some(isItem);
   });
 }
 
@@ -148,9 +155,10 @@ async function logout() {
   window.location.href = "/login";
 }
 
-export function Sidebar({ role, analytics }: { role?: string; analytics?: boolean } = {}) {
+export function Sidebar() {
+  const { role, sections } = useSectionAccess();
   const path = useActivePath();
-  const sections = bySection(visibleNav(role, analytics));
+  const groups = bySection(visibleNav(role, sections));
   const { closed: closedSections, toggle: toggleSection } = useClosedSections();
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -183,7 +191,7 @@ export function Sidebar({ role, analytics }: { role?: string; analytics?: boolea
       )}
     >
       {/* Logo */}
-      <Link href="/dashboard" className={cn(
+      <Link href={firstSectionHref(sections)} className={cn(
         "flex items-center gap-2.5 border-b border-black/[0.06] flex-shrink-0 hover:bg-black/[0.03] transition-colors",
         collapsed ? "h-14 justify-center px-0" : "h-14 px-4"
       )}>
@@ -199,7 +207,7 @@ export function Sidebar({ role, analytics }: { role?: string; analytics?: boolea
 
       {/* Nav */}
       <nav className={cn("flex-1 py-2 overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
-        {sections.map((g, gi) => {
+        {groups.map((g, gi) => {
           // В узком меню только иконки: заголовков нет, сворачивать нечего — видно всё
           const isClosed = !collapsed && closedSections.includes(g.section);
           const shown = isClosed ? g.items.filter(n => path.startsWith(n.href)) : g.items;
@@ -277,8 +285,9 @@ export function Sidebar({ role, analytics }: { role?: string; analytics?: boolea
 }
 
 /* Mobile top bar — separate component */
-export function MobileTopBar({ role, analytics }: { role?: string; analytics?: boolean } = {}) {
-  const sections = bySection(visibleNav(role, analytics));
+export function MobileTopBar() {
+  const { role, sections } = useSectionAccess();
+  const groups = bySection(visibleNav(role, sections));
   const { closed: closedSections, toggle: toggleSection } = useClosedSections();
   const [open, setOpen] = useState(false);
   const path = useActivePath();
@@ -286,7 +295,7 @@ export function MobileTopBar({ role, analytics }: { role?: string; analytics?: b
   return (
     <>
       <div className="app-mobile-nav lg:hidden fixed top-0 inset-x-0 z-40 h-12 flex items-center px-4 gap-3 backdrop-blur-xl border-b border-black/[0.06]">
-        <Link href="/dashboard" className="flex items-center gap-2 flex-1 min-w-0">
+        <Link href={firstSectionHref(sections)} className="flex items-center gap-2 flex-1 min-w-0">
           <div className="w-6 h-6 rounded-[7px] overflow-hidden bg-black flex items-center justify-center shrink-0">
             <img src="https://s3.twcstorage.ru/5e559db6-b49dc67b-2ab0-4413-9567-c6e34e6a5bd4/favicon.png.webp" alt="Квантум" className="w-full h-full object-cover mix-blend-lighten" />
           </div>
@@ -302,7 +311,7 @@ export function MobileTopBar({ role, analytics }: { role?: string; analytics?: b
           <div className="lg:hidden fixed inset-0 z-30 mt-12 bg-black/20 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <nav className="app-mobile-nav lg:hidden fixed top-12 left-0 bottom-0 z-40 w-56 backdrop-blur-2xl border-r border-black/[0.06] flex flex-col py-2 px-2">
             <div className="flex-1 overflow-y-auto">
-              {sections.map((g, gi) => {
+              {groups.map((g, gi) => {
                 const isClosed = closedSections.includes(g.section);
                 const shown = isClosed ? g.items.filter(n => path.startsWith(n.href)) : g.items;
                 return (

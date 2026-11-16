@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { canAccessPath } from "@/lib/section-access";
 import { prisma } from "@/lib/prisma";
 import { buildInbox } from "@/lib/inbox";
 import { listStaff } from "@/lib/staff";
@@ -47,7 +48,8 @@ const search = read({
   args: `{ "query": "Петров" | "логистика" | "+7900…", "kinds"?: ["resident","lead","event","task"] }`,
   schema: z.object({ query: z.string().trim().min(1).max(100), kinds: z.array(z.enum(["resident", "lead", "event", "task"])).optional() }),
   async run({ query, kinds }, who) {
-    const want = (k: string) => !kinds?.length || kinds.includes(k as never);
+    const scopes = { resident: "users", lead: "pipeline", event: "events", task: "tasks" } as const;
+    const want = (k: keyof typeof scopes) => who.sections.includes(scopes[k]) && (!kinds?.length || kinds.includes(k as never));
     const hit = matcher(query.replace(/^@/, ""));
     const digits = digitsOf(query);
     const byPhone = (p: string | null) => digits.length >= 6 && !!p && p.includes(digits);
@@ -103,7 +105,8 @@ const getPerson = read({
   about: "Карточка резидента (kind=user) или заявки (kind=lead): стадия, членство, контакты, анкета, группы, записи, открытые задачи",
   args: `{ "kind": "user" | "lead", "id": "…" }`,
   schema: z.object({ kind: z.enum(["user", "lead"]), id: z.string().min(1) }),
-  async run({ kind, id }) {
+  async run({ kind, id }, who) {
+    if (!who.sections.includes(kind === "user" ? "users" : "pipeline")) return { error: "Доступ к карточке закрыт" };
     const openTasks = (where: object) => prisma.task.findMany({ where: { ...where, doneAt: null, forWhom: "manager" }, select: { id: true, title: true, dueAt: true }, orderBy: { dueAt: "asc" }, take: 5 });
     if (kind === "user") {
       const u = await prisma.user.findUnique({
@@ -121,9 +124,9 @@ const getPerson = read({
         stage: columnLabel(userColumn(u)), membership: u.isStaff ? null : membershipLabel(u.paidUntil), tariff: u.tariff?.title ?? null,
         assignee: u.assignee ? name(u.assignee) : "общий менеджер", joinedAt: day(u.joinedAt), status: u.status,
         bizField: u.bizField, bizDescription: cut(u.bizDescription), about: cut(u.about), notes: cut(u.notes), internalNote: cut(u.internalNote),
-        groups: u.memberships.map(m => m.group.name),
-        events: u.registrations.map(r => ({ id: r.event.id, title: r.event.title, date: when(r.event.date), status: r.status, attended: r.attended })),
-        openTasks: (await openTasks({ userId: u.id })).map(t => ({ id: t.id, title: t.title, due: when(t.dueAt) })),
+        groups: (who.sections.includes("club_groups") ? u.memberships : []).map(m => m.group.name),
+        events: (who.sections.includes("events") ? u.registrations : []).map(r => ({ id: r.event.id, title: r.event.title, date: when(r.event.date), status: r.status, attended: r.attended })),
+        openTasks: (who.sections.includes("tasks") ? await openTasks({ userId: u.id }) : []).map(t => ({ id: t.id, title: t.title, due: when(t.dueAt) })),
       };
     }
     const l = await prisma.lead.findUnique({
@@ -137,7 +140,7 @@ const getPerson = read({
       assignee: l.assignee ? name(l.assignee) : "общий менеджер", source: l.source, request: l.request, city: l.city, role: l.role,
       meetingAt: when(l.meetingAt), verified: l.verified, legalType: l.legalType, inn: l.inn, targetGroup: l.targetGroup?.name ?? null,
       notes: cut(l.notes), createdAt: day(l.createdAt), residentId: l.userId,
-      openTasks: (await openTasks({ leadId: l.id })).map(t => ({ id: t.id, title: t.title, due: when(t.dueAt) })),
+      openTasks: (who.sections.includes("tasks") ? await openTasks({ leadId: l.id }) : []).map(t => ({ id: t.id, title: t.title, due: when(t.dueAt) })),
     };
   },
 });
@@ -147,8 +150,8 @@ const today = read({
   about: "Что горит сегодня — те же входящие, что на странице «Сегодня»: просрочки, чеки, истекающие членства, встречи",
   args: "{}",
   schema: z.object({}),
-  async run() {
-    const items = await buildInbox();
+  async run(_, who) {
+    const items = (await buildInbox()).filter(i => canAccessPath(i.href ?? (i.card?.kind === "lead" ? "/pipeline" : i.card?.kind === "user" ? "/users" : undefined), who.sections, who.superAdmin));
     return items.slice(0, 20).map(i => ({ tone: i.tone, title: i.title, sub: i.sub, card: i.card ? `${i.card.kind}:${i.card.id}` : undefined, href: i.href }));
   },
 });
@@ -287,7 +290,10 @@ const options = read({
   about: "Справочники с id: категории мероприятий, разделы базы знаний, боты, причины отказа и выхода, группы клуба, стадии воронки, доски задач",
   args: `{ "kind": ${OPTION_KINDS.map(k => `"${k}"`).join(" | ")} }`,
   schema: z.object({ kind: z.enum(OPTION_KINDS) }),
-  async run({ kind }) {
+  async run({ kind }, who) {
+    const sections: Record<string, import("@/lib/section-access").SectionKey> = { event_categories: "events", knowledge_categories: "knowledge", club_groups: "club_groups", pipeline_stages: "pipeline", task_boards: "tasks", reasons: "pipeline" };
+    if (sections[kind] && !who.sections.includes(sections[kind])) return { error: "Доступ к справочнику закрыт" };
+    if (kind === "bots" && !who.superAdmin) return { error: "Справочник ботов доступен супер-администратору" };
     switch (kind) {
       case "event_categories": return (await prisma.eventCategory.findMany({ orderBy: { name: "asc" } })).map(c => c.name);
       case "knowledge_categories": return (await prisma.knowledgeCategory.findMany({ orderBy: { order: "asc" }, include: { _count: { select: { articles: true } } } })).map(c => ({ id: c.id, name: c.name, parentId: c.parentId, articles: c._count.articles }));

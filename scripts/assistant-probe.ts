@@ -1,5 +1,6 @@
 /** Ручная проверка ассистента без браузера, без автопилота: node --env-file=.env --import tsx scripts/assistant-probe.ts "запрос" */
 import { runAssistant } from "../src/lib/assistant/agent";
+import { sectionsFor } from "../src/lib/section-access";
 import { prisma } from "../src/lib/prisma";
 import { ensureSchema } from "../src/lib/schema-guard";
 
@@ -9,7 +10,7 @@ async function main() {
   const role = process.env.ROLE === "assistant" ? "assistant" : "super_admin";
   const admin = await prisma.admin.findFirst({ where: { role } });
   if (!admin) throw new Error(`нет аккаунта с ролью ${role}`);
-  const who = { id: admin.id, email: admin.email, role: admin.role, name: admin.name, superAdmin: role === "super_admin", analytics: role === "super_admin" || admin.canSeeAnalytics };
+  const who = { id: admin.id, email: admin.email, role: admin.role, name: admin.name, superAdmin: role === "super_admin", analytics: role === "super_admin" || admin.canSeeAnalytics, sections: sectionsFor(admin) };
   for (const message of process.argv.slice(2)) {
     const t = Date.now();
     const r = await runAssistant({ who, message, history: [], path: "/dashboard",

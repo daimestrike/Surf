@@ -1,6 +1,6 @@
+import { denyUnlessSection, denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { buildRevenue, monthKey, SOURCE_LABELS, type RevenueSource } from "@/lib/revenue";
 import { periodFromParams } from "@/lib/analytics-period";
 
@@ -11,13 +11,18 @@ import { periodFromParams } from "@/lib/analytics-period";
  * запись — поправилась и аналитика, отдельных «отчётных» цифр нет.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 
   // ?months=6 или ?from=…&to=… — тот же период, что и у остальной аналитики
   const period = periodFromParams(req.nextUrl.searchParams);
   if ("error" in period) return NextResponse.json({ error: period.error }, { status: 400 });
-  const { months, since: from, until: to } = period;
+  const { months, since: from, until } = period;
+  // Не дальше сегодняшнего дня: оплаты за будущие мероприятия ещё не выручка —
+  // так же считает общая аналитика, и итоги вкладок совпадают
+  const to = until > new Date() ? new Date(Date.now() + 1) : until;
 
   const { entries, receivables } = await buildRevenue(from, to);
   const sources = Object.keys(SOURCE_LABELS) as RevenueSource[];
@@ -49,6 +54,8 @@ export async function GET(req: NextRequest) {
  * своих разделах: там правка задним числом ломала бы сверку с банком.
  */
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   // Смотреть выручку может тот, кому открыта аналитика; менять суммы — только супер-админ
   const denied = await denyUnlessSuperAdmin("Правка выручки");
   if (denied) return denied;

@@ -1,11 +1,13 @@
+import { denyUnlessSection, getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { getNextRun, parseMskInput } from "@/lib/broadcast-engine";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
@@ -23,6 +25,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
@@ -95,6 +99,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessSuperAdmin("Удаление рассылок");
   if (denied) return denied;
   const { id } = await params;

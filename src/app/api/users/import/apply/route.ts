@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { makeInviteCode } from "@/lib/invite";
 import type { ParsedPerson } from "@/lib/import-parse";
 
@@ -19,6 +19,8 @@ const fill = (value: string | null | undefined, current: string | null) =>
   value && !current ? { value } : null;
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

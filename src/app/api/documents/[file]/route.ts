@@ -1,7 +1,7 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { readFile, stat } from "fs/promises";
 import path from "path";
-import { getSession } from "@/lib/auth";
 import { uploadPath } from "@/lib/uploads";
 
 const MIME: Record<string, string> = {
@@ -16,6 +16,8 @@ const MIME: Record<string, string> = {
 
 /** Отдаёт договор или счёт из хранилища — только сотрудникам панели */
 export async function GET(_: NextRequest, { params }: { params: Promise<{ file: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { file } = await params;

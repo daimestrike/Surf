@@ -625,6 +625,8 @@ test("finance HTTP handlers reject missing cookies and read-only staff cannot mu
   assert.equal((await invoke(request, () => summary.GET(request))).status, 401);
   const creation = new NextRequest("https://wbsurf.example.invalid/api/finance/invoices", { method: "POST", body: "{}" });
   assert.equal((await invoke(creation, () => invoices.POST(creation))).status, 401);
+  await prisma.admin.create({ data: { id: "staff", email: "staff@example.invalid", name: "Staff", role: "assistant", password: "test" } });
+  await prisma.admin.create({ data: { id: "admin", email: "admin@example.invalid", name: "Admin", role: "super_admin", password: "test" } });
   const token = await signToken({ id: "staff", email: "staff@example.invalid", role: "assistant" });
   const forbidden = new NextRequest("https://wbsurf.example.invalid/api/finance/invoices", { method: "POST", body: "{}", headers: { Cookie: `admin_token=${token}` } });
   assert.equal((await invoke(forbidden, () => invoices.POST(forbidden))).status, 403);

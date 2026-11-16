@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { applyBulk, parseBulkAction, MAX_BULK } from "@/lib/bulk-users";
 
 /** Массовое действие над выбранными в списке резидентами. Логика — в lib/bulk-users */
 export async function POST(req: NextRequest) {
+  // Массовые действия — тот же раздел «Резиденты»: закрыт он — закрыты и они
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

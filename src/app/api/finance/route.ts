@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
+import { invoiceWhere, transactionWhere as buildTransactionWhere } from "@/lib/finance/filters";
 import { financeSession, financeResponseError } from "@/lib/finance/api";
 import { financeConnections } from "@/lib/finance/sync";
 import { paymentState, moscowDate } from "@/lib/finance/domain";
@@ -14,14 +14,8 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, Math.min(10000, Number(q.get("page")) || 1));
     const transactionPage = Math.floor(Math.max(1, Math.min(10000, Number(q.get("transactionPage")) || 1)));
     const transactionFilter = q.get("transactions") || "all";
-    const transactionWhere: Prisma.BankTransactionWhereInput = {
-      ...(transactionFilter === "ignored" ? { ignored: true } : transactionFilter === "unmatched" ? { ignored: false, allocations: { none: {} } } : {}),
-      ...(userId ? { allocations: { some: { invoice: { userId } } } } : {}),
-    };
-    const where = { ...(userId ? { userId } : {}),
-      ...(filter === "archive" ? { archived: true } : filter === "all" ? {} : { archived: false }),
-      ...(filter === "unpaid" ? { status: { in: ["unpaid", "partial"] } } : filter === "paid" ? { status: { in: ["paid", "overpaid"] } } :
-        filter === "unlinked" ? { userId: null } : {}) };
+    const transactionWhere = buildTransactionWhere(userId, transactionFilter);
+    const where = invoiceWhere(userId, filter);
     const [invoices, total, amounts, transactions, unmatchedCount, residents, runs, connections, tariffs, transactionTotal] = await Promise.all([
       prisma.invoice.findMany({ where, include: { user: { select: { id: true, firstName: true, lastName: true } },
         allocations: { include: { transaction: true } } }, orderBy: { issuedAt: "desc" }, take: 50, skip: (Math.floor(page) - 1) * 50 }),

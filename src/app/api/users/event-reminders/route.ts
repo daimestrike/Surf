@@ -1,11 +1,13 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 
 const select = { id: true, firstName: true, lastName: true, username: true, phone: true, bizField: true, eventRemindersOff: true } as const;
 
 /** Кому из резидентов бот напоминает о мероприятиях — список с индивидуальными выключателями */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const users = await prisma.user.findMany({
@@ -18,6 +20,8 @@ export async function GET() {
 
 /** PATCH { id, off } — выключить или включить напоминания одному резиденту */
 export async function PATCH(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json().catch(() => ({}));

@@ -1,5 +1,5 @@
+import { denyUnlessSection, denyUnlessAnalytics } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { denyUnlessAnalytics } from "@/lib/auth";
 import { buildAnalytics } from "@/lib/analytics";
 import { periodFromParams } from "@/lib/analytics-period";
 
@@ -8,6 +8,8 @@ import { periodFromParams } from "@/lib/analytics-period";
  * ?from=2026-01-01&to=2026-03-31 — любые даты. Расчёт — в lib/analytics.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("analytics");
+  if (sectionDenied) return sectionDenied;
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 

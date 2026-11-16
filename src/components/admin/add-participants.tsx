@@ -78,7 +78,7 @@ export function AddParticipants({
     setSource("club");
     setGuest(emptyGuest);
     setLoading(true);
-    fetch("/api/users")
+    fetch("/api/events/residents")
       .then(r => (r.ok ? r.json() : []))
       .then((data: Resident[]) => setResidents(Array.isArray(data) ? data : []))
       .catch(() => setResidents([]))

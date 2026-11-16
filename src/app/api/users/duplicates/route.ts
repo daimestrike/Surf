@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { mergeUsers } from "@/lib/merge-users";
 import { findDuplicateGroups, loadDupCards } from "@/lib/duplicates";
 
@@ -9,6 +9,8 @@ import { findDuplicateGroups, loadDupCards } from "@/lib/duplicates";
  * Как выбираем — в lib/duplicates.
  */
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ markedDuplicates: [], potentialDuplicates: [] });
@@ -26,6 +28,8 @@ export async function GET() {
 
 /** Объединить дубли: оставить одного, удалить второго */
 export async function POST(req: Request) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

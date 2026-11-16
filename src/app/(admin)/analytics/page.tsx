@@ -2,11 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useCanAccess } from "@/components/admin/role-context";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
 import { BarChart3, Loader2 } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
-import { Stat, Bars, HBars, Funnel, Panel, SERIES } from "@/components/admin/charts";
+import { Stat, Bars, HBars, Panel, SERIES } from "@/components/admin/charts";
 import { cn } from "@/lib/utils";
+import { AnalyticsPeriod, EngagementTab, MethodologyTab, AnalyticsSummary } from "@/components/admin/analytics-detail";
+import type { EngagementReport } from "@/lib/analytics/engagement";
 import { RevenueTab } from "@/components/admin/revenue-tab";
 import { FinanceTab } from "@/components/admin/finance-tab";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
@@ -16,7 +20,7 @@ import { Download } from "lucide-react";
 
 interface P { label: string; value: number }
 interface Data {
-  months: number;
+  months: number; detail: EngagementReport;
   from: string; to: string; custom: boolean;
   residents: {
     paying: number; total: number; onboarding: number; active: number; expiring: number; expired: number; noMembership: number; left: number;
@@ -26,12 +30,12 @@ interface Data {
   };
   retention: Array<{ label: string; cohort: number; kept: number; pct: number }>;
   funnel: {
-    total: number; paid: number; rejected: number; inProgress: number; conversion: number; avgDaysToPaid: number | null;
+    total: number; paid: number; rejected: number; inProgress: number; conversion: number; avgDaysToPaid: number | null; datedPayments: number; undatedPayments: number;
     steps: P[]; byStage: P[]; leadsByMonth: P[]; paidByMonth: P[];
     bySource: Array<P & { paid: number }>; byRequest: P[]; byRole: P[]; byCity: P[]; rejectReasons: P[]; dropOffStep: P[];
   };
   events: {
-    count: number; upcoming: number; registrations: number; avgPerEvent: number; attendance: number | null; markedShare: number; revenue: number; engaged: number;
+    count: number; upcoming: number; registrations: number; avgPerEvent: number; attendance: number | null; markedShare: number; revenue: number; engaged: number | null;
     byMonth: Array<{ label: string; events: number; participants: number; came: number }>;
     byCategory: Array<P & { participants: number; attendance: number | null }>;
     rows: Array<{ id: string; title: string; date: string; category: string; registered: number; guests: number; seats: number; fill: number | null; marked: number; came: number; attendance: number | null; revenue: number }>;
@@ -52,12 +56,15 @@ interface Data {
 
 const TABS = [
   { key: "overview", label: "Обзор" },
+  { key: "engagement", label: "Вовлечённость" },
   { key: "revenue", label: "Выручка" },
   // Расходы с зарплатами — только супер-админу, даже если аналитика открыта
   { key: "finance", label: "Финансы и расходы", superOnly: true },
   { key: "funnel", label: "Воронка" },
   { key: "events", label: "Мероприятия" },
   { key: "residents", label: "Резиденты и группы" },
+  { key: "methodology", label: "Как считаем" },
+  { key: "summary", label: "Итог" },
 ] as const;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "Europe/Moscow" });
@@ -106,6 +113,7 @@ export default function AnalyticsPage() {
       {loadError && <p className="text-[12px] text-red-600">{loadError}</p>}
       {d && <p className="text-[11.5px] text-[#6e6e73] -mt-2">Период: {fmtDate(d.from)} — {fmtDate(d.to)}. Текущие состояния (сколько в клубе, у кого истекает) — на сегодня.</p>}
 
+      {d && <AnalyticsPeriod report={d.detail} />}
       <div className="flex gap-1 border-b border-black/[0.06] overflow-x-auto">
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)} className={cn("px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0", tab === t.key ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#6e6e73] hover:text-[#111]")}>{t.label}</button>
@@ -114,6 +122,9 @@ export default function AnalyticsPage() {
 
       {!d ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div> : (
         <>
+          {tab === "engagement" && <EngagementTab report={d.detail} />}
+          {tab === "methodology" && <MethodologyTab />}
+          {tab === "summary" && <AnalyticsSummary report={d.detail} money={d.money} residents={d.residents} events={d.events} />}
           {tab === "overview" && <Overview d={d} onRevenue={() => setTab("revenue")} />}
           {tab === "revenue" && <RevenueTab query={query} />}
           {tab === "finance" && superAdmin && <FinanceTab query={query} />}
@@ -134,13 +145,13 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
         {/* Резиденты — те, кто платит; все остальные в клубе — в подсказке */}
         <Stat label="Резиденты · платят" value={r.paying} tone="good" hint={`всего в клубе ${r.total} · ${r.onboarding} на внедрении`} />
         <Stat label="Истекает / просрочено" value={r.expiring + r.expired} tone={r.expired > 0 ? "bad" : r.expiring > 0 ? "warn" : undefined} hint={`${r.expired} уже просрочено`} />
-        <Stat label="Вошли за период" value={r.joinedInPeriod} tone="good" hint={`вышли: ${r.leftInPeriod}`} />
+        <Stat label="Новые карточки за период" value={r.joinedInPeriod} tone="good" hint={`вышли: ${r.leftInPeriod}`} />
         <Stat label="Конверсия заявок" value={d.funnel.conversion} suffix="%" hint={`${d.funnel.paid} из ${d.funnel.total} заявок`} />
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Stat label="Мероприятий" value={d.events.count} hint={`впереди ещё ${d.events.upcoming}`} />
         <Stat label="Посещаемость" value={d.events.attendance} suffix="%" hint={d.events.markedShare < 100 ? `отмечено ${d.events.markedShare}% участников` : "по отметкам «был»"} />
-        <Stat label="Вовлечённость" value={d.events.engaged} suffix="%" hint="резидентов были хотя бы на одном" />
+        <Stat label="Вовлечены · все люди" value={d.detail.segments[0].engagement.percent} suffix="%" hint={`${d.detail.segments[0].engaged} из ${d.detail.segments[0].total} · все виды действий`} />
         {/* Сумма всех источников — та же, что во вкладке «Выручка»; клик ведёт туда */}
         <button onClick={onRevenue} className="text-left" title="Развернуть выручку">
           <Stat
@@ -157,8 +168,8 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <Panel title="Движение резидентов" hint="Вошли и вышли по месяцам">
-          <Bars series={[{ name: "Вошли", data: r.joinedByMonth }, { name: "Вышли", data: r.leftByMonth, color: SERIES[1] }]} />
+        <Panel title="Новые карточки и выходы" hint="Создание карточки не равно вступлению или оплате">
+          <Bars series={[{ name: "Созданы карточки", data: r.joinedByMonth }, { name: "Вышли", data: r.leftByMonth, color: SERIES[1] }]} />
         </Panel>
         <Panel title="Заявки и оплаты" hint="Новые заявки в боте продаж и подтверждённые оплаты">
           <Bars series={[{ name: "Заявки", data: d.funnel.leadsByMonth }, { name: "Оплатили", data: d.funnel.paidByMonth, color: SERIES[2] }]} />
@@ -196,7 +207,7 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
           </div>
           <Bars series={[{ name: "Знакомств", data: d.coffee.byMonth, color: SERIES[2] }]} height={100} />
         </Panel>
-        <Panel title="Риск оттока" hint="Не были на мероприятиях 90 дней и не писали боту 60 дней">
+        <Panel title="Риск оттока" hint="Нет отмеченных посещений 90 дней и входящих сообщений 60 дней; это повод проверить, а не вывод об уходе">
           {r.atRisk.length === 0 ? <p className="text-[12px] text-[#a1a1a6]">Таких нет</p> : (
             <ul className="space-y-1 max-h-[220px] overflow-y-auto">
               {r.atRisk.map(u => (
@@ -221,11 +232,12 @@ function FunnelTab({ d }: { d: Data }) {
         <Stat label="Заявок за период" value={f.total} hint={`в работе ${f.inProgress}`} />
         <Stat label="Оплатили" value={f.paid} tone="good" />
         <Stat label="Конверсия" value={f.conversion} suffix="%" />
-        <Stat label="Дней до оплаты" value={f.avgDaysToPaid} hint="в среднем от первого касания" />
+        <Stat label="Дней до оплаты" value={f.avgDaysToPaid} hint={`от создания заявки до подтверждения оплаты · с датой ${f.datedPayments}, без даты ${f.undatedPayments}`} />
       </div>
       <div className="grid lg:grid-cols-2 gap-4">
-        <Panel title="Воронка по шагам" hint="Сколько заявок дошли хотя бы до шага">
-          <Funnel steps={f.steps} />
+        <Panel title="Зафиксированные этапы заявок" hint="Текущий статус или явная запись в журнале; пропущенные стадии не достраиваются.">
+          <div className="space-y-2 text-[12px]">{f.steps.map(step => <div key={step.label} className="flex justify-between gap-3 border-b border-black/[0.04] py-1"><span>{step.label}</span><span className="tabular-nums">{step.value} из {f.total} · {f.total ? `${Math.round(step.value / f.total * 100)}%` : "—"}</span></div>)}</div>
+          <p className="text-[11px] text-[#6e6e73]">Этапы могут пропускаться, поэтому строки не обязаны последовательно уменьшаться. Здесь считаются записи заявок. Уникальные люди и конверсия после вовлечения — на вкладке «Вовлечённость».</p>
         </Panel>
         <Panel title="Сейчас на стадиях" hint="Все незакрытые заявки, вне периода">
           <HBars data={f.byStage} />
@@ -253,8 +265,13 @@ function FunnelTab({ d }: { d: Data }) {
 
 function EventsTab({ d }: { d: Data }) {
   const e = d.events;
+  const canAccess = useCanAccess();
   return (
     <div className="space-y-4">
+      {/* Подробный разбор каждого мероприятия — в самом разделе «Мероприятия» */}
+      {canAccess("/events") && (
+        <Link href="/events?view=analytics" className="inline-flex text-[12.5px] text-[#111] underline underline-offset-2">Подробная аналитика по каждому мероприятию →</Link>
+      )}
       <AttendanceReport />
       <p className="pt-2 text-[11px] uppercase tracking-wide text-[#86868b] font-medium">Динамика за выбранные сверху месяцы</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -329,10 +346,10 @@ function ResidentsTab({ d }: { d: Data }) {
         <Stat label="Просрочено" value={r.expired} tone={r.expired ? "bad" : undefined} hint={`${r.noMembership} без срока`} />
       </div>
       <div className="grid lg:grid-cols-2 gap-4">
-        <Panel title="Численность клуба" hint="Резидентов в клубе на конец месяца">
+        <Panel title="Численность клуба" hint="Оценка по дате вступления, а без неё — по дате создания карточки">
           <Bars series={[{ name: "В клубе", data: r.inClubByMonth, color: SERIES[2] }]} />
         </Panel>
-        <Panel title="Удержание по когортам" hint="Из вошедших в месяц — сколько всё ещё в клубе">
+        <Panel title="Удержание по когортам" hint="Из карточек, созданных в месяц, — сколько сейчас не на этапе «Вышел». Это не D30-удержание.">
           <div className="space-y-1.5">
             {d.retention.map(c => (
               <div key={c.label} className="grid grid-cols-[72px_minmax(0,1fr)_96px] gap-3 items-center text-[12px]">
@@ -381,6 +398,6 @@ function ResidentsTab({ d }: { d: Data }) {
 const HELP = [
   { icon: "📅", title: "Период", body: "Переключатель сверху задаёт окно для всего, что «за период»: заявки, вошедшие, мероприятия, деньги. Текущие состояния — сколько в клубе, у кого истекает — от периода не зависят." },
   { icon: "✅", title: "Посещаемость", body: "Считается по отметкам «был / не пришёл», которые ставятся в карточке прошедшего мероприятия в разделе «Мероприятия». Пока отметок нет — показывается прочерк, а не ноль." },
-  { icon: "🧭", title: "Воронка", body: "Шаги считаются по журналу переходов: заявка, дошедшая до договора, засчитывается и на всех шагах до него. Конверсия — доля оплативших среди заявок, созданных за период." },
-  { icon: "📉", title: "Удержание и риск", body: "Когорта — все, кто вошёл в месяц; удержание — доля тех, кто не вышел. В риске оттока — те, кто 90 дней не был на мероприятиях и 60 дней не писал боту." },
+  { icon: "🧭", title: "Воронка", body: "Этапы считаются по явным записям журнала и текущим статусам. Пропущенные этапы не достраиваются. Во вкладке «Воронка» считаются заявки, во вкладке «Вовлечённость» — уникальные люди. Формулы доступны в «Как считаем»." },
+  { icon: "📉", title: "Удержание и риск", body: "Когорта — карточки, созданные в месяц; удержание здесь — доля тех, кто сейчас не вышел из клуба, без выравнивания возраста когорт. Список для внимания: нет отмеченных посещений 90 дней и входящих сообщений 60 дней. Это эвристика, а не доказательство ухода." },
 ];

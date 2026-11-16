@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { storeUpload, defaultTitle, isDocKind, DocumentError, unlinkIfOrphan } from "@/lib/documents";
 
@@ -12,6 +12,8 @@ import { storeUpload, defaultTitle, isDocKind, DocumentError, unlinkIfOrphan } f
  * POST multipart {userId|leadId, kind, title?, note?, file} — загрузка.
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -27,6 +29,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

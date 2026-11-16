@@ -66,7 +66,7 @@ export default function LoginPage() {
     });
     const data = await res.json();
     if (res.ok) {
-      router.push("/dashboard");
+      router.push("/");
     } else {
       setError(data.error || "Ошибка входа");
       setLoading(false);

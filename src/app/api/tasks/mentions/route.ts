@@ -1,6 +1,7 @@
+import { denyUnlessSection, getSession, canSeeAnalytics } from "@/lib/auth";
+import { canAccessPath } from "@/lib/section-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, canSeeAnalytics } from "@/lib/auth";
 import { statRefs } from "@/lib/task-stats";
 import { STATIC_REFS, matchesQuery, refMatches, type RefOption } from "@/lib/task-refs";
 
@@ -15,6 +16,8 @@ const name = (p: { firstName: string; lastName: string | null }) => `${p.firstNa
  * регистра, и «Ива» не находил «иван». Записей — сотни, это дёшево
  */
 export async function GET(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 60);
@@ -54,5 +57,5 @@ export async function GET(req: NextRequest) {
     ...meetings.filter(m => hit(m.title)).slice(0, 5).map(m => ({ kind: "mastermind" as const, label: m.title, href: "/mastermind", hint: day(m.date) })),
     ...broadcasts.filter(b => hit(b.name)).slice(0, 5).map(b => ({ kind: "broadcast" as const, label: b.name, href: "/broadcasts" })),
   ];
-  return NextResponse.json(out.slice(0, 40));
+  return NextResponse.json(out.filter(item => canAccessPath(item.href, session.sections, session.role === "super_admin")).slice(0, 40));
 }

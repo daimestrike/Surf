@@ -1,14 +1,16 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { ownedVideo } from "@/lib/video-notes";
 import { NextRequest, NextResponse } from "next/server";
 import { validateImages } from "@/lib/broadcast-images";
 import { isUploadedImage } from "@/lib/uploads";
 import { isHttpUrl } from "@/lib/user-input";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { getNextRun, parseMskInput, executeBroadcast } from "@/lib/broadcast-engine";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
 
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -24,6 +26,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const sectionDenied = await denyUnlessSection("broadcasts");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

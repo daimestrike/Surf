@@ -1,6 +1,7 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
+import { canAccessPath } from "@/lib/section-access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { EXPIRING_SOON_DAYS } from "@/lib/membership";
 import { buildInbox } from "@/lib/inbox";
 import { taskScope } from "@/lib/tasks";
@@ -9,6 +10,8 @@ import { isPaying } from "@/lib/resident-state";
 import { mineWhere, visibleWhere } from "@/lib/task-board";
 
 export async function GET() {
+  const sectionDenied = await denyUnlessSection("dashboard");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -165,28 +168,31 @@ export async function GET() {
     buildInbox(now),
   ]);
 
+  const allowed = (key: import("@/lib/section-access").SectionKey) => session.sections.includes(key);
   return NextResponse.json({
     /** Резиденты — те, у кого членство оплачено на сегодня; остальные — в «всего» */
-    payingResidents: clubUsers.filter(u => isPaying(u, now)).length,
-    clubTotal: clubUsers.length,
-    upcomingRegistrations,
-    upcomingEventsCount,
-    upcomingEvents,
-    needsManagerDialogs,
-    recentRegistrations,
-    recentDialogs,
-    recentUsers,
-    broadcasts,
-    leadsWaiting,
-    coffeeWaiting,
-    membershipDue,
-    membershipDueCount,
+    payingResidents: allowed("users") ? clubUsers.filter(u => isPaying(u, now)).length : 0,
+    clubTotal: allowed("users") ? clubUsers.length : 0,
+    upcomingRegistrations: allowed("events") ? upcomingRegistrations : 0,
+    upcomingEventsCount: allowed("events") ? upcomingEventsCount : 0,
+    upcomingEvents: allowed("events") ? upcomingEvents : [],
+    needsManagerDialogs: allowed("dialogs") ? needsManagerDialogs : 0,
+    recentRegistrations: allowed("events") ? recentRegistrations : [],
+    recentDialogs: allowed("dialogs") ? recentDialogs : [],
+    recentUsers: allowed("users") ? recentUsers : [],
+    broadcasts: allowed("broadcasts") ? broadcasts : [],
+    leadsWaiting: allowed("pipeline") ? leadsWaiting : 0,
+    coffeeWaiting: allowed("coffee") ? coffeeWaiting : 0,
+    membershipDue: allowed("users") ? membershipDue : [],
+    membershipDueCount: allowed("users") ? membershipDueCount : 0,
     adminName: admin?.name ?? "",
-    // Задачи — в своём блоке с галочкой «готово»: во входящих они бы повторялись
-    inbox: inbox.filter(i => !i.key.startsWith("task:")),
-    pipeline,
-    tasks,
-    expiredCount,
+    // Задачи — в своём блоке с галочкой «готово»: во входящих они бы повторялись.
+    // Остальное — только из разделов, открытых сотруднику
+    inbox: inbox.filter(i => !i.key.startsWith("task:")
+      && canAccessPath(i.href ?? (i.card?.kind === "lead" ? "/pipeline" : i.card?.kind === "user" ? "/users" : undefined), session.sections, session.role === "super_admin")),
+    pipeline: allowed("pipeline") ? pipeline : {},
+    tasks: allowed("tasks") ? tasks : [],
+    expiredCount: allowed("users") ? expiredCount : 0,
     staff: scope.all ? staff.map(st => ({ id: st.id, name: st.name })) : [],
     /** Ассистент без привязки — подсказать, а не показывать пустую таблицу */
     taskScope: { all: scope.all, linked: Boolean(scope.staff) },

@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { parseUntilInput } from "@/lib/membership";
 import { extendMembership } from "@/lib/membership-ops";
 
@@ -17,6 +17,8 @@ async function adminName(id: string): Promise<string> {
  * при досрочном продлении не должны сгорать. Просроченное — от сегодня.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -50,6 +52,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
  * ошибки. Пустая дата снимает членство.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("users");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

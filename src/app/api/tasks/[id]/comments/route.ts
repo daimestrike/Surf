@@ -1,6 +1,6 @@
+import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { adminNameOf } from "@/lib/admin-name";
 import { taskScope } from "@/lib/tasks";
 import { addMembers, canTouch, mentionedStaff, notifyMentioned } from "@/lib/task-board";
@@ -11,6 +11,8 @@ import { saveTaskFiles, TaskFileError } from "@/lib/task-files";
  * Упомянутые сотрудники становятся участниками и получают сообщение в Telegram
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const sectionDenied = await denyUnlessSection("tasks");
+  if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
