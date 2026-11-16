@@ -14,15 +14,10 @@ import { useMusicPlayer } from "@/components/admin/music-context";
 import { PageHelp } from "@/components/ui/page-help";
 import { CardLink, useCards } from "@/components/admin/pipeline/card-provider";
 import { useNow } from "@/components/admin/pipeline/types";
-import { Inbox } from "lucide-react";
+import { QuickActions, GroupedInbox, TasksCard, type InboxItem, type DashTask } from "@/components/admin/dashboard-widgets";
 import { GoogleCalendarView, type GoogleEvent } from "@/components/admin/google-calendar-view";
 import { UPTIME_STATUS_URL, type UptimeStatus } from "@/lib/uptime";
 import { pickPainting, paintingUrl, type Painting } from "@/lib/paintings";
-
-interface InboxItem {
-  key: string; tone: "critical" | "warn" | "info"; title: string; sub: string;
-  card?: { kind: "lead" | "user"; id: string }; href?: string;
-}
 
 interface DashboardData {
   inbox: InboxItem[];
@@ -68,7 +63,9 @@ interface DashboardData {
   }>;
   adminName: string;
   pipeline?: PipelineStats;
-  tasksByStaff?: StaffTasks[];
+  tasks?: DashTask[];
+  staff?: Array<{ id: string; name: string }>;
+  expiredCount?: number;
   taskScope?: { all: boolean; linked: boolean };
 }
 
@@ -76,7 +73,6 @@ interface PipelineStats {
   newWeek: number; inWork: number; approved: number; awaitingPayment: number;
   paidWeek: number; rejectedWeek: number; onboarding: number;
 }
-interface StaffTasks { id: string | null; name: string; open: number; overdue: number }
 
 
 const BROADCAST_ICON: Record<string, React.ElementType> = {
@@ -177,6 +173,8 @@ export default function DashboardPage() {
   const { track: currentTrack, isPlaying, progress, togglePlay, prev: prevTrack, next: nextTrack, seekTo } = useMusicPlayer();
   // Действие в карточке (подтвердили чек, закрыли задачу) сразу убирает строку из входящих
   const { version } = useCards();
+  // Задачу закрыли или добавили на самом дашборде — перечитать
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -224,7 +222,7 @@ export default function DashboardPage() {
 
     return () => { clearInterval(t); clearInterval(c); clearInterval(u); };
      
-  }, [version]);
+  }, [version, tick]);
 
 
   if (!data) return error ? (
@@ -321,7 +319,7 @@ export default function DashboardPage() {
       <div className="space-y-3">
         <div className="flex justify-end items-center gap-2">
           {!playerVisible && (
-            <button onClick={() => setPlayerVisible(true)} className="text-[11px] text-[#bbb] hover:text-[#111] transition-colors" title="Показать плеер">
+            <button onClick={() => setPlayerVisible(true)} className="text-[11px] text-[#86868b] hover:text-[#111] transition-colors" title="Показать плеер">
               🎵
             </button>
           )}
@@ -329,7 +327,7 @@ export default function DashboardPage() {
             href="/guide.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] font-medium text-[#999] hover:text-[#111] transition-colors border border-[#e8e8e8] hover:border-[#111] rounded-full px-3 py-1"
+            className="text-[11px] font-medium text-[#6e6e73] hover:text-[#111] transition-colors border border-[#e8e8e8] hover:border-[#111] rounded-full px-3 py-1"
           >
             Инструкция
           </a>
@@ -337,10 +335,11 @@ export default function DashboardPage() {
             title="Дашборд"
             description="Рабочий стол на сегодня: сначала то, что ждёт решения, затем цифры воронки, задачи сотрудников и ближайшие продления."
             sections={[
-              { icon: "📥", title: "Требует действия", body: "Под плитками — всё, что ждёт менеджера: чеки, встречи, верификации, неотправленные счета, задачи, продления. Клик по строке открывает карточку прямо здесь." },
+              { icon: "⚡", title: "Быстрые действия", body: "Поиск человека по имени, @нику или телефону — карточка откроется прямо здесь. Кнопки заводят резидента, задачу, мероприятие, рассылку. «Продлить просроченных» открывает список должников: отметьте всех и продлите разом." },
+              { icon: "📥", title: "Требует действия", body: "Что ждёт менеджера: чеки, встречи, верификации, неотправленные счета, диалоги. Однотипное — просроченное членство, заявки без движения — собрано в одну строку с числом; стрелка разворачивает список, кнопка ведёт туда, где это делается разом." },
+              { icon: "✅", title: "Задачи", body: "Просроченные, на сегодня и на неделю. Кружок слева — «готово». Новую задачу можно добавить строкой сверху: срок и кому. Супер-админ переключает «Все» / «Мои»." },
               { icon: "🟡", title: "Плитки", body: "Ждут ответа — диалоги, где резидент написал и ждёт менеджера. Пары на решение — Квантум Кофе подобрал пары, но знакомства не отправлены. Эти две желтеют, когда есть чем заняться. Резидентов — те, у кого членство оплачено на сегодня; под числом — сколько всего людей в клубе, включая не заведших членство и должников. Записей — на будущие мероприятия." },
               { icon: "📈", title: "Воронка", body: "Сколько заявок на каждом этапе прямо сейчас и что случилось за неделю: новые, оплатившие, отказы. «Внедрение» — новички, у которых идёт период адаптации." },
-              { icon: "👥", title: "Задачи по сотрудникам", body: "У кого сколько открытых задач и сколько просрочено. Ассистент видит только свою строку. Клик ведёт в раздел «Задачи»." },
               { icon: "💳", title: "Продления", body: "У кого членство кончается в ближайшие две недели или уже кончилось. Клик открывает карточку — продлить можно прямо там." },
               { icon: "📅", title: "Мероприятия и календарь", body: "Ближайшие мероприятия клуба с заполненностью и события из Google Calendar (только просмотр)." },
               { icon: "🎵", title: "Плеер, инструкция, мониторинг", body: "Кнопка с нотой включает фоновую музыку, «Инструкция» открывает руководство. Состояние бота по UptimeRobot — в самом низу: пока всё работает, оно не должно отвлекать." },
@@ -363,24 +362,27 @@ export default function DashboardPage() {
                   ? "bg-[#FFE600] hover:bg-[#f5db00]"
                   : "surface hover:-translate-y-px hover:shadow-[0_2px_6px_rgba(0,0,0,0.07),0_10px_28px_rgba(0,0,0,0.05)]"
               }`}>
-                <Icon className={`h-4 w-4 mb-2 ${alert && value > 0 ? "text-[#111]" : "text-[#c7c7cc]"}`} />
+                <Icon className={`h-4 w-4 mb-2 ${alert && value > 0 ? "text-[#111]" : "text-[#a1a1a6]"}`} />
                 <p className="font-heading font-bold text-[28px] text-[#111] tracking-[-0.03em] leading-none">{value}</p>
-                <p className={`text-[10px] font-medium uppercase tracking-wider mt-1.5 ${alert && value > 0 ? "text-[#111]/60" : "text-[#8e8e93]"}`}>{label}</p>
-                <p className={`text-[9px] mt-0.5 ${alert && value > 0 ? "text-[#111]/40" : "text-[#c7c7cc]"}`}>{hint}</p>
+                <p className={`text-[10px] font-medium uppercase tracking-wider mt-1.5 ${alert && value > 0 ? "text-[#111]/60" : "text-[#6e6e73]"}`}>{label}</p>
+                <p className={`text-[9px] mt-0.5 ${alert && value > 0 ? "text-[#111]/40" : "text-[#a1a1a6]"}`}>{hint}</p>
               </div>
             </Link>
           ))}
         </div>
 
-        {/* Входящие: всё, что ждёт решения, одним списком. Строка открывает
-            карточку поверх дашборда */}
-        <InboxList items={data.inbox ?? []} />
+        {/* Найти человека и завести новое — без перехода по разделам */}
+        <QuickActions expiredCount={data.expiredCount ?? 0} />
 
-        {/* Воронка и задачи: где деньги и кто чем занят */}
-        <div className="grid lg:grid-cols-2 gap-3">
-          <PipelineCard p={data.pipeline} />
-          <TasksByStaff rows={data.tasksByStaff ?? []} scope={data.taskScope} />
+        {/* Входящие и задачи — что сделать сегодня. Однотипное во входящих
+            схлопнуто в одну строку с кнопкой, которая делает это разом */}
+        <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-3 items-start">
+          <GroupedInbox items={data.inbox ?? []} />
+          <TasksCard tasks={data.tasks ?? []} scope={data.taskScope} staff={data.staff ?? []} onChanged={() => setTick(n => n + 1)} />
         </div>
+
+        {/* Воронка: где деньги */}
+        <PipelineCard p={data.pipeline} />
 
         {/* Продления и мероприятия: ближайшие деньги и ближайшие даты */}
         <div className="grid lg:grid-cols-2 gap-3">
@@ -388,13 +390,13 @@ export default function DashboardPage() {
           <div className="surface overflow-hidden">
             <div className="surface-head">
               <p className="font-heading font-bold text-[13px] text-[#111]">Ближайшие мероприятия</p>
-              <Link href="/events" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+              <Link href="/events" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
                 Все <ArrowRight className="h-2.5 w-2.5" />
               </Link>
             </div>
             <div className="p-3 space-y-2">
               {data.upcomingEvents.length === 0
-                ? <p className="text-[11px] text-[#ccc] text-center py-4">Нет запланированных</p>
+                ? <p className="text-[11px] text-[#a1a1a6] text-center py-4">Нет запланированных</p>
                 : data.upcomingEvents.map(ev => {
                     // Гость занимает такое же место, как резидент — считаем вместе,
                     // иначе дашборд расходится с лентой мероприятий и с ботом
@@ -410,11 +412,11 @@ export default function DashboardPage() {
                           <span className="font-medium text-[12px] text-[#111] leading-tight">{ev.title}</span>
                           <span className="shrink-0 text-[9px] bg-[#111] text-white rounded-full px-2 py-0.5">{ev.category.name}</span>
                         </div>
-                        <p className="text-[10px] text-[#999] mb-2 uppercase tracking-wide">{formatDate(ev.date)}</p>
+                        <p className="text-[10px] text-[#6e6e73] mb-2 uppercase tracking-wide">{formatDate(ev.date)}</p>
                         <div className="h-0.5 bg-[#f0f0f0] rounded-full overflow-hidden">
                           <div className="h-full bg-[#FFE600] rounded-full" style={{ width: `${fill}%` }} />
                         </div>
-                        <p className="text-[9px] text-[#bbb] mt-1">{paid} / {ev.maxParticipants}</p>
+                        <p className="text-[9px] text-[#86868b] mt-1">{paid} / {ev.maxParticipants}</p>
                       </Link>
                     );
                   })}
@@ -431,7 +433,7 @@ export default function DashboardPage() {
                   <CalendarDays className="h-3.5 w-3.5 text-blue-500" />
                   Из Google Calendar
                 </p>
-                <Link href="/events" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+                <Link href="/events" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
                   Все <ArrowRight className="h-2.5 w-2.5" />
                 </Link>
               </div>
@@ -451,13 +453,13 @@ export default function DashboardPage() {
           <div className="surface overflow-hidden">
             <div className="surface-head">
               <p className="font-heading font-bold text-[13px] text-[#111]">Последние диалоги</p>
-              <Link href="/dialogs" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+              <Link href="/dialogs" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
                 Все <ArrowRight className="h-2.5 w-2.5" />
               </Link>
             </div>
             <div className="divide-y divide-[#f5f5f5]">
               {data.recentDialogs.length === 0
-                ? <p className="text-[11px] text-[#ccc] text-center py-6">Нет диалогов</p>
+                ? <p className="text-[11px] text-[#a1a1a6] text-center py-6">Нет диалогов</p>
                 : data.recentDialogs.map(d => {
                     const lastMsg = d.messages[0];
                     const isAlert = d.status === "needs_manager";
@@ -466,20 +468,20 @@ export default function DashboardPage() {
                       <Link key={d.id} href="/dialogs"
                         className="flex items-center gap-3 px-4 py-3 hover:bg-[#fafafa] transition-colors">
                         <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                          isAlert ? "bg-[#FFE600] text-[#111]" : "bg-[#f0f0f0] text-[#555]"
+                          isAlert ? "bg-[#FFE600] text-[#111]" : "bg-[#f0f0f0] text-[#3f3f44]"
                         }`}>
                           {d.user.firstName[0]}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[12px] font-semibold text-[#111] truncate">
                             {d.user.firstName} {d.user.lastName}
-                            {d.user.username && <span className="text-[#bbb] font-normal ml-1 text-[10px]">@{d.user.username}</span>}
+                            {d.user.username && <span className="text-[#86868b] font-normal ml-1 text-[10px]">@{d.user.username}</span>}
                           </p>
-                          {lastMsg && <p className="text-[10px] text-[#999] truncate mt-0.5">{lastMsg.text}</p>}
+                          {lastMsg && <p className="text-[10px] text-[#6e6e73] truncate mt-0.5">{lastMsg.text}</p>}
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <Badge variant={st.variant}>{st.label}</Badge>
-                          <span className="text-[9px] text-[#ccc]">{formatWhen(d.updatedAt)}</span>
+                          <span className="text-[9px] text-[#a1a1a6]">{formatWhen(d.updatedAt)}</span>
                         </div>
                       </Link>
                     );
@@ -493,24 +495,24 @@ export default function DashboardPage() {
           <div className="surface overflow-hidden">
             <div className="surface-head">
               <p className="font-heading font-bold text-[13px] text-[#111]">Рассылки</p>
-              <Link href="/broadcasts" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+              <Link href="/broadcasts" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
                 Все <ArrowRight className="h-2.5 w-2.5" />
               </Link>
             </div>
             <div className="divide-y divide-[#f5f5f5]">
               {data.broadcasts.length === 0
-                ? <p className="text-[11px] text-[#ccc] text-center py-4">Нет рассылок</p>
+                ? <p className="text-[11px] text-[#a1a1a6] text-center py-4">Нет рассылок</p>
                 : data.broadcasts.map(b => {
                     const Icon = BROADCAST_ICON[b.scheduleType] || Send;
                     return (
                       <Link key={b.id} href="/broadcasts"
                         className="flex items-center gap-3 px-4 py-3 hover:bg-[#fafafa] transition-colors">
                         <div className="w-6 h-6 rounded-md bg-[#f0f0f0] flex items-center justify-center shrink-0">
-                          <Icon className="h-3 w-3 text-[#777]" />
+                          <Icon className="h-3 w-3 text-[#545458]" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[12px] font-semibold text-[#111] truncate">{b.name}</p>
-                          <p className="text-[9px] text-[#bbb]">
+                          <p className="text-[9px] text-[#86868b]">
                             {b.recurringDesc || (b.nextRunAt ? formatDate(b.nextRunAt) : `${b.totalSent} отправлено`)}
                           </p>
                         </div>
@@ -525,9 +527,9 @@ export default function DashboardPage() {
               className="flex items-center justify-between surface px-4 py-3 hover:-translate-y-px transition-all group">
               <div>
                 <p className="font-heading font-bold text-[#111] text-[13px] tracking-[-0.01em]">Создать рассылку</p>
-                <p className="text-[#999] text-[10px] mt-0.5">Сообщение резидентам</p>
+                <p className="text-[#6e6e73] text-[10px] mt-0.5">Сообщение резидентам</p>
               </div>
-              <Bell className="h-4 w-4 text-[#c7c7cc] group-hover:text-[#111] transition-colors" />
+              <Bell className="h-4 w-4 text-[#a1a1a6] group-hover:text-[#111] transition-colors" />
             </Link>
             {/* ── MUSIC PLAYER ──────────────────────────────────────── */}
             {playerVisible && (
@@ -603,7 +605,7 @@ function PipelineCard({ p }: { p?: PipelineStats }) {
     <div className="surface overflow-hidden">
       <div className="surface-head">
         <p className="font-heading font-bold text-[13px] text-[#111]">Воронка</p>
-        <Link href="/pipeline" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+        <Link href="/pipeline" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
           Доска <ArrowRight className="h-2.5 w-2.5" />
         </Link>
       </div>
@@ -612,56 +614,18 @@ function PipelineCard({ p }: { p?: PipelineStats }) {
           {steps.map((st, i) => (
             <div key={st.label} className="relative pr-3">
               <p className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em] leading-none">{st.value}</p>
-              <p className="text-[10px] font-medium text-[#555] mt-1">{st.label}</p>
-              <p className="text-[9px] text-[#bbb] leading-tight">{st.hint}</p>
+              <p className="text-[10px] font-medium text-[#3f3f44] mt-1">{st.label}</p>
+              <p className="text-[9px] text-[#86868b] leading-tight">{st.hint}</p>
               {i < steps.length - 1 && <ArrowRight className="absolute right-0 top-1.5 h-3 w-3 text-[#ddd]" />}
             </div>
           ))}
         </div>
-        <p className="text-[11px] text-[#777] mt-3 pt-3 border-t border-black/[0.05]">
+        <p className="text-[11px] text-[#545458] mt-3 pt-3 border-t border-black/[0.05]">
           За неделю: <span className="text-[#111] font-medium">+{p.newWeek}</span> новых заявок ·{" "}
           <span className="text-emerald-700 font-medium">{p.paidWeek}</span> оплатили ·{" "}
           <span className={p.rejectedWeek ? "text-red-600 font-medium" : ""}>{p.rejectedWeek}</span> отказов
         </p>
       </div>
-    </div>
-  );
-}
-
-function TasksByStaff({ rows, scope }: { rows: StaffTasks[]; scope?: { all: boolean; linked: boolean } }) {
-  const total = rows.reduce((n, r) => n + r.open, 0);
-  const overdue = rows.reduce((n, r) => n + r.overdue, 0);
-  return (
-    <div className="surface overflow-hidden">
-      <div className="surface-head">
-        <p className="font-heading font-bold text-[13px] text-[#111]">
-          {scope?.all ? "Задачи по сотрудникам" : "Мои задачи"}
-          {total > 0 && <span className="text-[#999] font-normal ml-1.5">{total}{overdue > 0 && <span className="text-red-600"> · {overdue} просрочено</span>}</span>}
-        </p>
-        <Link href="/tasks" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
-          Все <ArrowRight className="h-2.5 w-2.5" />
-        </Link>
-      </div>
-      {scope && !scope.all && !scope.linked ? (
-        <p className="text-[11px] text-[#999] px-4 py-5">Ваш аккаунт не привязан к сотруднику — попросите супер-админа в «Администраторах»</p>
-      ) : total === 0 ? (
-        <p className="text-[11px] text-[#ccc] text-center py-6">Открытых задач нет</p>
-      ) : (
-        <div className="divide-y divide-[#f5f5f5]">
-          {rows.map(r => (
-            <Link key={r.id ?? "none"} href="/tasks" className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#fafafa] transition-colors">
-              <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${r.overdue ? "bg-red-50 text-red-600" : "bg-[#f0f0f0] text-[#555]"}`}>
-                {r.id ? r.name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase() : "—"}
-              </div>
-              <p className="flex-1 text-[12px] font-medium text-[#111] truncate">{r.name}</p>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[11px] text-[#555] tabular-nums">{r.open}</span>
-                {r.overdue > 0 && <span className="text-[10px] font-medium text-red-600 bg-red-50 rounded-full px-1.5 py-px">{r.overdue} просроч.</span>}
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -672,14 +636,14 @@ function MembershipDue({ items, total }: { items: NonNullable<DashboardData["mem
     <div className="surface overflow-hidden">
       <div className="surface-head">
         <p className="font-heading font-bold text-[13px] text-[#111]">
-          Продления{total > 0 && <span className="text-[#999] font-normal ml-1.5">{total}</span>}
+          Продления{total > 0 && <span className="text-[#6e6e73] font-normal ml-1.5">{total}</span>}
         </p>
-        <Link href="/users" className="flex items-center gap-1 text-[10px] text-[#999] hover:text-[#111] transition-colors uppercase tracking-wider">
+        <Link href="/users" className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#111] transition-colors uppercase tracking-wider">
           Все <ArrowRight className="h-2.5 w-2.5" />
         </Link>
       </div>
       {items.length === 0 ? (
-        <p className="text-[11px] text-[#ccc] text-center py-6">На ближайшие две недели продлений нет</p>
+        <p className="text-[11px] text-[#a1a1a6] text-center py-6">На ближайшие две недели продлений нет</p>
       ) : (
         <div className="divide-y divide-[#f5f5f5]">
           {items.map(u => {
@@ -688,14 +652,14 @@ function MembershipDue({ items, total }: { items: NonNullable<DashboardData["mem
             const expired = left != null && left < 0;
             return (
               <CardLink key={u.id} kind="user" id={u.id} className="w-full text-left flex items-center gap-3 px-4 py-2.5 hover:bg-[#fafafa] transition-colors">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${expired ? "bg-red-50 text-red-600" : "bg-[#f0f0f0] text-[#555]"}`}>
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${expired ? "bg-red-50 text-red-600" : "bg-[#f0f0f0] text-[#3f3f44]"}`}>
                   {u.firstName[0]}{u.lastName?.[0] ?? ""}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[12px] font-medium text-[#111] truncate">{u.firstName} {u.lastName}</p>
-                  <p className="text-[10px] text-[#999] truncate">{u.tariff?.title ?? "без тарифа"}{u.username && ` · @${u.username}`}</p>
+                  <p className="text-[10px] text-[#6e6e73] truncate">{u.tariff?.title ?? "без тарифа"}{u.username && ` · @${u.username}`}</p>
                 </div>
-                <span className={`text-[10.5px] shrink-0 ${expired ? "text-red-600 font-medium" : left != null && left <= 3 ? "text-amber-700" : "text-[#999]"}`}>
+                <span className={`text-[10.5px] shrink-0 ${expired ? "text-red-600 font-medium" : left != null && left <= 3 ? "text-amber-700" : "text-[#6e6e73]"}`}>
                   {left == null ? "—" : expired ? `истекло ${-left} дн. назад` : left === 0 ? "сегодня" : `через ${left} дн.`}
                 </span>
               </CardLink>
@@ -744,7 +708,7 @@ function UptimeCard({ status }: { status: UptimeStatus | null }) {
 
       <div className="min-w-0 flex-1">
         <p className={`text-[13px] font-medium ${down ? "text-red-700" : "text-[#111]"}`}>{label}</p>
-        <p className={`text-[11px] truncate ${down ? "text-red-500" : "text-[#999]"}`}>{detail}</p>
+        <p className={`text-[11px] truncate ${down ? "text-red-500" : "text-[#6e6e73]"}`}>{detail}</p>
       </div>
 
       <a
@@ -759,53 +723,6 @@ function UptimeCard({ status }: { status: UptimeStatus | null }) {
         Мониторинг
         <ExternalLink className="h-3 w-3 opacity-60" />
       </a>
-    </div>
-  );
-}
-
-/** Список «требует действия»: строка ведёт в карточку или раздел */
-function InboxList({ items }: { items: InboxItem[] }) {
-  const [showAll, setShowAll] = useState(false);
-  if (items.length === 0) {
-    return (
-      <div className="surface px-4 py-3 flex items-center gap-2 text-[12.5px] text-[#8e8e93]">
-        <Inbox className="h-3.5 w-3.5 text-emerald-600" />Ничего не ждёт решения — всё в работе.
-      </div>
-    );
-  }
-  const visible = showAll ? items : items.slice(0, 8);
-  const dot = { critical: "bg-red-500", warn: "bg-amber-400", info: "bg-[#c7c7cc]" };
-  const Row = ({ it }: { it: InboxItem }) => (
-    <>
-      <span className={`w-2 h-2 rounded-full shrink-0 ${dot[it.tone]}`} />
-      <div className="flex-1 min-w-0">
-        <p className="text-[12.5px] text-[#111] truncate">{it.title}</p>
-        <p className="text-[10.5px] text-[#999] truncate">{it.sub}</p>
-      </div>
-      <ArrowRight className="h-3 w-3 text-[#c7c7cc] shrink-0" />
-    </>
-  );
-  const cls = "flex items-center gap-3 px-4 py-2 hover:bg-[#fafafa] transition-colors";
-  return (
-    <div className="surface overflow-hidden">
-      <div className="surface-head">
-        <p className="font-heading font-bold text-[13px] text-[#111] flex items-center gap-1.5">
-          <Inbox className="h-3.5 w-3.5 text-[#111]" />
-          Требует действия
-          <span className="text-[#999] font-normal">· {items.length}</span>
-        </p>
-        {items.length > 8 && (
-          <button onClick={() => setShowAll(v => !v)} className="text-[10px] text-[#999] hover:text-[#111] uppercase tracking-wider">
-            {showAll ? "Свернуть" : "Все"}
-          </button>
-        )}
-      </div>
-      <div className="divide-y divide-[#f5f5f5]">
-        {visible.map(it => it.card
-          ? <CardLink key={it.key} kind={it.card.kind} id={it.card.id} className={cls}><Row it={it} /></CardLink>
-          : <Link key={it.key} href={it.href ?? "#"} className={cls}><Row it={it} /></Link>
-        )}
-      </div>
     </div>
   );
 }

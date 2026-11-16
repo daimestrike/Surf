@@ -1,0 +1,13 @@
+import { canSeeAnalytics } from "@/lib/auth";
+import { adminNameOf } from "@/lib/admin-name";
+import type { Who } from "./types";
+
+/** Кто спрашивает ассистента: права берём те же, что у панели */
+export async function whoIs(session: { id: string; email: string; role: string }): Promise<Who> {
+  return {
+    id: session.id, email: session.email, role: session.role,
+    name: await adminNameOf(session),
+    superAdmin: session.role === "super_admin",
+    analytics: await canSeeAnalytics(session),
+  };
+}

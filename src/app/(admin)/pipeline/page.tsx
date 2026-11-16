@@ -136,7 +136,7 @@ export default function PipelinePage() {
 
   // ── Рендер ───────────────────────────────────────────────────────────────────
 
-  if (!board) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>;
+  if (!board) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>;
 
   const work = board.columns.filter(c => !c.terminal);
   const terminal = board.columns.filter(c => c.terminal);
@@ -150,11 +150,11 @@ export default function PipelinePage() {
         <div className="flex items-center gap-2.5 mr-auto">
           <SquareKanban className="h-5 w-5 text-[#111]" />
           <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Воронка</h1>
-          <span className="text-[12px] text-[#999]">{leadTotal} в работе · {userTotal} в клубе</span>
+          <span className="text-[12px] text-[#6e6e73]">{leadTotal} в работе · {userTotal} в клубе</span>
           <PageHelp title="Воронка резидента" description="Одна доска на весь путь человека: от заявки в боте продаж до выхода из клуба." sections={HELP} />
         </div>
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
           <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Имя, телефон, @ник" className="h-8 pl-8 w-[200px] text-[12.5px]" />
         </div>
         <select className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={groupId} onChange={e => setGroupId(e.target.value)}>
@@ -169,12 +169,12 @@ export default function PipelinePage() {
         <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Вид доски">
           {([["board", "Колонками", Columns3], ["list", "Списком", Rows3]] as const).map(([key, label, Icon]) => (
             <button key={key} onClick={() => saveView(key)} title={key === "board" ? "Этапы слева направо" : "Этапы сверху вниз — листать вниз, а не вбок"}
-              className={cn("h-7 px-2 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+              className={cn("h-7 px-2 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#545458] hover:text-[#111]")}>
               <Icon className="h-3.5 w-3.5" /><span className="hidden sm:inline">{label}</span>
             </button>
           ))}
         </div>
-        <Link href="/pipeline/settings" className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 text-[12.5px] text-[#555] hover:bg-white">
+        <Link href="/pipeline/settings" className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 text-[12.5px] text-[#3f3f44] hover:bg-white">
           <Settings2 className="h-3.5 w-3.5" />Настройки
         </Link>
       </div>
@@ -228,7 +228,7 @@ export default function PipelinePage() {
 
           {/* Отказ и выход: свёрнуты, чтобы не отвлекать, но на них можно бросить карточку */}
           <div className="flex flex-col gap-2 w-[220px] shrink-0">
-            <button onClick={() => setShowTerminal(s => !s)} className="flex items-center gap-1.5 text-[12px] text-[#888] hover:text-[#111] px-1">
+            <button onClick={() => setShowTerminal(s => !s)} className="flex items-center gap-1.5 text-[12px] text-[#636366] hover:text-[#111] px-1">
               {showTerminal ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
               Отказ {count("rejected")} · Вышли {count("left")}
             </button>
@@ -250,7 +250,7 @@ export default function PipelinePage() {
       {dragging && ghost && (
         <div className="fixed z-[60] pointer-events-none surface px-3 py-2 shadow-xl rotate-[2deg] w-[200px]" style={{ left: ghost.x + 12, top: ghost.y - 16 }}>
           <p className="text-[13px] font-medium text-[#111] truncate">{dragging.name}</p>
-          <p className="text-[10.5px] text-[#999]">{over ? "отпустите, чтобы перевести" : "тяните в колонку"}</p>
+          <p className="text-[10.5px] text-[#6e6e73]">{over ? "отпустите, чтобы перевести" : "тяните в колонку"}</p>
         </div>
       )}
     </div>
@@ -276,16 +276,16 @@ function ColumnView({
       <div className="px-3 pt-2.5 pb-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <span className={cn("text-[11px] font-semibold px-2 py-0.5 rounded-full truncate", col.tone)}>{col.label}</span>
-          <span className="text-[11px] text-[#999] tabular-nums shrink-0">{cards.length}</span>
+          <span className="text-[11px] text-[#6e6e73] tabular-nums shrink-0">{cards.length}</span>
         </div>
-        <p className="text-[10.5px] text-[#aaa] mt-1 leading-snug">{col.hint}</p>
+        <p className="text-[10.5px] text-[#86868b] mt-1 leading-snug">{col.hint}</p>
       </div>
       <div className="px-2 pb-2 space-y-2 overflow-y-auto min-h-[60px]">
         {cards.map(c => (
           <PipelineCard key={c.kind + c.id} card={c} dragging={dragging?.id === c.id && dragging.kind === c.kind}
             onPointerDown={e => onPointerDown(c, e)} />
         ))}
-        {cards.length === 0 && <p className="text-[11px] text-[#ccc] text-center py-4">пусто</p>}
+        {cards.length === 0 && <p className="text-[11px] text-[#a1a1a6] text-center py-4">пусто</p>}
       </div>
     </div>
   );
@@ -314,11 +314,11 @@ function ListView({ work, terminal, byColumn, over, dragging, canDropOn, onPoint
         className={cn("rounded-2xl transition-all", over === col.key ? "bg-black/[0.06] ring-2 ring-[#111]/20" : "bg-black/[0.025]", dragging && !canDropOn(col) && "opacity-40")}>
         <button onClick={() => list.length && toggle(col.key)} className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left">
           {list.length > 0
-            ? (open ? <ChevronDown className="h-3.5 w-3.5 text-[#aaa] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#aaa] shrink-0" />)
+            ? (open ? <ChevronDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#86868b] shrink-0" />)
             : <span className="w-3.5 shrink-0" />}
           <span className={cn("text-[11.5px] font-semibold px-2 py-0.5 rounded-full shrink-0", col.tone)}>{col.label}</span>
-          <span className="text-[12px] text-[#999] tabular-nums shrink-0">{list.length}</span>
-          <span className="text-[11px] text-[#aaa] truncate hidden sm:block">{list.length ? col.hint : "пусто"}</span>
+          <span className="text-[12px] text-[#6e6e73] tabular-nums shrink-0">{list.length}</span>
+          <span className="text-[11px] text-[#86868b] truncate hidden sm:block">{list.length ? col.hint : "пусто"}</span>
         </button>
         {open && (
           <div className="px-2.5 pb-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
@@ -341,12 +341,12 @@ function ListView({ work, terminal, byColumn, over, dragging, canDropOn, onPoint
         const empty = cols.filter(c => !(byColumn.get(c.key)?.length));
         return (
           <div key={title} className="space-y-2">
-            <p className="text-[11px] uppercase tracking-wide text-[#aeaeb2] font-medium px-1">{title}</p>
+            <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium px-1">{title}</p>
             {/* Пустые этапы — одной строкой плашек: семь пустых полос занимали
                 пол-экрана. Бросить карточку на плашку можно, как на колонку */}
             {empty.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 px-1">
-                <span className="text-[11px] text-[#bbb] mr-0.5">пусто:</span>
+                <span className="text-[11px] text-[#86868b] mr-0.5">пусто:</span>
                 {empty.map(col => (
                   <span key={col.key} data-column={col.key} title={col.hint}
                     className={cn("text-[11px] font-semibold px-2 py-1 rounded-full transition-all", col.tone,
@@ -361,7 +361,7 @@ function ListView({ work, terminal, byColumn, over, dragging, canDropOn, onPoint
         );
       })}
       <div className="space-y-2">
-        <button onClick={() => setShowTerminal(s => !s)} className="flex items-center gap-1.5 text-[12px] text-[#888] hover:text-[#111] px-1">
+        <button onClick={() => setShowTerminal(s => !s)} className="flex items-center gap-1.5 text-[12px] text-[#636366] hover:text-[#111] px-1">
           {showTerminal ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           Отказ {byColumn.get("rejected")?.length ?? 0} · Вышли {byColumn.get("left")?.length ?? 0}
         </button>

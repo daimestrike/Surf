@@ -1,6 +1,7 @@
 import { Context, Markup } from "telegraf";
 import { prisma } from "@/lib/prisma";
 import { phoneDigits } from "@/lib/invite";
+import { findUnboundCardByUsername } from "@/lib/duplicates";
 
 /**
  * Как незнакомый человек становится резидентом.
@@ -12,6 +13,8 @@ import { phoneDigits } from "@/lib/invite";
  *   1. Персональная ссылка   t.me/<бот>?start=<код резидента>
  *   2. Общая ссылка клуба    t.me/<бот>?start=<код клуба>  → просим телефон
  *   3. Кнопка «Поделиться номером» → карточка находится по телефону
+ *   4. @username совпал с карточкой из таблицы → привязываем молча. Без этого
+ *      бот заводил вторую карточку, и в «Возможных дублях» копились пары
  *
  * Если ничего не совпало — заводим заявку с уже настоящим ID, чтобы менеджер
  * впустил человека одной кнопкой.
@@ -89,6 +92,14 @@ export async function handleStartCode(from: TgFrom, code: string, joinCode: stri
   }
 
   return { kind: "none" };
+}
+
+/** Человек написал боту впервые: его @username есть в карточке без Telegram ID */
+export async function handleKnownUsername(from: TgFrom): Promise<BindResult> {
+  const card = await findUnboundCardByUsername(from.username);
+  if (!card) return { kind: "none" };
+  const user = await bindCard(card, from);
+  return { kind: "bound", userId: user.id, firstName: user.firstName };
 }
 
 /** Резидент поделился номером — ищем карточку, заведённую менеджером */

@@ -28,7 +28,7 @@ interface Props {
 const STAGES = [
   { key: "onboarding", label: "Внедрение", tone: "bg-teal-50 text-teal-700" },
   { key: "active", label: "В клубе", tone: "bg-emerald-50 text-emerald-700" },
-  { key: "left", label: "Вышел", tone: "bg-black/5 text-[#888]" },
+  { key: "left", label: "Вышел", tone: "bg-black/5 text-[#636366]" },
 ];
 
 /** Один вид у всех полей блока: подпись сверху, контрол под ней */
@@ -37,7 +37,7 @@ const SELECT = "w-full h-8 rounded-lg border border-black/10 bg-white/80 px-2 te
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium mb-1">{label}</p>
+      <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium mb-1">{label}</p>
       {children}
     </div>
   );
@@ -100,26 +100,26 @@ export function UserJourney(p: Props) {
     <div className="surface p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-black/[0.06]">
         <div className="flex items-center gap-2">
-          <Route className="h-4 w-4 text-[#aeaeb2]" />
+          <Route className="h-4 w-4 text-[#86868b]" />
           <p className="text-[13px] font-semibold text-[#1d1d1f]">Путь в клубе</p>
           <span className={cn("text-[11px] font-semibold px-2 py-0.5 rounded-full", stage.tone)}>{stage.label}</span>
         </div>
         <div className="flex items-center gap-1">
-          <Link href={`/pipeline?card=user:${p.userId}`} className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] text-[#888] hover:text-[#111] hover:bg-black/[0.04]"><SquareKanban className="h-3.5 w-3.5" />На доске</Link>
+          <Link href={`/pipeline?card=user:${p.userId}`} className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] text-[#636366] hover:text-[#111] hover:bg-black/[0.04]"><SquareKanban className="h-3.5 w-3.5" />На доске</Link>
           {p.stage === "left"
             ? <Button size="sm" variant="outline" disabled={busy} onClick={() => move("active")} className="h-7"><Undo2 className="h-3.5 w-3.5" />Вернуть в клуб</Button>
-            : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setLeaving(true)} className="h-7 text-[#999] hover:text-red-600"><LogOut className="h-3.5 w-3.5" />Вышел из клуба</Button>}
+            : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setLeaving(true)} className="h-7 text-[#6e6e73] hover:text-red-600"><LogOut className="h-3.5 w-3.5" />Вышел из клуба</Button>}
         </div>
       </div>
 
       {p.stage === "left" && (
-        <div className="rounded-[10px] bg-black/[0.04] px-3 py-2 text-[12.5px] text-[#555]">
+        <div className="rounded-[10px] bg-black/[0.04] px-3 py-2 text-[12.5px] text-[#3f3f44]">
           {editLeftOn === null ? (
             <div className="flex items-baseline gap-2 flex-wrap">
               <span>Вышел {fmtDate(p.leftAt)}{p.leftReason ? ` — ${p.leftReason}` : ""}{p.leftNote ? `. ${p.leftNote}` : ""}</span>
               {/* Дату выхода часто узнают позже — правится здесь же, задним числом */}
               <button type="button" disabled={busy} onClick={() => setEditLeftOn(toDayInput(p.leftAt) || todayDayInput())}
-                className="text-[11.5px] text-[#888] hover:text-[#111] underline underline-offset-2">изменить дату</button>
+                className="text-[11.5px] text-[#636366] hover:text-[#111] underline underline-offset-2">изменить дату</button>
             </div>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
@@ -155,7 +155,7 @@ export function UserJourney(p: Props) {
         <Field label="Группы">
           <ResidentGroups userId={p.userId} groups={groups} selected={currentGroups} onChanged={p.onChanged} compact />
           {p.memberships.filter(m => m.to).length > 0 && (
-            <p className="mt-1 text-[10.5px] text-[#aeaeb2] truncate" title={p.memberships.filter(m => m.to).map(m => m.group.name).join(", ")}>
+            <p className="mt-1 text-[10.5px] text-[#86868b] truncate" title={p.memberships.filter(m => m.to).map(m => m.group.name).join(", ")}>
               раньше: {p.memberships.filter(m => m.to).map(m => m.group.name).join(", ")}
             </p>
           )}
@@ -165,11 +165,11 @@ export function UserJourney(p: Props) {
       {(p.stage === "onboarding" || onboardingTasks.length > 0) && (
         <div className="space-y-2 pt-3 border-t border-black/[0.06]">
           <div className="flex items-center gap-3">
-            <p className="text-[10.5px] font-medium uppercase tracking-wide text-[#aeaeb2]">Внедрение</p>
+            <p className="text-[10.5px] font-medium uppercase tracking-wide text-[#86868b]">Внедрение</p>
             <div className="flex-1 h-1.5 rounded-full bg-black/[0.06] overflow-hidden">
               <div className="h-full bg-teal-500 transition-all" style={{ width: onboardingTasks.length ? `${(done / onboardingTasks.length) * 100}%` : "0%" }} />
             </div>
-            <span className="text-[11px] text-[#777] shrink-0 tabular-nums">
+            <span className="text-[11px] text-[#545458] shrink-0 tabular-nums">
               {done}/{onboardingTasks.length}{p.stage === "onboarding" && left !== null ? ` · ${left > 0 ? `ещё ${left} дн.` : "срок вышел"}` : ""}
             </span>
           </div>
@@ -185,8 +185,8 @@ export function UserJourney(p: Props) {
                     {t.doneAt && <Check className="h-3 w-3" />}
                   </button>
                   <div className="min-w-0">
-                    <p className={cn("leading-tight", t.doneAt ? "line-through text-[#bbb]" : "text-[#333]")}>{t.title}</p>
-                    <p className={cn("text-[10.5px]", overdue ? "text-red-600" : "text-[#aaa]")}>
+                    <p className={cn("leading-tight", t.doneAt ? "line-through text-[#86868b]" : "text-[#333]")}>{t.title}</p>
+                    <p className={cn("text-[10.5px]", overdue ? "text-red-600" : "text-[#86868b]")}>
                       {t.forWhom === "resident" ? (t.sentAt ? `бот написал ${fmtDate(t.sentAt)}` : "бот напишет сам") : "менеджеру"}{t.dueAt && ` · ${fmtDate(t.dueAt)}`}
                     </p>
                   </div>
@@ -200,20 +200,20 @@ export function UserJourney(p: Props) {
 
       <Modal open={leaving} onClose={() => setLeaving(false)} title="Выход из клуба">
         <div className="space-y-3">
-          <p className="text-[13px] text-[#555]">Доступ к боту закроется, из группы резидент выйдет, открытые задачи снимутся. История останется, вернуть можно одной кнопкой.</p>
+          <p className="text-[13px] text-[#3f3f44]">Доступ к боту закроется, из группы резидент выйдет, открытые задачи снимутся. История останется, вернуть можно одной кнопкой.</p>
           <div className="flex flex-wrap gap-1.5">
             {reasons.map(r => (
               <button key={r.id} type="button" onClick={() => setReason(r.label)}
-                className={`px-2.5 py-1 rounded-full text-[12px] border transition-colors ${reason === r.label ? "bg-[#111] text-white border-[#111]" : "bg-white/70 text-[#555] border-black/10 hover:bg-white"}`}>
+                className={`px-2.5 py-1 rounded-full text-[12px] border transition-colors ${reason === r.label ? "bg-[#111] text-white border-[#111]" : "bg-white/70 text-[#3f3f44] border-black/10 hover:bg-white"}`}>
                 {r.label}
               </button>
             ))}
           </div>
           <div>
-            <label className="text-[11px] text-[#888] block mb-1">Дата выхода</label>
+            <label className="text-[11px] text-[#636366] block mb-1">Дата выхода</label>
             <Input type="date" value={leftOn} max={todayDayInput()} onChange={e => setLeftOn(e.target.value)}
               aria-label="Дата выхода из клуба" className="h-9 w-auto text-[12.5px]" />
-            <p className="text-[11px] text-[#aaa] mt-1">Если человек ушёл раньше, чем это отметили, — укажите настоящую дату.</p>
+            <p className="text-[11px] text-[#86868b] mt-1">Если человек ушёл раньше, чем это отметили, — укажите настоящую дату.</p>
           </div>
           <Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Заметка" className="text-[12.5px]" />
           <div className="flex justify-end gap-2">

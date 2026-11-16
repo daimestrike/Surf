@@ -19,7 +19,7 @@ export interface Results {
 }
 
 const PERSON_STATUS: Record<string, { label: string; tone: string }> = {
-  sent: { label: "не ответил", tone: "text-[#8e8e93]" },
+  sent: { label: "не ответил", tone: "text-[#6e6e73]" },
   started: { label: "отвечает", tone: "text-blue-700" },
   completed: { label: "прошёл", tone: "text-emerald-700" },
   failed: { label: "не доставлено", tone: "text-red-600" },
@@ -49,7 +49,7 @@ export function SurveyResults({ data, onSummary }: { data: Results; onSummary: (
     && (!q.trim() || matchesQuery(p.who, q)));
 
   if (!stats.sent) {
-    return <div className="surface py-14 text-center text-[13px] text-[#8e8e93]">Опрос ещё никому не отправлен — результаты появятся после отправки.</div>;
+    return <div className="surface py-14 text-center text-[13px] text-[#6e6e73]">Опрос ещё никому не отправлен — результаты появятся после отправки.</div>;
   }
 
   return (
@@ -73,10 +73,10 @@ export function SurveyResults({ data, onSummary }: { data: Results; onSummary: (
         {survey.aiSummary ? (
           <>
             <p className="mt-3 text-[13px] leading-relaxed text-[#222] whitespace-pre-wrap">{survey.aiSummary}</p>
-            {survey.aiSummaryAt && <p className="mt-2 text-[11px] text-[#aaa]">Сделано {when(survey.aiSummaryAt)} · по ответам на тот момент</p>}
+            {survey.aiSummaryAt && <p className="mt-2 text-[11px] text-[#86868b]">Сделано {when(survey.aiSummaryAt)} · по ответам на тот момент</p>}
           </>
         ) : (
-          <p className="mt-2 text-[12.5px] text-[#8e8e93]">{stats.started ? "ИИ прочитает все ответы и свободные комментарии и коротко скажет: что нравится, что нет, что повторяется и что сделать." : "Появится, когда кто-нибудь ответит."}</p>
+          <p className="mt-2 text-[12.5px] text-[#6e6e73]">{stats.started ? "ИИ прочитает все ответы и свободные комментарии и коротко скажет: что нравится, что нет, что повторяется и что сделать." : "Появится, когда кто-нибудь ответит."}</p>
         )}
       </section>
 
@@ -91,7 +91,7 @@ export function SurveyResults({ data, onSummary }: { data: Results; onSummary: (
           <h2 className="text-[13px] font-semibold text-[#111] flex items-center gap-1.5 mr-auto"><Users className="h-4 w-4" />{survey.anonymous ? "Ответы" : "Кто как ответил"}</h2>
           <div className="flex rounded-lg bg-black/[0.04] p-0.5">
             {([["all", "Все"], ["completed", "Прошли"], ["waiting", "Ждём"], ["failed", "Не дошло"]] as const).map(([k, l]) => (
-              <button key={k} onClick={() => setPeopleFilter(k)} className={cn("px-2.5 h-7 rounded-md text-[12px]", peopleFilter === k ? "bg-white shadow-sm text-[#111]" : "text-[#6e6e73]")}>{l}</button>
+              <button key={k} onClick={() => setPeopleFilter(k)} className={cn("px-2.5 h-7 rounded-md text-[12px]", peopleFilter === k ? "bg-white shadow-sm text-[#111]" : "text-[#545458]")}>{l}</button>
             ))}
           </div>
           {!survey.anonymous && <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Поиск" className="h-8 w-36" />}
@@ -102,7 +102,7 @@ export function SurveyResults({ data, onSummary }: { data: Results; onSummary: (
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]">
             <thead>
-              <tr className="text-left text-[11px] text-[#8e8e93]">
+              <tr className="text-left text-[11px] text-[#6e6e73]">
                 <th className="px-4 py-2 font-medium whitespace-nowrap">{survey.anonymous ? "Участник" : "Резидент"}</th>
                 <th className="px-3 py-2 font-medium">Статус</th>
                 {data.questions.map((qq, i) => <th key={qq.id} className="px-3 py-2 font-medium min-w-[140px]" title={qq.text}>{i + 1}. {qq.text.length > 28 ? `${qq.text.slice(0, 28)}…` : qq.text}</th>)}
@@ -118,13 +118,13 @@ export function SurveyResults({ data, onSummary }: { data: Results; onSummary: (
                     </td>
                     <td className={cn("px-3 py-2 whitespace-nowrap", st.tone)} title={p.error || undefined}>
                       {st.label}
-                      {p.completedAt && <span className="block text-[10.5px] text-[#aaa]">{when(p.completedAt)}</span>}
+                      {p.completedAt && <span className="block text-[10.5px] text-[#86868b]">{when(p.completedAt)}</span>}
                     </td>
-                    {data.questions.map(qq => <td key={qq.id} className="px-3 py-2 text-[#333] max-w-[260px]">{p.answers[qq.id] || <span className="text-[#ccc]">—</span>}</td>)}
+                    {data.questions.map(qq => <td key={qq.id} className="px-3 py-2 text-[#333] max-w-[260px]">{p.answers[qq.id] || <span className="text-[#a1a1a6]">—</span>}</td>)}
                   </tr>
                 );
               })}
-              {!people.length && <tr><td colSpan={data.questions.length + 2} className="px-4 py-6 text-center text-[#8e8e93]">Никого</td></tr>}
+              {!people.length && <tr><td colSpan={data.questions.length + 2} className="px-4 py-6 text-center text-[#6e6e73]">Никого</td></tr>}
             </tbody>
           </table>
         </div>
@@ -138,7 +138,7 @@ function Tile({ value, label, sub, accent }: { value: number; label: string; sub
     <div className="surface px-4 py-3">
       <p className={cn("text-[24px] font-semibold tabular-nums leading-none", accent && "text-emerald-700")}>{value}</p>
       <p className="text-[12px] text-[#333] mt-1.5">{label}</p>
-      {sub && <p className="text-[11px] text-[#8e8e93] mt-0.5">{sub}</p>}
+      {sub && <p className="text-[11px] text-[#6e6e73] mt-0.5">{sub}</p>}
     </div>
   );
 }
@@ -151,15 +151,15 @@ function QuestionBlock({ q, index, anonymous, people }: { q: QuestionStats; inde
   return (
     <section className="surface p-4">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-[13.5px] font-medium text-[#111]"><span className="text-[#aaa] mr-1">{index + 1}.</span>{q.text}</h3>
-        <span className="shrink-0 text-[11.5px] text-[#8e8e93]">{q.answered} {plural(q.answered, "ответ", "ответа", "ответов")}</span>
+        <h3 className="text-[13.5px] font-medium text-[#111]"><span className="text-[#86868b] mr-1">{index + 1}.</span>{q.text}</h3>
+        <span className="shrink-0 text-[11.5px] text-[#6e6e73]">{q.answered} {plural(q.answered, "ответ", "ответа", "ответов")}</span>
       </div>
 
       {q.kind === "rating" && (
         <div className="mt-5 flex items-end gap-4">
           <div className="text-center">
             <p className="text-[30px] font-semibold tabular-nums leading-none">{q.ratingAvg ?? "—"}</p>
-            <p className="text-[11px] text-[#8e8e93] mt-1 flex items-center gap-0.5 justify-center"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />из 5</p>
+            <p className="text-[11px] text-[#6e6e73] mt-1 flex items-center gap-0.5 justify-center"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />из 5</p>
           </div>
           <div className="flex-1 flex gap-1.5">
             {q.options.map(o => (
@@ -168,7 +168,7 @@ function QuestionBlock({ q, index, anonymous, people }: { q: QuestionStats; inde
                 <div className="relative h-16 w-full">
                   <div className={cn("absolute bottom-0 inset-x-0 rounded-md", Number(o.label) >= 4 ? "bg-emerald-500" : Number(o.label) === 3 ? "bg-amber-400" : "bg-red-400")}
                     style={{ height: `${Math.max(4, (o.count / max) * 100)}%`, opacity: o.count ? 1 : 0.2 }} />
-                  {o.count > 0 && <span className="absolute inset-x-0 text-center text-[10.5px] text-[#8e8e93] tabular-nums" style={{ bottom: `calc(${(o.count / max) * 100}% + 2px)` }}>{o.count}</span>}
+                  {o.count > 0 && <span className="absolute inset-x-0 text-center text-[10.5px] text-[#6e6e73] tabular-nums" style={{ bottom: `calc(${(o.count / max) * 100}% + 2px)` }}>{o.count}</span>}
                 </div>
                 <span className="text-[11px] text-[#333]">{o.label}</span>
               </div>
@@ -188,30 +188,30 @@ function QuestionBlock({ q, index, anonymous, people }: { q: QuestionStats; inde
               <span className="text-[12px] tabular-nums text-[#333] w-16 text-right">{o.count} · {o.pct}%</span>
             </div>
           ))}
-          {q.kind === "multi" && <p className="text-[11px] text-[#aaa]">Можно было выбрать несколько — проценты от ответивших</p>}
+          {q.kind === "multi" && <p className="text-[11px] text-[#86868b]">Можно было выбрать несколько — проценты от ответивших</p>}
         </div>
       )}
 
       {q.texts.length > 0 && (
         <div className="mt-3">
-          <p className="text-[11.5px] text-[#8e8e93] mb-1.5 flex items-center gap-1"><MessageSquareText className="h-3.5 w-3.5" />{q.kind === "text" ? "Ответы" : "Свои варианты («Другое»)"} · {q.texts.length}</p>
+          <p className="text-[11.5px] text-[#6e6e73] mb-1.5 flex items-center gap-1"><MessageSquareText className="h-3.5 w-3.5" />{q.kind === "text" ? "Ответы" : "Свои варианты («Другое»)"} · {q.texts.length}</p>
           <ul className="space-y-1.5">
             {texts.map((t, k) => {
               const uid = anonymous ? null : userOf.get(t.responseId);
               return (
                 <li key={k} className="rounded-xl bg-black/[0.03] px-3 py-2">
                   <p className="text-[13px] text-[#222] whitespace-pre-wrap break-words">{t.value}</p>
-                  <p className="text-[10.5px] text-[#aaa] mt-0.5">
+                  <p className="text-[10.5px] text-[#86868b] mt-0.5">
                     {uid ? <Link href={`/users/${uid}`} className="hover:underline">{t.who}</Link> : t.who} · {when(t.at)}
                   </p>
                 </li>
               );
             })}
           </ul>
-          {q.texts.length > 6 && <button onClick={() => setShowAll(v => !v)} className="mt-1.5 text-[12px] text-[#6e6e73] hover:text-[#111]">{showAll ? "Свернуть" : `Показать все ${q.texts.length}`}</button>}
+          {q.texts.length > 6 && <button onClick={() => setShowAll(v => !v)} className="mt-1.5 text-[12px] text-[#545458] hover:text-[#111]">{showAll ? "Свернуть" : `Показать все ${q.texts.length}`}</button>}
         </div>
       )}
-      {q.kind === "text" && !q.texts.length && <p className="mt-2 text-[12.5px] text-[#aaa]">Пока никто не написал</p>}
+      {q.kind === "text" && !q.texts.length && <p className="mt-2 text-[12.5px] text-[#86868b]">Пока никто не написал</p>}
     </section>
   );
 }

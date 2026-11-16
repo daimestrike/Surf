@@ -122,9 +122,9 @@ export function DateTimePicker({ value, onChange, required }: Props) {
         onClick={toggleOpen}
         className={`h-10 w-full flex items-center gap-2 rounded-[12px] border bg-white/80 px-3 text-[14px] text-left transition-colors ${
           open ? "border-black/30 ring-2 ring-black/10" : "border-black/10 hover:border-black/20"
-        } ${parsed.date ? "text-[#1d1d1f]" : "text-[#aeaeb2]"}`}
+        } ${parsed.date ? "text-[#1d1d1f]" : "text-[#86868b]"}`}
       >
-        <CalendarDays className="h-4 w-4 text-[#8e8e93] shrink-0" />
+        <CalendarDays className="h-4 w-4 text-[#6e6e73] shrink-0" />
         <span className="flex-1 truncate">{label}</span>
       </button>
 
@@ -150,7 +150,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
               onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/5"
             >
-              <ChevronLeft className="h-4 w-4 text-[#6e6e73]" />
+              <ChevronLeft className="h-4 w-4 text-[#545458]" />
             </button>
             <span className="text-[13px] font-semibold text-[#1d1d1f]">
               {MONTHS[view.getMonth()]} {view.getFullYear()}
@@ -160,14 +160,14 @@ export function DateTimePicker({ value, onChange, required }: Props) {
               onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/5"
             >
-              <ChevronRight className="h-4 w-4 text-[#6e6e73]" />
+              <ChevronRight className="h-4 w-4 text-[#545458]" />
             </button>
           </div>
 
           {/* Дни недели */}
           <div className="grid grid-cols-7 mb-1">
             {WEEKDAYS.map(w => (
-              <span key={w} className="text-center text-[10px] text-[#aeaeb2] py-1">{w}</span>
+              <span key={w} className="text-center text-[10px] text-[#86868b] py-1">{w}</span>
             ))}
           </div>
 
@@ -189,7 +189,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
                       : isToday
                         ? "text-[#111] font-semibold hover:bg-black/6"
                         : past
-                          ? "text-[#c7c7cc] hover:bg-black/5"
+                          ? "text-[#a1a1a6] hover:bg-black/5"
                           : "text-[#3a3a3c] hover:bg-black/6"
                   }`}
                 >
@@ -203,13 +203,13 @@ export function DateTimePicker({ value, onChange, required }: Props) {
 
           {/* Время */}
           <div className="flex items-center justify-between mb-1.5">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#6e6e73]">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#545458]">
               <Clock className="h-3.5 w-3.5" />Время
             </span>
             <button
               type="button"
               onClick={() => setExactChoice(!exact)}
-              className="text-[11px] text-[#6e6e73] hover:text-[#111] underline underline-offset-2 transition-colors"
+              className="text-[11px] text-[#545458] hover:text-[#111] underline underline-offset-2 transition-colors"
             >
               {exact ? "Получасами" : "Точное время"}
             </button>

@@ -33,6 +33,8 @@ export interface PublicProfile {
 
 /** Анкета целиком — для подбора и для менеджера */
 export interface FullProfile extends PublicProfile {
+  /** Из визитки в приложении: компания и должность, чем может помочь */
+  card?: { company: string; position: string; canHelp: string };
   internalNote: string;
 }
 
@@ -66,11 +68,18 @@ export async function candidates(): Promise<FullProfile[]> {
   });
   const taken = new Set(busy.flatMap(m => [m.aUserId, m.bUserId]));
 
+  // Визитки из приложения дополняют анкету: модель видит компанию и чем человек полезен
+  const cards = new Map((await prisma.memberCard.findMany({
+    where: { userId: { in: profiles.map(p => p.userId) } },
+    select: { userId: true, company: true, position: true, canHelp: true },
+  })).map(c => [c.userId, c]));
+
   return profiles
     // Сотрудники клуба сидят в том же боте, но кофе — знакомства резидентов
     // между собой, и сводить их с персоналом клуба незачем
     .filter(p => p.user.status === "active" && !p.user.isStaff && p.user.telegramId && !taken.has(p.userId))
     .map(p => ({
+      card: cards.get(p.userId),
       id: p.userId,
       name: `${p.user.firstName}${p.user.lastName ? " " + p.user.lastName : ""}`,
       bizField: S(p.user.bizField),
@@ -228,6 +237,9 @@ function render(p: FullProfile, withInternal: boolean): string {
   if (p.bizDescription) lines.push(`  Бизнес: ${p.bizDescription}`);
   if (p.about) lines.push(`  О резиденте: ${p.about}`);
   if (p.interest) lines.push(`  Ищет сейчас: ${p.interest}`);
+  const work = [p.card?.position, p.card?.company].filter(Boolean).join(", ");
+  if (work) lines.push(`  Должность и компания: ${work}`);
+  if (p.card?.canHelp) lines.push(`  Может помочь: ${p.card.canHelp}`);
   if (withInternal && p.mmGroup) lines.push(`  Группа мастермайнда: ${p.mmGroup}`);
   if (withInternal && p.internalNote) lines.push(`  Пометка клуба (не показывать резидентам): ${p.internalNote}`);
   return lines.join("\n");

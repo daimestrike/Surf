@@ -5,17 +5,19 @@ import type { Telegraf } from "telegraf";
  * задаётся в панели галочками — один бот работает с резидентами клуба, другой
  * продаёт вход в него.
  */
-export const MODULES = ["club", "sales"] as const;
+export const MODULES = ["club", "sales", "catcher"] as const;
 export type ModuleKey = (typeof MODULES)[number];
 
 export const MODULE_LABELS: Record<ModuleKey, string> = {
   club: "Клуб",
   sales: "Продажи",
+  catcher: "Ловец заявок",
 };
 
 export const MODULE_HINTS: Record<ModuleKey, string> = {
   club: "Мероприятия, база знаний, Квантум Кофе, фотоальбомы, диалог с менеджером. Только для резидентов из базы.",
   sales: "Тарифы, приём заявок и чеков от людей вне клуба. Оплативший становится резидентом и получает ссылку в клубного бота.",
+  catcher: "Сидит в чатах и группах, молча ловит заявки: интерес к клубу (распознаёт ИИ), обращения к боту, запросы на вступление. Заявки — в воронку «Новые», менеджеру — уведомление.",
 };
 
 /** Разбирает JSON-поле Bot.modules, не падая на мусоре */

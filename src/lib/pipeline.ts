@@ -17,6 +17,7 @@
  * их считает membershipState(), а канбан показывает отдельной колонкой.
  */
 
+import { APP_LEAD_NO_TELEGRAM, isAppLead, realTelegramId } from "./app-lead";
 import { prisma } from "./prisma";
 import { phoneDigits } from "./invite";
 import { extendedUntil, formatUntil, membershipState } from "./membership";
@@ -26,6 +27,7 @@ import { mskParts } from "./msk";
 const mskDayNumber = (d: Date) => { const p = mskParts(d); return Math.floor(Date.UTC(p.year, p.month, p.day) / 86_400_000); };
 import { sendToTelegram } from "./tg-send";
 import { addUserToGroup } from "./club-groups";
+import { findUnboundCardByUsername } from "./duplicates";
 
 export type LeadStage =
   | "new" | "contacted" | "approved" | "meeting" | "verification" | "contract"
@@ -60,7 +62,7 @@ export interface Column {
 }
 
 export const COLUMNS: Column[] = [
-  { key: "new",          label: "Новые",             hint: "Написали боту продаж", side: "lead", stages: ["new"], dropTo: "new", tone: "bg-black/5 text-[#666]" },
+  { key: "new",          label: "Новые",             hint: "Написали боту продаж", side: "lead", stages: ["new"], dropTo: "new", tone: "bg-black/5 text-[#4a4a4f]" },
   { key: "contacted",    label: "В работе",          hint: "Выбрал тариф, идёт разговор", side: "lead", stages: ["contacted"], dropTo: "contacted", tone: "bg-sky-50 text-sky-700" },
   { key: "approved",     label: "Одобрен",           hint: "Клуб готов принять — зовём на встречу", side: "lead", stages: ["approved"], dropTo: "approved", tone: "bg-indigo-50 text-indigo-700", notifyResident: true },
   // Встреча с основателями — внутренняя кухня: человеку о ней бот не пишет
@@ -71,7 +73,7 @@ export const COLUMNS: Column[] = [
   { key: "onboarding",   label: "Внедрение",         hint: "Первые две недели в клубе", side: "user", stages: ["onboarding"], dropTo: "onboarding", tone: "bg-teal-50 text-teal-700" },
   { key: "active",       label: "В клубе",           hint: "Действующие резиденты", side: "user", stages: ["active"], dropTo: "active", tone: "bg-emerald-50 text-emerald-700" },
   { key: "expiring",     label: "Истекает / просрочено", hint: "Считается по дате «оплачено до»", side: "user", stages: [], dropTo: null, tone: "bg-red-50 text-red-600" },
-  { key: "left",         label: "Вышли",             hint: "С причиной выхода", side: "user", stages: ["left"], dropTo: "left", tone: "bg-black/5 text-[#888]", terminal: true },
+  { key: "left",         label: "Вышли",             hint: "С причиной выхода", side: "user", stages: ["left"], dropTo: "left", tone: "bg-black/5 text-[#636366]", terminal: true },
   { key: "rejected",     label: "Отказ",             hint: "Не дошли до клуба", side: "lead", stages: ["rejected"], dropTo: "rejected", tone: "bg-red-50 text-red-600", terminal: true },
 ];
 
@@ -203,6 +205,7 @@ export async function moveLead(leadId: string, to: string, opts: MoveOptions): P
   let notifyError: string | undefined;
   const say = async (text: string) => {
     if (!column?.notifyResident) return;
+    if (isAppLead(lead.telegramId)) { notified = false; notifyError = APP_LEAD_NO_TELEGRAM; return; }
     const r = await sendToTelegram(lead.telegramId, text, lead.botId);
     notified = r.ok;
     notifyError = r.ok ? undefined : r.error;
@@ -255,9 +258,12 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
   const onboardingUntil = new Date(now.getTime() + onboardingDays * 86_400_000);
 
   // Человек мог уже быть в базе: писал клубному боту или его завёл менеджер
+  // У заявки из приложения вместо Telegram ID метка — в карточку её не пишем
+  const tgId = realTelegramId(lead.telegramId);
   const existing =
-    (await prisma.user.findUnique({ where: { telegramId: lead.telegramId } })) ??
-    (digits ? await prisma.user.findFirst({ where: { phoneDigits: digits, telegramId: null } }) : null);
+    (tgId ? await prisma.user.findUnique({ where: { telegramId: tgId } }) : null) ??
+    (digits ? await prisma.user.findFirst({ where: { phoneDigits: digits, telegramId: null } }) : null) ??
+    (await findUnboundCardByUsername(lead.username));
 
   const legal = {
     legalType: lead.legalType, legalName: lead.legalName, inn: lead.inn, requisites: lead.requisites,
@@ -268,7 +274,7 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
     ? await prisma.user.update({
         where: { id: existing.id },
         data: {
-          telegramId: lead.telegramId,
+          telegramId: tgId ?? existing.telegramId,
           username: lead.username ?? existing.username,
           phone: existing.phone ?? lead.phone,
           phoneDigits: existing.phoneDigits ?? digits,
@@ -287,7 +293,7 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
       })
     : await prisma.user.create({
         data: {
-          telegramId: lead.telegramId,
+          telegramId: tgId,
           username: lead.username,
           firstName: lead.firstName,
           lastName: lead.lastName,
@@ -331,7 +337,9 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
   const club = await prisma.bot.findFirst({ where: { isPrimary: true } });
   let notified = false;
   let notifyError = "";
-  if (!club?.username) {
+  if (!tgId) {
+    notifyError = "Заявка из приложения: приглашение в Telegram не отправлено. Резидент входит в приложение по номеру телефона";
+  } else if (!club?.username) {
     notifyError = "Не удалось отправить приглашение: у клубного бота ещё не известен @username";
   } else {
     const r = await sendToTelegram(

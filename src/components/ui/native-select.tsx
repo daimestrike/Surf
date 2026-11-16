@@ -25,7 +25,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTML
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8e8e93]" />
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6e6e73]" />
     </span>
   )
 );

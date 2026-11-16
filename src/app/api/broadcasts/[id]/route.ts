@@ -38,7 +38,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (body.name !== undefined) data.name = body.name;
   if (body.message !== undefined) {
     const safe = sanitizeTelegramHtml(String(body.message));
-    if (isEmptyHtml(safe) && !current.videoNoteId) return NextResponse.json({ error: "Текст рассылки пустой" }, { status: 400 });
+    if (isEmptyHtml(safe) && !current.videoNoteId && current.images === "[]") return NextResponse.json({ error: "Текст рассылки пустой" }, { status: 400 });
     data.message = safe;
   }
 

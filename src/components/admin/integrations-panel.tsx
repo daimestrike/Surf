@@ -46,13 +46,13 @@ export function IntegrationsPanel() {
   }
 
   return <div className="mx-auto max-w-[1200px] space-y-5 pb-8">
-    <div><h1 className="font-heading text-[28px] font-semibold tracking-[-0.035em]">Интеграции</h1><p className="mt-1 text-[13px] text-[#777]">CRM компании и банки: деньги в сделках, просроченные задачи и остатки на счетах в одном месте</p></div>
+    <div><h1 className="font-heading text-[28px] font-semibold tracking-[-0.035em]">Интеграции</h1><p className="mt-1 text-[13px] text-[#545458]">CRM компании и банки: деньги в сделках, просроченные задачи и остатки на счетах в одном месте</p></div>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
     <Link href="/finance" className={`${panelClass} flex items-center justify-between gap-3 p-4 hover:bg-white`}>
-      <span className="flex items-center gap-2.5"><Landmark className="h-5 w-5 text-[#888]" /><span><span className="block text-[14px] font-semibold">Банки: Альфа-Бизнес, Точка, Т-Бизнес</span><span className="block text-[12px] text-[#777]">Выписки, остатки и сверка оплат — в «Счета и оплаты» → «Подключения»</span></span></span>
-      <span className="text-[12px] text-[#555]">Открыть →</span>
+      <span className="flex items-center gap-2.5"><Landmark className="h-5 w-5 text-[#636366]" /><span><span className="block text-[14px] font-semibold">Банки: Альфа-Бизнес, Точка, Т-Бизнес</span><span className="block text-[12px] text-[#545458]">Выписки, остатки и сверка оплат — в «Счета и оплаты» → «Подключения»</span></span></span>
+      <span className="text-[12px] text-[#3f3f44]">Открыть →</span>
     </Link>
-    {!crms ? <div className={`${panelClass} flex items-center justify-center gap-2 p-12 text-[13px] text-[#888]`}><Loader2 className="h-5 w-5 animate-spin" />Загружаем интеграции…</div>
+    {!crms ? <div className={`${panelClass} flex items-center justify-center gap-2 p-12 text-[13px] text-[#636366]`}><Loader2 className="h-5 w-5 animate-spin" />Загружаем интеграции…</div>
       : <div className="grid gap-4 lg:grid-cols-2">{crms.map(crm => <CrmCard key={crm.id} crm={crm} busy={busy === crm.id} disabled={!!busy} onRefresh={() => refresh(crm.id)} />)}</div>}
   </div>;
 }
@@ -60,25 +60,25 @@ export function IntegrationsPanel() {
 function CrmCard({ crm, busy, disabled, onRefresh }: { crm: Crm; busy: boolean; disabled: boolean; onRefresh: () => void }) {
   const s = crm.summary;
   return <div className={`${panelClass} p-5`}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[17px] font-semibold">{crm.title}</h2><span className={`rounded-md px-2 py-1 text-[11px] ${crm.configured ? "bg-emerald-50 text-emerald-700" : "bg-black/5 text-[#888]"}`}>{crm.configured ? "Подключена" : "Не настроена"}</span></div>
-    <p className="mt-2 text-[12px] leading-relaxed text-[#777]">Сводка открытых сделок по воронкам и просроченные задачи. Заявки из воронки клуба передаются сюда кнопкой в карточке.</p>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[17px] font-semibold">{crm.title}</h2><span className={`rounded-md px-2 py-1 text-[11px] ${crm.configured ? "bg-emerald-50 text-emerald-700" : "bg-black/5 text-[#636366]"}`}>{crm.configured ? "Подключена" : "Не настроена"}</span></div>
+    <p className="mt-2 text-[12px] leading-relaxed text-[#545458]">Сводка открытых сделок по воронкам и просроченные задачи. Заявки из воронки клуба передаются сюда кнопкой в карточке.</p>
     {!crm.configured && <p className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-800">{crm.configurationError}</p>}
     {crm.lastError && <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{crm.lastError} <span className="text-red-400">· {date(crm.lastErrorAt)}</span></p>}
     {s && <>
       <div className="mt-4 grid grid-cols-3 gap-2">
         {[{ label: "В открытых сделках", value: money(s.openAmountMinor), icon: Wallet }, { label: "Открытых сделок", value: String(s.openDeals), icon: Landmark }, { label: "Просрочено задач", value: s.overdueTasks === null ? "нет доступа" : String(s.overdueTasks), icon: ListChecks }]
-          .map(card => <div key={card.label} className="rounded-xl bg-black/[0.03] p-3"><p className="flex items-center gap-1 text-[10.5px] text-[#888]"><card.icon className="h-3 w-3" />{card.label}</p><p className={`mt-1 text-[16px] font-semibold tracking-[-0.02em] ${card.label === "Просрочено задач" && s.overdueTasks ? "text-red-700" : ""}`}>{card.value}</p></div>)}
+          .map(card => <div key={card.label} className="rounded-xl bg-black/[0.03] p-3"><p className="flex items-center gap-1 text-[10.5px] text-[#636366]"><card.icon className="h-3 w-3" />{card.label}</p><p className={`mt-1 text-[16px] font-semibold tracking-[-0.02em] ${card.label === "Просрочено задач" && s.overdueTasks ? "text-red-700" : ""}`}>{card.value}</p></div>)}
       </div>
       <div className="mt-4 space-y-3">{s.pipelines.map(p => {
         const max = Math.max(1, ...p.stages.map(x => x.deals));
-        return <div key={p.id}><p className="text-[12px] font-medium text-[#555]">{p.name}</p><div className="mt-1.5 space-y-1">{p.stages.map(stage => <div key={stage.id} className="grid grid-cols-[minmax(0,1fr)_44px_92px] items-center gap-2 text-[11.5px]">
+        return <div key={p.id}><p className="text-[12px] font-medium text-[#3f3f44]">{p.name}</p><div className="mt-1.5 space-y-1">{p.stages.map(stage => <div key={stage.id} className="grid grid-cols-[minmax(0,1fr)_44px_92px] items-center gap-2 text-[11.5px]">
           <div className="relative h-6 overflow-hidden rounded-md bg-black/[0.03]"><div className="absolute inset-y-0 left-0 rounded-md bg-[#111]/10" style={{ width: `${(stage.deals / max) * 100}%` }} /><span className="relative block truncate px-2 leading-6 text-[#333]">{stage.name}</span></div>
-          <span className="text-right tabular-nums text-[#555]">{stage.deals}</span><span className="text-right tabular-nums text-[#888]">{stage.amountMinor ? money(stage.amountMinor) : "—"}</span>
+          <span className="text-right tabular-nums text-[#3f3f44]">{stage.deals}</span><span className="text-right tabular-nums text-[#636366]">{stage.amountMinor ? money(stage.amountMinor) : "—"}</span>
         </div>)}</div></div>;
       })}</div>
       {s.truncated && <p className="mt-2 text-[11px] text-amber-800">CRM большая: прочитана часть сделок или задач. Цифры — нижняя граница.</p>}
     </>}
-    <div className="mt-4 flex flex-wrap items-center gap-3"><Button size="sm" disabled={disabled || !crm.configured} onClick={onRefresh}><RefreshCw className={`h-3 w-3 ${busy ? "animate-spin" : ""}`} />{busy ? "Читаем CRM…" : s ? "Обновить сводку" : "Загрузить сводку"}</Button><span className="text-[11px] text-[#999]">{crm.summaryAt ? `Сводка на ${date(crm.summaryAt)} · МСК` : "Сводка еще не загружалась"}</span></div>
-    <details className="mt-5 border-t border-black/[0.06] pt-3"><summary className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#666]"><CircleHelp className="h-3.5 w-3.5" />Как подключить</summary><div className="mt-3 space-y-3 text-[11px] leading-relaxed text-[#777]">{HELP[crm.id]}<p>Токены и адреса вебхуков хранятся только на сервере и в интерфейс не попадают.</p></div></details>
+    <div className="mt-4 flex flex-wrap items-center gap-3"><Button size="sm" disabled={disabled || !crm.configured} onClick={onRefresh}><RefreshCw className={`h-3 w-3 ${busy ? "animate-spin" : ""}`} />{busy ? "Читаем CRM…" : s ? "Обновить сводку" : "Загрузить сводку"}</Button><span className="text-[11px] text-[#6e6e73]">{crm.summaryAt ? `Сводка на ${date(crm.summaryAt)} · МСК` : "Сводка еще не загружалась"}</span></div>
+    <details className="mt-5 border-t border-black/[0.06] pt-3"><summary className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#4a4a4f]"><CircleHelp className="h-3.5 w-3.5" />Как подключить</summary><div className="mt-3 space-y-3 text-[11px] leading-relaxed text-[#545458]">{HELP[crm.id]}<p>Токены и адреса вебхуков хранятся только на сервере и в интерфейс не попадают.</p></div></details>
   </div>;
 }

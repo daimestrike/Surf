@@ -35,6 +35,7 @@ const PAINTINGS: Painting[] = [
   { src: "/paintings/17.jpg", artist: "Винсент Ван Гог", title: "Звёздная ночь", year: "1889", file: "Vincent van Gogh - Starry Night - Google Art Project.jpg" },
   { src: "/paintings/18.jpg", artist: "Винсент Ван Гог", title: "Пшеничное поле с кипарисами", year: "1889", file: "Vincent van Gogh - Wheat Field with Cypresses - Google Art Project.jpg" },
   { src: "/paintings/19.jpg", artist: "Винсент Ван Гог", title: "Цветущие ветки миндаля", year: "1890", file: "Vincent van Gogh - Almond blossom - Google Art Project.jpg" },
+  { src: "/paintings/20.jpg", artist: "Джордж Иннесс", title: "Жатва в долине Делавэр", year: "1867", file: "Harvest_Scene_in_the_Delaware_Valley_A23245.jpg" },
 ];
 
 export function paintingUrl(p: Painting): string {

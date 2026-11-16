@@ -42,7 +42,7 @@ export function CrmExport({ leadId }: { leadId: string }) {
 
   return (
     <section className="space-y-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#888]">CRM</h3>
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#636366]">CRM</h3>
       <div className="flex flex-wrap gap-2">
         {crms.map(crm => {
           const link = links.find(l => l.provider === crm.id);

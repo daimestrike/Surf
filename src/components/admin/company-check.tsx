@@ -74,9 +74,9 @@ export function CompanyCheckPanel({
           {check ? <RefreshCw className={cn("h-3 w-3", busy && "animate-spin")} /> : <Search className="h-3 w-3" />}
           {check ? "Обновить выписку" : "Проверить по ИНН"}
         </Button>
-        {when && !stale && <span className="text-[10.5px] text-[#bbb]">ЕГРЮЛ/ЕГРИП · {new Date(when).toLocaleDateString("ru-RU")}</span>}
+        {when && !stale && <span className="text-[10.5px] text-[#86868b]">ЕГРЮЛ/ЕГРИП · {new Date(when).toLocaleDateString("ru-RU")}</span>}
         {stale && <span className="text-[10.5px] text-amber-600">ИНН изменён — выписка по старому</span>}
-        {!innInput && !canRun && !check && <span className="text-[10.5px] text-[#bbb]">впишите ИНН — 10 или 12 цифр</span>}
+        {!innInput && !canRun && !check && <span className="text-[10.5px] text-[#86868b]">впишите ИНН — 10 или 12 цифр</span>}
         {innInput && digits.length > 0 && !canRun && <span className="text-[10.5px] text-amber-600">нужно 10 цифр у ООО или 12 у ИП</span>}
       </div>
       {error && <p className="text-[11.5px] text-red-600">{error}</p>}
@@ -99,7 +99,7 @@ function Report({ c }: { c: CompanyCheck }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium text-[#111] leading-snug">{c.name}</p>
-          <p className="text-[11px] text-[#777]">
+          <p className="text-[11px] text-[#545458]">
             {c.type === "INDIVIDUAL" ? "ИП" : c.opf ?? "Юрлицо"} · ОГРН {c.ogrn ?? "—"}{c.kpp && ` · КПП ${c.kpp}`}
           </p>
         </div>
@@ -142,52 +142,52 @@ function Report({ c }: { c: CompanyCheck }) {
         </> : null}
       </div>
       {trend.length > 1 && (
-        <p className="text-[11px] text-[#777]">
-          <span className="text-[#999]">Выручка по годам:</span>{" "}
+        <p className="text-[11px] text-[#545458]">
+          <span className="text-[#6e6e73]">Выручка по годам:</span>{" "}
           {trend.map((r, i) => (
             <span key={r.year}>{i > 0 && " → "}{r.year}: {fmtMoney(r.revenue)}</span>
           ))}
         </p>
       )}
-      {c.notes.map((n, i) => <p key={i} className="text-[10.5px] text-[#aaa]">{n}</p>)}
+      {c.notes.map((n, i) => <p key={i} className="text-[10.5px] text-[#86868b]">{n}</p>)}
 
       {/* Люди */}
       {c.head && (
-        <p><span className="text-[#999]">{c.type === "INDIVIDUAL" ? "ИП" : c.head.post ?? "Руководитель"}:</span> {c.head.name}{c.head.disqualified && <span className="text-red-700"> · дисквалифицирован</span>}</p>
+        <p><span className="text-[#6e6e73]">{c.type === "INDIVIDUAL" ? "ИП" : c.head.post ?? "Руководитель"}:</span> {c.head.name}{c.head.disqualified && <span className="text-red-700"> · дисквалифицирован</span>}</p>
       )}
       {c.founders.length > 0 && (
-        <p><span className="text-[#999]">Учредители:</span> {c.founders.map(f => `${f.name}${f.share ? ` (${f.share})` : ""}`).join(", ")}</p>
+        <p><span className="text-[#6e6e73]">Учредители:</span> {c.founders.map(f => `${f.name}${f.share ? ` (${f.share})` : ""}`).join(", ")}</p>
       )}
-      {c.okved && <p><span className="text-[#999]">ОКВЭД:</span> {c.okved.code}{c.okved.name && ` — ${c.okved.name}`}</p>}
+      {c.okved && <p><span className="text-[#6e6e73]">ОКВЭД:</span> {c.okved.code}{c.okved.name && ` — ${c.okved.name}`}</p>}
 
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] text-[#888] hover:text-[#111] [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-[11px] text-[#636366] hover:text-[#111] [&::-webkit-details-marker]:hidden">
           <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
           <span className="group-open:hidden">Подробнее</span><span className="hidden group-open:inline">Свернуть</span>
         </summary>
         <div className="mt-2 space-y-1.5 text-[11.5px] border-t border-black/[0.06] pt-2">
-          {c.fullName && c.fullName !== c.name && <p><span className="text-[#999]">Полное:</span> {c.fullName}</p>}
-          {c.address && <p><span className="text-[#999]">Адрес:</span> {c.address}</p>}
-          {c.managers.length > 0 && <p><span className="text-[#999]">Руководители:</span> {c.managers.map(m => `${m.name}${m.post ? ` — ${m.post}` : ""}`).join("; ")}</p>}
-          {c.okveds.length > 1 && <p><span className="text-[#999]">Доп. ОКВЭД:</span> {c.okveds.filter(o => o.code !== c.okved?.code).map(o => o.code).join(", ")}</p>}
-          {c.branchCount != null && c.branchCount > 0 && <p><span className="text-[#999]">Филиалов:</span> {c.branchCount}</p>}
-          {c.licenses.length > 0 && <p><span className="text-[#999]">Лицензии:</span> {c.licenses.map(l => `${l.number ?? "б/н"}${l.activities[0] ? ` — ${l.activities[0]}` : ""}`).join("; ")}</p>}
-          {c.phones.length > 0 && <p><span className="text-[#999]">Телефоны в реестре:</span> {c.phones.join(", ")}</p>}
-          {c.emails.length > 0 && <p><span className="text-[#999]">Почта в реестре:</span> {c.emails.join(", ")}</p>}
+          {c.fullName && c.fullName !== c.name && <p><span className="text-[#6e6e73]">Полное:</span> {c.fullName}</p>}
+          {c.address && <p><span className="text-[#6e6e73]">Адрес:</span> {c.address}</p>}
+          {c.managers.length > 0 && <p><span className="text-[#6e6e73]">Руководители:</span> {c.managers.map(m => `${m.name}${m.post ? ` — ${m.post}` : ""}`).join("; ")}</p>}
+          {c.okveds.length > 1 && <p><span className="text-[#6e6e73]">Доп. ОКВЭД:</span> {c.okveds.filter(o => o.code !== c.okved?.code).map(o => o.code).join(", ")}</p>}
+          {c.branchCount != null && c.branchCount > 0 && <p><span className="text-[#6e6e73]">Филиалов:</span> {c.branchCount}</p>}
+          {c.licenses.length > 0 && <p><span className="text-[#6e6e73]">Лицензии:</span> {c.licenses.map(l => `${l.number ?? "б/н"}${l.activities[0] ? ` — ${l.activities[0]}` : ""}`).join("; ")}</p>}
+          {c.phones.length > 0 && <p><span className="text-[#6e6e73]">Телефоны в реестре:</span> {c.phones.join(", ")}</p>}
+          {c.emails.length > 0 && <p><span className="text-[#6e6e73]">Почта в реестре:</span> {c.emails.join(", ")}</p>}
           {c.enforcements.items.length > 0 && (
-            <div><span className="text-[#999]">Исполнительные производства:</span>
+            <div><span className="text-[#6e6e73]">Исполнительные производства:</span>
               <ul className="mt-0.5 space-y-0.5">{c.enforcements.items.map((e, i) => <li key={i}>{e.date?.slice(0, 4)} · {e.subject ?? e.number} — {fmtMoney(e.sum)}{e.rest ? `, остаток ${fmtMoney(e.rest)}` : ""}</li>)}</ul>
             </div>
           )}
           {c.legalCases.items.length > 0 && (
-            <div><span className="text-[#999]">Последние арбитражные дела:</span>
+            <div><span className="text-[#6e6e73]">Последние арбитражные дела:</span>
               <ul className="mt-0.5 space-y-0.5">{c.legalCases.items.map((l, i) => (
                 <li key={i}>{l.url ? <a href={l.url} target="_blank" rel="noreferrer" className="underline">{l.number}</a> : l.number} · {l.date?.slice(0, 4)} · {l.role}{l.sum ? ` · ${fmtMoney(l.sum)}` : ""}</li>
               ))}</ul>
             </div>
           )}
           {c.liquidatedAt && <p className="text-red-700">Ликвидация: {new Date(c.liquidatedAt).toLocaleDateString("ru-RU")}</p>}
-          <p className="text-[#bbb]">Источник: {c.source} · реестр на {c.actualityDate ? new Date(c.actualityDate).toLocaleDateString("ru-RU") : "—"}{bad && " · есть стоп-факторы"}</p>
+          <p className="text-[#86868b]">Источник: {c.source} · реестр на {c.actualityDate ? new Date(c.actualityDate).toLocaleDateString("ru-RU") : "—"}{bad && " · есть стоп-факторы"}</p>
         </div>
       </details>
     </div>
@@ -197,7 +197,7 @@ function Report({ c }: { c: CompanyCheck }) {
 function Stat({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] text-[#999] truncate">{label}</p>
+      <p className="text-[10px] text-[#6e6e73] truncate">{label}</p>
       <p className={cn("text-[12px] truncate", strong ? "font-semibold text-[#111]" : "text-[#333]", tone)}>{value}</p>
     </div>
   );

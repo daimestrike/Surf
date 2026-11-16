@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { appUserIds } from "@/lib/mobile/presence";
 
 const STATUSES = ["bot", "manager", "needs_manager", "closed"];
 
@@ -23,7 +24,9 @@ export async function GET() {
     orderBy: { updatedAt: "desc" },
   });
 
-  return NextResponse.json(dialogs);
+  // Отметка «пишет из приложения» — менеджеру видно, куда уйдёт ответ
+  const inApp = await appUserIds([...new Set(dialogs.map(d => d.userId))]);
+  return NextResponse.json(dialogs.map(d => ({ ...d, inApp: inApp.has(d.userId) })));
 }
 
 export async function PATCH(req: NextRequest) {

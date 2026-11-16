@@ -89,10 +89,10 @@ export function ResidentPicker({
         <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
         <span className="flex-1 min-w-0 truncate text-[13px] text-[#111]">
           {residentName(selected)}
-          {selected.bizField && <span className="text-[#999]"> · {selected.bizField}</span>}
+          {selected.bizField && <span className="text-[#6e6e73]"> · {selected.bizField}</span>}
         </span>
         <button type="button" onClick={clear} className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-black/[0.06] shrink-0" title="Убрать">
-          <X className="h-3.5 w-3.5 text-[#8e8e93]" />
+          <X className="h-3.5 w-3.5 text-[#6e6e73]" />
         </button>
       </div>
     );
@@ -101,7 +101,7 @@ export function ResidentPicker({
   return (
     <div ref={box} className="relative">
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb] pointer-events-none" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b] pointer-events-none" />
         <input
           value={q}
           autoFocus={autoFocus}
@@ -115,14 +115,14 @@ export function ResidentPicker({
             if (e.key === "Escape") setOpen(false);
           }}
           placeholder={placeholder}
-          className="h-9 w-full rounded-xl border border-black/10 bg-white/80 pl-8 pr-3 text-[13px] text-[#111] placeholder:text-[#bbb] focus:outline-none focus:ring-2 focus:ring-black/12"
+          className="h-9 w-full rounded-xl border border-black/10 bg-white/80 pl-8 pr-3 text-[13px] text-[#111] placeholder:text-[#86868b] focus:outline-none focus:ring-2 focus:ring-black/12"
         />
       </div>
 
       {open && (
         <div className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto rounded-xl border border-black/[0.08] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
           {list.length === 0 ? (
-            <p className="px-3 py-3 text-[12px] text-[#bbb] text-center">Никого не нашлось</p>
+            <p className="px-3 py-3 text-[12px] text-[#86868b] text-center">Никого не нашлось</p>
           ) : list.map((r, i) => (
             <button
               key={r.id}
@@ -131,20 +131,20 @@ export function ResidentPicker({
               onMouseEnter={() => setCursor(i)}
               onClick={() => pick(r)}
               className={`w-full text-left px-3 py-2 flex items-center gap-2 text-[13px] ${
-                r.disabled ? "text-[#c7c7cc] cursor-default" : i === cursor ? "bg-black/[0.05] text-[#111]" : "text-[#111]"
+                r.disabled ? "text-[#a1a1a6] cursor-default" : i === cursor ? "bg-black/[0.05] text-[#111]" : "text-[#111]"
               }`}
             >
               <span className="flex-1 min-w-0">
                 <span className="block truncate">{residentName(r)}</span>
-                <span className="block truncate text-[11px] text-[#999]">
+                <span className="block truncate text-[11px] text-[#6e6e73]">
                   {[r.username && `@${r.username}`, r.phone, r.bizField].filter(Boolean).join(" · ") || "без контактов"}
                 </span>
               </span>
-              {r.hint && <span className="text-[10.5px] text-[#aeaeb2] shrink-0">{r.hint}</span>}
+              {r.hint && <span className="text-[10.5px] text-[#86868b] shrink-0">{r.hint}</span>}
             </button>
           ))}
           {residents.length > 30 && list.length === 30 && (
-            <p className="px-3 py-1.5 text-[10.5px] text-[#c7c7cc] border-t border-black/[0.05]">Показаны первые 30 — уточните запрос</p>
+            <p className="px-3 py-1.5 text-[10.5px] text-[#a1a1a6] border-t border-black/[0.05]">Показаны первые 30 — уточните запрос</p>
           )}
         </div>
       )}

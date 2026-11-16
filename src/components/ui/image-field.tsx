@@ -68,7 +68,7 @@ export function ImageField({
       <div className="flex items-start gap-3">
         <div className="relative w-40 h-24 rounded-[10px] overflow-hidden border border-black/10 bg-black/[0.03] shrink-0">
           {broken ? (
-            <div className="w-full h-full flex items-center justify-center text-[10px] text-[#aeaeb2] px-2 text-center">
+            <div className="w-full h-full flex items-center justify-center text-[10px] text-[#86868b] px-2 text-center">
               Картинка не открывается
             </div>
           ) : (
@@ -77,7 +77,7 @@ export function ImageField({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] text-[#8e8e93] truncate mb-1.5">
+          <p className="text-[11px] text-[#6e6e73] truncate mb-1.5">
             {value.startsWith("/api/payment-image/") ? "Загруженный файл" : value}
           </p>
           <button
@@ -87,7 +87,7 @@ export function ImageField({
           >
             <X className="h-3.5 w-3.5" />Убрать картинку
           </button>
-          <p className="text-[11px] text-[#c7c7cc] mt-2">{hint}</p>
+          <p className="text-[11px] text-[#a1a1a6] mt-2">{hint}</p>
         </div>
       </div>
     );
@@ -115,7 +115,7 @@ export function ImageField({
         <button
           type="button"
           onClick={() => setLinkMode(v => !v)}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-[13px] text-[#6e6e73] hover:bg-black/[0.04] transition-colors"
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-[13px] text-[#545458] hover:bg-black/[0.04] transition-colors"
         >
           <Link2 className="h-3.5 w-3.5" />Вставить ссылку
         </button>
@@ -145,7 +145,7 @@ export function ImageField({
         </div>
       )}
 
-      <p className="text-[11px] text-[#c7c7cc]">
+      <p className="text-[11px] text-[#a1a1a6]">
         {hint}
       </p>
     </div>

@@ -16,6 +16,8 @@ import { PageHelp } from "@/components/ui/page-help";
 import { BotVideoComposer } from "@/components/admin/video-notes";
 import { RichText, TgHtml } from "@/components/ui/rich-text";
 import { htmlToPlain } from "@/lib/tg-html";
+import { BroadcastImages, useBroadcastImages, imageFiles } from "@/components/admin/broadcast-images";
+import { parseImages } from "@/lib/broadcast-images";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,7 +29,7 @@ interface Recipient {
 }
 
 interface Broadcast {
-  botId: string; videoNoteId?: string | null;
+  botId: string; videoNoteId?: string | null; images?: string;
   id: string;
   name: string;
   message: string;
@@ -133,16 +135,16 @@ function UserPicker({ users, selected, onChange }: {
           const on = selected.includes(u.id);
           return (
             <div key={u.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-black/[0.03]" onClick={() => toggle(u.id)}>
-              {on ? <CheckSquare className="h-4 w-4 text-[#111] shrink-0" /> : <Square className="h-4 w-4 text-[#ccc] shrink-0" />}
+              {on ? <CheckSquare className="h-4 w-4 text-[#111] shrink-0" /> : <Square className="h-4 w-4 text-[#a1a1a6] shrink-0" />}
               <div className="min-w-0">
                 <p className="text-[12px] font-medium text-[#111] truncate">{u.firstName} {u.lastName}</p>
-                <p className="text-[10px] text-[#999]">{u.username ? `@${u.username} · ` : ""}TG: {u.telegramId}</p>
+                <p className="text-[10px] text-[#6e6e73]">{u.username ? `@${u.username} · ` : ""}TG: {u.telegramId}</p>
               </div>
             </div>
           );
         })}
       </div>
-      <div className="px-3 py-1.5 bg-black/[0.02] border-t border-black/[0.04] text-[11px] text-[#999]">
+      <div className="px-3 py-1.5 bg-black/[0.02] border-t border-black/[0.04] text-[11px] text-[#6e6e73]">
         Выбрано: {selected.length} из {users.length}
       </div>
     </div>
@@ -154,7 +156,7 @@ function UserPicker({ users, selected, onChange }: {
 interface EventOption { id: string; title: string; date: string; location: string | null; registrations: unknown[] }
 
 interface FormState {
-  botId: string; videoNoteId: string;
+  botId: string; videoNoteId: string; images: string[];
   name: string; message: string;
   eventId: string;
   aiBrief: string;
@@ -173,7 +175,7 @@ interface FormState {
 }
 
 const defaultForm: FormState = {
-  botId: "", videoNoteId: "",
+  botId: "", videoNoteId: "", images: [],
   name: "", message: "",
   eventId: "",
   aiBrief: "",
@@ -216,6 +218,8 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
     } catch (e) { setError((e as Error).message); } finally { setComposing(false); }
   };
 
+  const pictures = useBroadcastImages(form.images.length, urls => setForm(p => ({ ...p, images: [...p.images, ...urls].slice(0, 10) })));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -237,7 +241,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
       body: JSON.stringify({
         name: form.name,
         message: form.message,
-        botId: form.botId, videoNoteId: form.videoNoteId,
+        botId: form.botId, videoNoteId: form.videoNoteId, images: form.images,
         recipientType: form.recipientType,
         groupChatId: form.recipientType === "group" ? form.groupChatId : "",
         eventId: form.eventId || null,
@@ -262,14 +266,14 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
       <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.05]">
         <p className="font-semibold text-[14px] text-[#111]">Новая рассылка</p>
         <button onClick={onClose} className="w-6 h-6 flex items-center justify-center rounded-full bg-black/5 hover:bg-black/10">
-          <X className="h-3.5 w-3.5 text-[#666]" />
+          <X className="h-3.5 w-3.5 text-[#4a4a4f]" />
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 space-y-5">
         {/* Name */}
         <div>
-          <label className="text-[11px] font-medium text-[#888] mb-1 block">Название рассылки *</label>
+          <label className="text-[11px] font-medium text-[#636366] mb-1 block">Название рассылки *</label>
           <Input value={form.name} onChange={e => f({ name: e.target.value })} placeholder="Например: Анонс бизнес-завтрака" required />
         </div>
 
@@ -278,7 +282,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
         {/* Event + AI */}
         <div className="rounded-xl border border-dashed border-[#d1d1d6] p-3 space-y-2.5">
           <div>
-            <label className="text-[11px] font-medium text-[#888] mb-1 block flex items-center gap-1"><CalendarDays className="h-3 w-3" />Мероприятие (необязательно)</label>
+            <label className="text-[11px] font-medium text-[#636366] mb-1 block flex items-center gap-1"><CalendarDays className="h-3 w-3" />Мероприятие (необязательно)</label>
             <select
               value={form.eventId}
               onChange={e => f({ eventId: e.target.value, ...(e.target.value ? {} : form.recipientType === "event" ? { recipientType: "all" } : {}) })}
@@ -289,10 +293,10 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 <option key={e.id} value={e.id}>{formatDate(e.date)} · {e.title}{e.registrations.length ? ` · записались: ${e.registrations.length}` : ""}</option>
               ))}
             </select>
-            <p className="text-[10px] text-[#bbb] mt-1">Название, дата, место, цена и места подтянутся в текст сами. Даёт вариант получателей «Записавшиеся».</p>
+            <p className="text-[10px] text-[#86868b] mt-1">Название, дата, место, цена и места подтянутся в текст сами. Даёт вариант получателей «Записавшиеся».</p>
           </div>
           <div>
-            <label className="text-[11px] font-medium text-[#888] mb-1 block flex items-center gap-1"><Sparkles className="h-3 w-3" />Что написать — задача для AI</label>
+            <label className="text-[11px] font-medium text-[#636366] mb-1 block flex items-center gap-1"><Sparkles className="h-3 w-3" />Что написать — задача для AI</label>
             <div className="flex gap-2">
               <Input
                 value={form.aiBrief} onChange={e => f({ aiBrief: e.target.value })}
@@ -302,22 +306,42 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 {composing ? "Пишем…" : form.message ? "Переписать" : "Сгенерировать"}
               </Button>
             </div>
-            <p className="text-[10px] text-[#bbb] mt-1">
+            <p className="text-[10px] text-[#86868b] mt-1">
               {form.recipientType === "event" ? "Текст будет для тех, кто уже записан — без приглашения записаться." : "Текст будет приглашением для всех резидентов."} Результат можно править ниже.
             </p>
           </div>
         </div>
 
-        {/* Message */}
-        <div>
-          <label className="text-[11px] font-medium text-[#888] mb-1.5 block">Текст сообщения (необязателен с кружком)</label>
+        {/* Message — картинку можно вставить прямо сюда из буфера */}
+        <div
+          onPaste={e => {
+            const files = imageFiles(e.clipboardData?.files);
+            if (files.length === 0 || form.videoNoteId) return;
+            e.preventDefault();
+            pictures.add(files);
+          }}
+        >
+          <label className="text-[11px] font-medium text-[#636366] mb-1.5 block">Текст сообщения (необязателен с кружком или картинками)</label>
           <RichText value={form.message} onChange={v => f({ message: v })} rows={7}
                 placeholder={"Привет! 👋\n\nПриглашаем на Бизнес-завтрак…"} />
+          {form.images.length > 0 && htmlToPlain(form.message).length > 1024 && (
+            <p className="mt-1 text-[10.5px] text-amber-600">Текст длиннее 1024 символов — Telegram не даст поставить его подписью, он придёт отдельным сообщением после картинок.</p>
+          )}
         </div>
+
+        <BroadcastImages
+          images={form.images}
+          onChange={images => f({ images })}
+          onAdd={pictures.add}
+          uploading={pictures.uploading}
+          error={pictures.error}
+          disabled={saving}
+          blockedReason={form.videoNoteId ? "С кружком картинки не отправить — уберите кружок, чтобы добавить их." : undefined}
+        />
 
         {/* Recipients */}
         <div>
-          <label className="text-[11px] font-medium text-[#888] mb-2 block">Получатели</label>
+          <label className="text-[11px] font-medium text-[#636366] mb-2 block">Получатели</label>
           <div className="flex gap-2 mb-3 flex-wrap">
             {[
               { v: "all", l: "Все резиденты", icon: Users },
@@ -332,7 +356,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all border ${
                   form.recipientType === v
                     ? "bg-[#111] text-white border-[#111]"
-                    : "border-black/10 text-[#555] hover:bg-black/[0.04]"
+                    : "border-black/10 text-[#3f3f44] hover:bg-black/[0.04]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />{l}
@@ -341,7 +365,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
           </div>
 
           {form.recipientType === "event" && selectedEvent && (
-            <p className="text-[12px] text-[#666]">
+            <p className="text-[12px] text-[#4a4a4f]">
               Получат все, кто записан на «{selectedEvent.title}» — с подтверждённой оплатой и ожидающие подтверждения. Отменённые записи не в счёт.
             </p>
           )}
@@ -358,14 +382,14 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 rows={3}
                 placeholder={"123456789\n987654321\n..."}
               />
-              <p className="text-[10px] text-[#bbb] mt-1">Telegram ID через запятую, точку с запятой или новую строку</p>
+              <p className="text-[10px] text-[#86868b] mt-1">Telegram ID через запятую, точку с запятой или новую строку</p>
             </div>
           )}
 
           {form.recipientType === "group" && (
             <div>
               {groups.length === 0 ? (
-                <p className="text-[12px] text-[#999]">Бот не добавлен ни в одну группу. Добавьте бота в группу — он появится здесь автоматически.</p>
+                <p className="text-[12px] text-[#6e6e73]">Бот не добавлен ни в одну группу. Добавьте бота в группу — он появится здесь автоматически.</p>
               ) : (
                 <select
                   value={form.groupChatId}
@@ -379,14 +403,14 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                   ))}
                 </select>
               )}
-              <p className="text-[10px] text-[#bbb] mt-1">Сообщение будет отправлено одним постом в выбранную группу</p>
+              <p className="text-[10px] text-[#86868b] mt-1">Сообщение будет отправлено одним постом в выбранную группу</p>
             </div>
           )}
         </div>
 
         {/* Schedule type */}
         <div>
-          <label className="text-[11px] font-medium text-[#888] mb-2 block">Когда отправить</label>
+          <label className="text-[11px] font-medium text-[#636366] mb-2 block">Когда отправить</label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
               { v: "immediate", l: "Сразу",       d: "Отправить немедленно",       icon: Send },
@@ -406,7 +430,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 <Icon className="h-4 w-4" />
                 <div>
                   <p className="text-[12px] font-semibold">{l}</p>
-                  <p className={`text-[10px] leading-tight ${form.scheduleType === v ? "text-white/60" : "text-[#999]"}`}>{d}</p>
+                  <p className={`text-[10px] leading-tight ${form.scheduleType === v ? "text-white/60" : "text-[#6e6e73]"}`}>{d}</p>
                 </div>
               </button>
             ))}
@@ -416,7 +440,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
         {/* Scheduled options */}
         {form.scheduleType === "scheduled" && (
           <div>
-            <label className="text-[11px] font-medium text-[#888] mb-1 block">Дата и время отправки *</label>
+            <label className="text-[11px] font-medium text-[#636366] mb-1 block">Дата и время отправки *</label>
             <Input type="datetime-local" value={form.scheduledAt} onChange={e => f({ scheduledAt: e.target.value })} required />
           </div>
         )}
@@ -432,7 +456,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 { v: "interval", l: "Интервал" },
               ].map(({ v, l }) => (
                 <button key={v} type="button" onClick={() => f({ recurringType: v })}
-                  className={`px-3 py-1 rounded-lg text-[12px] font-medium transition-all ${form.recurringType === v ? "bg-[#111] text-white" : "bg-black/6 text-[#555] hover:bg-black/10"}`}>
+                  className={`px-3 py-1 rounded-lg text-[12px] font-medium transition-all ${form.recurringType === v ? "bg-[#111] text-white" : "bg-black/6 text-[#3f3f44] hover:bg-black/10"}`}>
                   {l}
                 </button>
               ))}
@@ -442,7 +466,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
               <div className="flex gap-3 flex-wrap">
                 {form.recurringType === "weekly" && (
                   <div className="flex-1 min-w-28">
-                    <label className="text-[11px] text-[#888] block mb-1">День недели</label>
+                    <label className="text-[11px] text-[#636366] block mb-1">День недели</label>
                     <select value={form.recurringDay} onChange={e => f({ recurringDay: e.target.value })}
                       className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] focus:outline-none">
                       {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
@@ -451,13 +475,13 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                 )}
                 {form.recurringType === "monthly" && (
                   <div className="flex-1 min-w-28">
-                    <label className="text-[11px] text-[#888] block mb-1">День месяца</label>
+                    <label className="text-[11px] text-[#636366] block mb-1">День месяца</label>
                     <Input type="number" min="1" max="28" value={form.recurringDayOfMonth}
                       onChange={e => f({ recurringDayOfMonth: e.target.value })} />
                   </div>
                 )}
                 <div className="flex-1 min-w-28">
-                  <label className="text-[11px] text-[#888] block mb-1">Время</label>
+                  <label className="text-[11px] text-[#636366] block mb-1">Время</label>
                   <Input type="time" value={form.recurringTime} onChange={e => f({ recurringTime: e.target.value })} />
                 </div>
               </div>
@@ -465,12 +489,12 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
 
             {form.recurringType === "interval" && (
               <div>
-                <label className="text-[11px] text-[#888] block mb-1">Интервал (минуты)</label>
+                <label className="text-[11px] text-[#636366] block mb-1">Интервал (минуты)</label>
                 <Input type="number" min="5" value={form.recurringInterval} onChange={e => f({ recurringInterval: e.target.value })} placeholder="60" />
               </div>
             )}
 
-            <p className="text-[11px] text-[#888]">
+            <p className="text-[11px] text-[#636366]">
               📅 {describeCron(buildCron(form.recurringType, form.recurringTime, form.recurringDay, form.recurringDayOfMonth, form.recurringInterval)) || "Настройте расписание"}
             </p>
           </div>
@@ -479,7 +503,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
         {/* Trigger options */}
         {form.scheduleType === "trigger" && (
           <div>
-            <label className="text-[11px] font-medium text-[#888] mb-2 block">Событие-триггер</label>
+            <label className="text-[11px] font-medium text-[#636366] mb-2 block">Событие-триггер</label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
                 { v: "on_registration", l: "Запись на мероприятие", d: "При регистрации резидента" },
@@ -491,7 +515,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
                     form.triggerType === v ? "bg-[#111] text-white border-[#111]" : "border-black/10 hover:bg-black/[0.03]"
                   }`}>
                   <p className="text-[12px] font-semibold">{l}</p>
-                  <p className={`text-[10px] ${form.triggerType === v ? "text-white/60" : "text-[#999]"}`}>{d}</p>
+                  <p className={`text-[10px] ${form.triggerType === v ? "text-white/60" : "text-[#6e6e73]"}`}>{d}</p>
                 </button>
               ))}
             </div>
@@ -535,7 +559,7 @@ function BroadcastCard({ b, onSend, onPause, onDelete, onDetail }: {
     <div className="group flex items-start gap-3 px-4 py-3.5 hover:bg-black/[0.02] transition-colors border-b border-black/[0.04] last:border-0">
       {/* Icon */}
       <div className="w-8 h-8 rounded-xl bg-black/5 flex items-center justify-center shrink-0 mt-0.5">
-        <Icon className="h-4 w-4 text-[#555]" />
+        <Icon className="h-4 w-4 text-[#3f3f44]" />
       </div>
 
       {/* Content */}
@@ -545,9 +569,12 @@ function BroadcastCard({ b, onSend, onPause, onDelete, onDetail }: {
           <Badge variant={STATUS_VARIANT[b.status]}>{STATUS_LABEL[b.status]}</Badge>
         </div>
 
-        <p className="text-[12px] text-[#666] line-clamp-1 mb-1.5">{htmlToPlain(b.message)}</p>
+        <p className="text-[12px] text-[#4a4a4f] line-clamp-1 mb-1.5">
+          {parseImages(b.images).length > 0 && <span className="mr-1">🖼 {parseImages(b.images).length > 1 ? `${parseImages(b.images).length} ·` : "·"}</span>}
+          {htmlToPlain(b.message)}
+        </p>
 
-        <div className="flex flex-wrap gap-3 text-[11px] text-[#999]">
+        <div className="flex flex-wrap gap-3 text-[11px] text-[#6e6e73]">
           <span className="flex items-center gap-1">
             <Users className="h-3 w-3" />
             {b.recipientType === "all" ? "Все резиденты" :
@@ -587,16 +614,16 @@ function BroadcastCard({ b, onSend, onPause, onDelete, onDetail }: {
       {/* Actions */}
       <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
         <button onClick={onDetail} title="Детали" className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6">
-          <Eye className="h-3.5 w-3.5 text-[#999]" />
+          <Eye className="h-3.5 w-3.5 text-[#6e6e73]" />
         </button>
         {PAUSABLE.includes(b.status) && (
           <button onClick={() => onPause(true)} title="Поставить на паузу" className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6">
-            <Pause className="h-3.5 w-3.5 text-[#999]" />
+            <Pause className="h-3.5 w-3.5 text-[#6e6e73]" />
           </button>
         )}
         {b.status === "paused" && (
           <button onClick={() => onPause(false)} title="Возобновить" className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6">
-            <Play className="h-3.5 w-3.5 text-[#999]" />
+            <Play className="h-3.5 w-3.5 text-[#6e6e73]" />
           </button>
         )}
         {/* Отправить вручную можно всё, что прямо сейчас не отправляется */}
@@ -652,16 +679,24 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           ].map(({ l, v, c }) => (
             <div key={l} className="bg-black/[0.03] rounded-xl p-3 text-center">
               <p className={`font-bold text-[20px] ${c}`}>{v}</p>
-              <p className="text-[10px] text-[#999]">{l}</p>
+              <p className="text-[10px] text-[#6e6e73]">{l}</p>
             </div>
           ))}
         </div>
 
         {/* Message preview */}
         <div>
-          <p className="text-[11px] font-medium text-[#888] mb-2">Сообщение</p>
+          <p className="text-[11px] font-medium text-[#636366] mb-2">Сообщение</p>
           <div className="bg-black/[0.025] rounded-xl p-3 text-[12px] text-[#333] leading-relaxed">
             {data.videoNoteId && <video src={`/api/video-notes/${data.videoNoteId}`} controls playsInline className="w-44 h-44 rounded-full object-cover bg-black" />}
+            {parseImages(data.images).length > 0 && (
+              <div className="grid grid-cols-3 gap-1.5 mb-2">
+                {parseImages(data.images).map((url, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={url} src={url} alt={`Картинка ${i + 1}`} className="aspect-square w-full rounded-lg object-cover bg-black/5" />
+                ))}
+              </div>
+            )}
             <TgHtml html={data.message} />
           </div>
         </div>
@@ -669,7 +704,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         {/* Logs */}
         {data.logs.length > 0 && (
           <div>
-            <p className="text-[11px] font-medium text-[#888] mb-2">Лог отправок ({data.logs.length})</p>
+            <p className="text-[11px] font-medium text-[#636366] mb-2">Лог отправок ({data.logs.length})</p>
             <div className="border border-black/8 rounded-xl overflow-hidden divide-y divide-black/[0.04]">
               {data.logs.slice(0, 50).map(log => (
                 <div key={log.id} className="flex items-center gap-2.5 px-3 py-2">
@@ -678,7 +713,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     <p className="text-[11px] text-[#333]">{log.firstName || log.telegramId}</p>
                     {log.error && <p className="text-[10px] text-red-500 truncate">{log.error}</p>}
                   </div>
-                  <p className="text-[10px] text-[#bbb] shrink-0">
+                  <p className="text-[10px] text-[#86868b] shrink-0">
                     {new Date(log.sentAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
@@ -781,7 +816,7 @@ export default function BroadcastsPage() {
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#888] mt-0.5">{broadcasts.length} кампаний · {broadcasts.reduce((s, b) => s + b.totalSent, 0)} отправлено</p>
+          <p className="text-[12px] text-[#636366] mt-0.5">{broadcasts.length} кампаний · {broadcasts.reduce((s, b) => s + b.totalSent, 0)} отправлено</p>
         </div>
         <Button size="sm" onClick={() => setShowCreate(true)} className="gap-1.5">
           <Plus className="h-3.5 w-3.5" />Создать
@@ -803,8 +838,8 @@ export default function BroadcastsPage() {
           { v: "completed", l: "Завершено" },
         ].map(({ v, l }) => (
           <button key={v} onClick={() => setFilter(v)}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${filter === v ? "bg-[#111] text-white" : "text-[#666] hover:bg-black/[0.05]"}`}>
-            {l} {counts[v as keyof typeof counts] > 0 && <span className={`ml-1 text-[10px] ${filter === v ? "text-white/60" : "text-[#bbb]"}`}>{counts[v as keyof typeof counts]}</span>}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${filter === v ? "bg-[#111] text-white" : "text-[#4a4a4f] hover:bg-black/[0.05]"}`}>
+            {l} {counts[v as keyof typeof counts] > 0 && <span className={`ml-1 text-[10px] ${filter === v ? "text-white/60" : "text-[#86868b]"}`}>{counts[v as keyof typeof counts]}</span>}
           </button>
         ))}
       </div>
@@ -815,7 +850,7 @@ export default function BroadcastsPage() {
       ) : (
         <div className="surface overflow-hidden">
           {filtered.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-[#ccc]">
+            <div className="flex flex-col items-center py-12 text-[#a1a1a6]">
               <Bell className="h-8 w-8 mb-2" />
               <p className="text-[13px]">Нет рассылок</p>
               <p className="text-[11px] mt-0.5">Создайте первую кампанию</p>

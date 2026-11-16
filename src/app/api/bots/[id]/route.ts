@@ -31,6 +31,7 @@ function present(bot: BotRow) {
     notifyOkAt: bot.notifyOkAt,
     notifyError: bot.notifyError,
     notifyErrorAt: bot.notifyErrorAt,
+    canReadAllGroups: bot.canReadAllGroups,
   };
 }
 

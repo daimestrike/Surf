@@ -16,7 +16,7 @@ export async function GET() {
       curator: { select: staffSelect },
       memberships: {
         where: { to: null },
-        include: { user: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, stage: true, paidUntil: true, bizField: true, telegramId: true } } },
+        include: { user: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, stage: true, paidUntil: true, bizField: true, telegramId: true, tariffId: true, tariff: { select: { price: true } } } } },
         orderBy: { from: "asc" },
       },
       events: { where: { isActive: true, date: { gte: new Date() } }, orderBy: { date: "asc" }, take: 3, select: { id: true, title: true, date: true } },

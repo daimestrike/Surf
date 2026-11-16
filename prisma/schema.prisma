@@ -228,6 +228,14 @@ model Event {
   isThisMonth     Boolean  @default(false)
   isActive        Boolean  @default(true)
   showInBot       Boolean  @default(true)
+  /// active — идёт по плану, postponed — перенесено (date уже новая, старая
+  /// в postponedFrom), cancelled — отменено. Отменённые не считаются проведёнными
+  status          String   @default("active")
+  postponedFrom   DateTime?
+  /// Причина отмены или переноса — для отчёта
+  statusNote      String   @default("")
+  /// Сколько человек пришло без записи — считают на входе по факту
+  walkIns         Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -595,6 +603,8 @@ model CoffeeMatch {
 model Broadcast {
   botId         String    @default("")
   videoNoteId   String?
+  /// Картинки JSON-массивом адресов (см. lib/broadcast-images). Несколько — альбомом
+  images        String    @default("[]")
   id            String    @id @default(cuid())
   name          String
   message       String
@@ -763,6 +773,14 @@ model Lead {
   source      String?
   /// До какого экрана воронки дошёл. Видно, где человек отвалился
   step        String?
+  /// Пойман ботом-ловцом в чате: название чата, само сообщение, ссылка на него
+  /// и почему это заявка (ИИ, обращение к боту, запрос на вступление)
+  chatTitle   String?
+  chatMessage String?
+  chatLink    String?
+  catchReason String?
+  /// Отпечаток строки в Google Таблице ловца. Пусто — строку ещё не выгружали
+  sheetHash   String?
   /// Когда нажал «Получить приглашение». Пусто — до финального шага не дошёл
   invitedAt   DateTime?
   /// Присланный чек. Файл скачиваем сразу: file_id живёт только при текущем токене
@@ -844,6 +862,10 @@ model Bot {
   /// Общий код самозаписи для этого бота
   joinCode          String @default("")
 
+  /// Ловец заявок: видит ли бот все сообщения групп без прав админа (Group Privacy
+  /// выключена в BotFather). Telegram сообщает это при запуске
+  canReadAllGroups Boolean @default(false)
+
   /// Доходят ли уведомления менеджеру: результат проверки при запуске
   notifyOkAt    DateTime?
   notifyError   String    @default("")
@@ -875,6 +897,18 @@ model BotSettings {
   onboardingDays              Int      @default(14)
   /// Реквизиты клуба для договора и счёта — текстом
   clubRequisites              String   @default("")
+  /// Секрет ссылки выгрузки аналитики в Google Таблицы (=IMPORTDATA). Пусто — выгрузка выключена
+  sheetsExportToken           String   @default("")
+  /// Google-аккаунт для таблицы заявок ловца: почта и зашифрованный refresh-токен
+  googleEmail                 String   @default("")
+  googleTokenCipher           String   @default("")
+  /// Таблица, которую панель сама создала в Диске этого аккаунта
+  catcherSheetId              String   @default("")
+  catcherSheetUrl             String   @default("")
+  catcherSheetSyncedAt        DateTime?
+  catcherSheetError           String   @default("")
+  /// Синхронизацию запускают и бот, и панель — аренда, чтобы строки не задвоились
+  catcherSheetLockUntil       DateTime?
   updatedAt                   DateTime @updatedAt
 }
 
@@ -1442,4 +1476,135 @@ model CrmLink {
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
   @@unique([leadId, provider])
+}
+
+// ─── Мобильное приложение ─────────────────────────────────────────────────────
+
+/// Сессия Android-приложения резидента. Храним только хэш refresh-токена:
+/// утечка базы не даёт войти чужим токеном. Связь с User без relation —
+/// чтобы не трогать модель резидента ради служебной таблицы.
+model AppSession {
+  id          String    @id @default(cuid())
+  userId      String
+  refreshHash String    @unique
+  deviceName  String    @default("")
+  platform    String    @default("android")
+  appVersion  String    @default("")
+  /// Токен push (FCM / RuStore) — заполнится, когда подключим push
+  pushToken   String?
+  createdAt   DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+
+  @@index([userId])
+}
+
+/// Одноразовый код входа в приложение. Код хэшируется, попытки считаются
+model OtpCode {
+  id          String    @id @default(cuid())
+  phoneDigits String
+  codeHash    String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([phoneDigits])
+}
+
+/// Визитка резидента в приложении. Сфера, о бизнесе и «о себе» лежат в User
+/// (их же читает подбор Квантум Кофе), здесь — то, чего в карточке нет.
+/// code — случайная метка для QR и ссылки: по id резидента карточку не найти
+model MemberCard {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  code      String   @unique
+  company   String   @default("")
+  position  String   @default("")
+  city      String   @default("")
+  /// Чем может быть полезен другим резидентам — тоже уходит в подбор кофе
+  canHelp   String   @default("")
+  website   String   @default("")
+  /// Фото — файл в uploads/avatars
+  avatar    String?
+  /// Показывать телефон тем, кто добавил в знакомые
+  showPhone Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Знакомство в приложении: обмен визитками по QR или пара Квантум Кофе.
+/// Хранится в обе стороны — у каждого свой список
+model MemberContact {
+  id        String   @id @default(cuid())
+  ownerId   String
+  contactId String
+  /// qr — отсканировал визитку, coffee — пара кофе, link — открыл ссылку
+  source    String   @default("qr")
+  createdAt DateTime @default(now())
+
+  @@unique([ownerId, contactId])
+  @@index([ownerId])
+}
+
+/// Чат, где сидит бот-ловец заявок. Видит ли бот все сообщения, зависит от
+/// прав: админ группы видит всё, участник с включённой Group Privacy — только
+/// команды и обращения к себе. Это и показываем в панели
+model CatcherChat {
+  id        String   @id @default(cuid())
+  botId     String
+  chatId    String
+  title     String
+  type      String
+  isAdmin   Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  /// Можно выключить ловлю в конкретном чате, не удаляя бота из него
+  enabled   Boolean  @default(true)
+  addedAt   DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([botId, chatId])
+}
+
+/// Расход клуба для финансовой аналитики: ФОТ, аренда, реклама, сервисы.
+/// Повторяющийся разворачивается в платежи по периоду (каждый месяц, квартал,
+/// год) от startDate до endDate; разовый — один платёж в startDate.
+model Expense {
+  id        String    @id @default(cuid())
+  title     String
+  /// payroll, taxes, rent, marketing, events, services, other — или своя категория текстом
+  category  String    @default("other")
+  /// Рубли за один платёж
+  amount    Int
+  /// once | monthly | quarterly | yearly
+  repeat    String    @default("once")
+  startDate DateTime
+  /// Последний платёж повторяющегося, включительно. Пусто — пока не отменят
+  endDate   DateTime?
+  /// Для ФОТ — сотрудник или должность
+  person    String    @default("")
+  note      String    @default("")
+  createdBy String    @default("")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([startDate])
+}
+
+/// Разбор финансов ИИ: вопрос, период, ответ. Хранится, чтобы сравнивать с прошлыми
+model FinanceAdvice {
+  id         String   @id @default(cuid())
+  /// pending — ИИ ещё думает, done, error
+  status     String   @default("pending")
+  question   String   @default("")
+  periodFrom String
+  periodTo   String
+  answer     String   @default("")
+  error      String   @default("")
+  adminName  String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([createdAt])
 }

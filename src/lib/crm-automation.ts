@@ -262,7 +262,8 @@ export async function sendEventReminders(mode: "tomorrow" | "soon", now = new Da
     ? new Date(now.getTime() + 2 * 86_400_000)
     : new Date(now.getTime() + 2 * 3_600_000);
   const events = await prisma.event.findMany({
-    where: { isActive: true, date: { gt: now, lte: windowEnd } },
+    // Отменённое не напоминаем — иначе люди поедут на несостоявшуюся встречу
+    where: { isActive: true, status: { not: "cancelled" }, date: { gt: now, lte: windowEnd } },
     include: {
       registrations: {
         where: { status: "paid" },

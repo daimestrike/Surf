@@ -62,12 +62,12 @@ export default function SurveysPage() {
       </div>
 
       {rows === null ? (
-        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>
+        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>
       ) : rows.length === 0 ? (
         <div className="surface flex flex-col items-center py-14 px-6 text-center">
-          <ClipboardList className="h-9 w-9 text-[#c7c7cc] mb-3" />
+          <ClipboardList className="h-9 w-9 text-[#a1a1a6] mb-3" />
           <p className="text-[14px] font-medium text-[#111]">Опросов пока нет</p>
-          <p className="text-[12.5px] text-[#8e8e93] mt-1 max-w-md">Например, после мероприятия: «Как вам встреча?» — оценка кнопками 1–5, что понравилось, что улучшить. ИИ поможет составить вопросы.</p>
+          <p className="text-[12.5px] text-[#6e6e73] mt-1 max-w-md">Например, после мероприятия: «Как вам встреча?» — оценка кнопками 1–5, что понравилось, что улучшить. ИИ поможет составить вопросы.</p>
           <Button className="mt-4" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />Создать первый опрос</Button>
         </div>
       ) : (
@@ -82,7 +82,7 @@ export default function SurveysPage() {
                     <p className="text-[13.5px] font-medium text-[#111] truncate">{s.title}</p>
                     <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-medium", st.tone)}>{st.label}</span>
                   </div>
-                  <p className="text-[11.5px] text-[#8e8e93] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5 flex items-center gap-1.5 flex-wrap">
                     {s.event && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{s.event.title}</span>}
                     <span>{s._count.questions} вопр.</span>
                     <span>{s.sentAt ? `отправлен ${day(s.sentAt)}` : `создан ${day(s.createdAt)}`}</span>
@@ -90,15 +90,15 @@ export default function SurveysPage() {
                 </div>
                 {s.status !== "draft" && (
                   <div className="hidden sm:flex items-center gap-5 text-right shrink-0">
-                    <div><p className="text-[15px] font-semibold tabular-nums">{s.sent}</p><p className="text-[10.5px] text-[#8e8e93]">получили</p></div>
-                    <div><p className="text-[15px] font-semibold tabular-nums">{s.answered}</p><p className="text-[10.5px] text-[#8e8e93]">ответили</p></div>
+                    <div><p className="text-[15px] font-semibold tabular-nums">{s.sent}</p><p className="text-[10.5px] text-[#6e6e73]">получили</p></div>
+                    <div><p className="text-[15px] font-semibold tabular-nums">{s.answered}</p><p className="text-[10.5px] text-[#6e6e73]">ответили</p></div>
                     <div className="w-24">
                       <div className="h-1.5 rounded-full bg-black/[0.06] overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${rate}%` }} /></div>
-                      <p className="text-[10.5px] text-[#8e8e93] mt-1">{rate}% прошли</p>
+                      <p className="text-[10.5px] text-[#6e6e73] mt-1">{rate}% прошли</p>
                     </div>
                   </div>
                 )}
-                <ChevronRight className="h-4 w-4 text-[#c7c7cc] shrink-0" />
+                <ChevronRight className="h-4 w-4 text-[#a1a1a6] shrink-0" />
               </Link>
             );
           })}
@@ -108,12 +108,12 @@ export default function SurveysPage() {
       <Modal open={creating} onClose={() => setCreating(false)} title="Новый опрос">
         <div className="space-y-3">
           <div>
-            <label className="text-[11px] font-medium text-[#888] block mb-1">Про мероприятие — необязательно</label>
+            <label className="text-[11px] font-medium text-[#636366] block mb-1">Про мероприятие — необязательно</label>
             <NativeSelect value={eventId} onChange={e => setEventId(e.target.value)} className="w-full">
               <option value="">Без мероприятия — общий опрос</option>
               {events.map(e => <option key={e.id} value={e.id}>{e.title} · {day(e.date)}</option>)}
             </NativeSelect>
-            <p className="text-[11px] text-[#aaa] mt-1">С мероприятием опрос получат его участники — кто был записан и не отмечен «не пришёл».</p>
+            <p className="text-[11px] text-[#86868b] mt-1">С мероприятием опрос получат его участники — кто был записан и не отмечен «не пришёл».</p>
           </div>
           {error && <p className="text-[12px] text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">

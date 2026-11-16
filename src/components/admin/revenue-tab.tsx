@@ -54,7 +54,8 @@ const monthOf = (iso: string) => {
  * журналы мастермайндов и счетов — в своих разделах (ссылка в строке), там
  * правка задним числом сломала бы сверку с банком и 1С.
  */
-export function RevenueTab({ months }: { months: number }) {
+/** query — период в виде строки запроса: "months=6" или "from=…&to=…" */
+export function RevenueTab({ query }: { query: string }) {
   // Счета — раздел супер-админа; у того, кому открыли только аналитику, ссылки нет
   const superAdmin = useIsSuperAdmin();
   const [d, setD] = useState<Data | null>(null);
@@ -67,19 +68,19 @@ export function RevenueTab({ months }: { months: number }) {
   const [busy, setBusy] = useState("");
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/analytics/revenue?months=${months}`);
+    const r = await fetch(`/api/analytics/revenue?${query}`);
     if (r.ok) { setD(await r.json()); setError(""); }
     else setError("Не удалось загрузить выручку");
-  }, [months]);
+  }, [query]);
 
   useEffect(() => {
     const c = new AbortController();
-    fetch(`/api/analytics/revenue?months=${months}`, { signal: c.signal })
+    fetch(`/api/analytics/revenue?${query}`, { signal: c.signal })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error("Не удалось загрузить выручку"))))
       .then(data => { if (!c.signal.aborted) { setD(data); setError(""); } })
       .catch(e => { if (!c.signal.aborted && e.name !== "AbortError") setError(e.message); });
     return () => c.abort();
-  }, [months]);
+  }, [query]);
 
   const rows = useMemo(() => {
     if (!d) return [];
@@ -117,12 +118,12 @@ export function RevenueTab({ months }: { months: number }) {
     const csv = [head, ...lines].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
-    a.href = url; a.download = `выручка_${month === "all" ? `${months}мес` : month}.csv`; a.click();
+    a.href = url; a.download = `выручка_${month === "all" ? `${d?.months[0] ?? ""}—${d?.months.at(-1) ?? ""}` : month}.csv`; a.click();
     URL.revokeObjectURL(url);
   };
 
   if (error) return <p className="text-[13px] text-red-600 py-10 text-center">{error}</p>;
-  if (!d) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>;
+  if (!d) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>;
 
   const series = SOURCES.map(s => ({
     name: s.label, color: s.color,
@@ -154,14 +155,14 @@ export function RevenueTab({ months }: { months: number }) {
               <div key={label} className="rounded-xl bg-black/[0.03] px-3 py-2.5">
                 <div className="flex items-center justify-between">
                   <p className="text-[12px] font-medium text-[#1d1d1f]">{label}</p>
-                  {(superAdmin || href !== "/finance") && <Link href={href} className="text-[11px] text-[#8e8e93] hover:text-[#111] inline-flex items-center gap-0.5">открыть<ExternalLink className="h-3 w-3" /></Link>}
+                  {(superAdmin || href !== "/finance") && <Link href={href} className="text-[11px] text-[#6e6e73] hover:text-[#111] inline-flex items-center gap-0.5">открыть<ExternalLink className="h-3 w-3" /></Link>}
                 </div>
                 <div className="mt-1 grid grid-cols-3 gap-2 text-[11px]">
-                  <div><p className="text-[#8e8e93]">выставлено</p><p className="tabular-nums text-[#1d1d1f]">{rub(r.issued)}</p></div>
-                  <div><p className="text-[#8e8e93]">оплачено</p><p className="tabular-nums text-emerald-700">{rub(r.paid)}</p></div>
-                  <div><p className="text-[#8e8e93]">долг</p><p className={cn("tabular-nums", r.debt > 0 ? "text-red-600 font-medium" : "text-[#1d1d1f]")}>{rub(r.debt)}</p></div>
+                  <div><p className="text-[#6e6e73]">выставлено</p><p className="tabular-nums text-[#1d1d1f]">{rub(r.issued)}</p></div>
+                  <div><p className="text-[#6e6e73]">оплачено</p><p className="tabular-nums text-emerald-700">{rub(r.paid)}</p></div>
+                  <div><p className="text-[#6e6e73]">долг</p><p className={cn("tabular-nums", r.debt > 0 ? "text-red-600 font-medium" : "text-[#1d1d1f]")}>{rub(r.debt)}</p></div>
                 </div>
-                {r.unpaidCount > 0 && <p className="mt-1 text-[10.5px] text-[#8e8e93]">не оплачено счетов: {r.unpaidCount} из {r.count}</p>}
+                {r.unpaidCount > 0 && <p className="mt-1 text-[10.5px] text-[#6e6e73]">не оплачено счетов: {r.unpaidCount} из {r.count}</p>}
               </div>
             ))}
           </div>
@@ -172,7 +173,7 @@ export function RevenueTab({ months }: { months: number }) {
         title="Все поступления"
         hint="Наведите на сумму, чтобы исправить. Итог сверху пересчитается сам"
         right={
-          <button onClick={exportCsv} disabled={!rows.length} className="inline-flex items-center gap-1 text-[11.5px] text-[#6e6e73] hover:text-[#111] disabled:opacity-40">
+          <button onClick={exportCsv} disabled={!rows.length} className="inline-flex items-center gap-1 text-[11.5px] text-[#545458] hover:text-[#111] disabled:opacity-40">
             <Download className="h-3.5 w-3.5" />CSV
           </button>
         }
@@ -182,7 +183,7 @@ export function RevenueTab({ months }: { months: number }) {
             {[{ key: "all" as const, label: "Все" }, ...SOURCES].map(s => (
               <button key={s.key} onClick={() => setSource(s.key)}
                 className={cn("h-7 px-2.5 rounded-full text-[11.5px] border transition-colors",
-                  source === s.key ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#6e6e73] hover:bg-black/[0.04]")}>
+                  source === s.key ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#545458] hover:bg-black/[0.04]")}>
                 {s.label}
               </button>
             ))}
@@ -193,7 +194,7 @@ export function RevenueTab({ months }: { months: number }) {
             {[...d.months].reverse().map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
           <div className="relative flex-1 min-w-[180px]">
-            <Search className="h-3.5 w-3.5 text-[#aeaeb2] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-3.5 w-3.5 text-[#86868b] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Плательщик, мероприятие, примечание"
               className="h-7 w-full rounded-lg border border-black/10 bg-white/80 pl-8 pr-2 text-[11.5px] focus:outline-none focus:ring-2 focus:ring-black/10" />
           </div>
@@ -207,11 +208,11 @@ export function RevenueTab({ months }: { months: number }) {
             </p>
           ) : null;
         })()}
-        {rows.length === 0 ? <p className="text-[12px] text-[#c7c7cc] py-6 text-center">Поступлений нет</p> : (
+        {rows.length === 0 ? <p className="text-[12px] text-[#a1a1a6] py-6 text-center">Поступлений нет</p> : (
           <div className="overflow-x-auto -mx-1">
             <table className="w-full text-[12px] min-w-[720px]">
               <thead>
-                <tr className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] text-left">
+                <tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
                   <th className="font-medium px-1 py-1.5 w-[72px]">Дата</th>
                   <th className="font-medium px-1 py-1.5 w-[110px]">Источник</th>
                   <th className="font-medium px-1 py-1.5">Плательщик</th>
@@ -228,7 +229,7 @@ export function RevenueTab({ months }: { months: number }) {
                   const showLink = !!linkHref && (superAdmin || !linkHref.startsWith("/finance"));
                   return (
                     <tr key={e.key} className="group align-top">
-                      <td className="px-1 py-1.5 text-[#8e8e93] tabular-nums whitespace-nowrap">{fmtDate(e.date)}</td>
+                      <td className="px-1 py-1.5 text-[#6e6e73] tabular-nums whitespace-nowrap">{fmtDate(e.date)}</td>
                       <td className="px-1 py-1.5 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-[#3a3a3c]"><span className="w-2 h-2 rounded-full" style={{ background: src.color }} />{src.label}</span>
                       </td>
@@ -239,7 +240,7 @@ export function RevenueTab({ months }: { months: number }) {
                       </td>
                       <td className="px-1 py-1.5 text-[#3a3a3c]">
                         <span className="break-words">{e.title}</span>
-                        {e.note && <span className={cn("block text-[10.5px] break-words", e.note.includes("впишите") ? "text-amber-700" : "text-[#aeaeb2]")}>{e.note}</span>}
+                        {e.note && <span className={cn("block text-[10.5px] break-words", e.note.includes("впишите") ? "text-amber-700" : "text-[#86868b]")}>{e.note}</span>}
                       </td>
                       <td className="px-1 py-1.5 text-right whitespace-nowrap">
                         {editing === e.key ? (
@@ -253,23 +254,23 @@ export function RevenueTab({ months }: { months: number }) {
                         ) : (
                           <span className="inline-flex items-center gap-1 justify-end">
                             {e.listAmount !== null && (
-                              <span className="text-[10.5px] text-[#aeaeb2] line-through tabular-nums" title="Цена мероприятия — до правки">{rub(e.listAmount)}</span>
+                              <span className="text-[10.5px] text-[#86868b] line-through tabular-nums" title="Цена мероприятия — до правки">{rub(e.listAmount)}</span>
                             )}
                             <span className={cn("tabular-nums font-medium", e.amount < 0 ? "text-red-600" : "text-[#1d1d1f]")}>{rub(e.amount)}</span>
                             {editable ? (
                               <button onClick={() => { setEditing(e.key); setDraft(String(e.amount)); }} title="Исправить сумму"
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#c7c7cc] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
+                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#a1a1a6] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
                                 <Pencil className="h-3 w-3" />
                               </button>
                             ) : showLink && (
                               <Link href={linkHref!} title={(e.edit as { label: string }).label}
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#c7c7cc] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
+                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#a1a1a6] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100 focus:opacity-100">
                                 <ExternalLink className="h-3 w-3" />
                               </Link>
                             )}
                             {e.listAmount !== null && editable && e.edit.kind !== "membership" && (
                               <button onClick={() => { setDraft(""); setEditing(e.key); }} title="Вернуть цену мероприятия"
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#c7c7cc] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100">
+                                className="w-6 h-6 rounded-md flex items-center justify-center text-[#a1a1a6] hover:text-[#111] hover:bg-black/[0.05] opacity-0 group-hover:opacity-100">
                                 <RotateCcw className="h-3 w-3" />
                               </button>
                             )}
@@ -282,7 +283,7 @@ export function RevenueTab({ months }: { months: number }) {
               </tbody>
               <tfoot>
                 <tr className="border-t border-black/[0.08]">
-                  <td colSpan={4} className="px-1 py-2 text-[11.5px] text-[#8e8e93]">
+                  <td colSpan={4} className="px-1 py-2 text-[11.5px] text-[#6e6e73]">
                     {rows.length === d.entries.length ? `Всего записей: ${rows.length}` : `Показано ${rows.length} из ${d.entries.length}`}
                   </td>
                   <td className="px-1 py-2 text-right tabular-nums font-semibold text-[#1d1d1f]">{rub(rowsTotal)}</td>

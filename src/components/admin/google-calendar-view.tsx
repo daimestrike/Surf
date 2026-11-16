@@ -74,7 +74,7 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
             disabled={!canPrev}
             className="w-5 h-5 flex items-center justify-center rounded-md hover:bg-black/5 disabled:opacity-25 disabled:hover:bg-transparent transition-colors"
           >
-            <ChevronLeft className="h-3 w-3 text-[#6e6e73]" />
+            <ChevronLeft className="h-3 w-3 text-[#545458]" />
           </button>
           <p className="font-semibold text-[11px] text-[#1d1d1f]">{monthLabel}</p>
           <button
@@ -82,11 +82,11 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
             onClick={() => setMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
             className="w-5 h-5 flex items-center justify-center rounded-md hover:bg-black/5 transition-colors"
           >
-            <ChevronRight className="h-3 w-3 text-[#6e6e73]" />
+            <ChevronRight className="h-3 w-3 text-[#545458]" />
           </button>
         </div>
 
-        <div className="grid grid-cols-7 text-center text-[8.5px] font-medium text-[#aeaeb2] px-1.5 pt-1.5">
+        <div className="grid grid-cols-7 text-center text-[8.5px] font-medium text-[#86868b] px-1.5 pt-1.5">
           {WEEKDAYS.map(w => <div key={w} className="py-0.5">{w}</div>)}
         </div>
         <div className="grid grid-cols-7 gap-0.5 px-1.5 pb-1.5">
@@ -124,7 +124,7 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
           {upperFirst(selectedDay.toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long" }))}
         </p>
         {selectedEvents.length === 0 ? (
-          <p className="text-[13px] text-[#aeaeb2] py-1.5">Нет событий</p>
+          <p className="text-[13px] text-[#86868b] py-1.5">Нет событий</p>
         ) : selectedEvents.map((ge) => (
           <div key={ge.uid} className="flex items-start gap-3">
             <div className="w-1 self-stretch rounded-full bg-blue-400 shrink-0" />
@@ -142,7 +142,7 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
                   </button>
                 )}
               </div>
-              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12.5px] text-[#545458] mt-0.5">
                 {ge.isFullDay ? "Весь день" : new Date(ge.start).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                 {ge.location ? ` · ${ge.location}` : ""}
               </p>

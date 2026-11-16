@@ -1,3 +1,4 @@
+import { APP_LEAD_NO_TELEGRAM, isAppLead } from "@/lib/app-lead";
 import { NextRequest, NextResponse } from "next/server";
 import { writeFile, unlink } from "fs/promises";
 import { existsSync } from "fs";
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const caption = kind === "contract"
       ? `📄 <b>Договор</b>${lead.tariff ? ` — тариф «${lead.tariff.title}»` : ""}\n\nПосмотрите, пожалуйста. Вопросы — сюда, в этот чат.`
       : `🧾 <b>Счёт на оплату</b>${lead.tariff ? ` — ${lead.tariff.price.toLocaleString("ru-RU")} ₽, «${lead.tariff.title}»` : ""}\n\nПосле оплаты пришлите чек сюда же.`;
+    if (isAppLead(lead.telegramId)) return NextResponse.json({ error: APP_LEAD_NO_TELEGRAM }, { status: 400 });
     const r = await sendDocumentToTelegram(lead.telegramId, { path: full, filename: `${label(kind)}${path.extname(full)}` }, caption, lead.botId);
     if (!r.ok) return NextResponse.json({ error: r.error ?? "Telegram не принял документ" }, { status: 502 });
 

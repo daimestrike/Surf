@@ -2,23 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessAnalytics, denyUnlessSuperAdmin } from "@/lib/auth";
 import { buildRevenue, monthKey, SOURCE_LABELS, type RevenueSource } from "@/lib/revenue";
-import { mskParts } from "@/lib/msk";
+import { periodFromParams } from "@/lib/analytics-period";
 
-/** Последние N месяцев по Москве, включая текущий: ["2026-05", …, "2026-10"] */
-function lastMonths(n: number, now = new Date()): string[] {
-  const p = mskParts(now);
-  const out: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(p.year, p.month - i, 1));
-    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
-  }
-  return out;
-}
-
-const startOf = (key: string) => new Date(`${key}-01T00:00:00+03:00`);
 
 /**
- * GET ?months=6 — лента поступлений за период, разбивка по месяцам и
+ * GET ?months=6 или ?from=&to= — лента поступлений за период, разбивка по месяцам и
  * источникам, дебиторка. Всё считается из исходных записей: поправили
  * запись — поправилась и аналитика, отдельных «отчётных» цифр нет.
  */
@@ -26,11 +14,10 @@ export async function GET(req: NextRequest) {
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
 
-  const n = Math.min(36, Math.max(1, Number(req.nextUrl.searchParams.get("months")) || 6));
-  const months = lastMonths(n);
-  const from = startOf(months[0]);
-  const next = new Date(Date.UTC(+months[n - 1].slice(0, 4), +months[n - 1].slice(5, 7), 1));
-  const to = startOf(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`);
+  // ?months=6 или ?from=…&to=… — тот же период, что и у остальной аналитики
+  const period = periodFromParams(req.nextUrl.searchParams);
+  if ("error" in period) return NextResponse.json({ error: period.error }, { status: 400 });
+  const { months, since: from, until: to } = period;
 
   const { entries, receivables } = await buildRevenue(from, to);
   const sources = Object.keys(SOURCE_LABELS) as RevenueSource[];

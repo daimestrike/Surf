@@ -17,7 +17,7 @@ import { loadBotAISettings } from "../lib/bot-ai-settings";
 import { photoSource } from "../lib/uploads";
 import { downloadTelegramFile } from "../lib/tg-download";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
-import { handleStartCode, handleSharedPhone, upsertJoinRequest, phoneKeyboard } from "./onboarding";
+import { handleStartCode, handleSharedPhone, handleKnownUsername, upsertJoinRequest, phoneKeyboard } from "./onboarding";
 import { approveJoinRequest, rejectJoinRequest, START_BUTTON_DATA } from "../lib/join-requests";
 import { phoneDigits } from "../lib/invite";
 import { proposeMatches } from "../lib/coffee";
@@ -146,25 +146,32 @@ export function registerClub(rt: BotRuntime) {
   async function welcomeStranger(ctx: Context) {
     const from = ctx.from!;
 
+    const greetBound = async (firstName: string | undefined, how: string) => {
+      await ctx.reply(
+        `Здравствуйте, ${firstName}! 👋\n\nВы в «Квантум». Я умный ассистент — просто напишите, что вас интересует.`,
+        { parse_mode: "Markdown", ...(await mainMenu()) }
+      );
+      await notifyManager(
+        `✅ <b>Резидент подтвердил себя</b>\n\n` +
+        `👤 <b>${esc(firstName ?? "")}</b>${from.username ? ` @${esc(from.username)}` : ""}\n` +
+        `🆔 TG: <code>${from.id}</code>\n\nКарточка заполнена автоматически (${how}).`
+      );
+    };
+
     // 1. Пришёл по ссылке-приглашению
     const payload = startPayload(ctx);
     if (payload) {
       const result = await handleStartCode(from, payload, cfg.joinCode);
 
       if (result.kind === "bound") {
-        await ctx.reply(
-          `Здравствуйте, ${result.firstName}! 👋\n\nВы в «Квантум». Я умный ассистент — просто напишите, что вас интересует.`,
-          { parse_mode: "Markdown", ...(await mainMenu()) }
-        );
-        await notifyManager(
-          `✅ <b>Резидент подтвердил себя</b>\n\n` +
-          `👤 <b>${esc(result.firstName ?? "")}</b>${from.username ? ` @${esc(from.username)}` : ""}\n` +
-          `🆔 TG: <code>${from.id}</code>\n\nКарточка заполнена автоматически.`
-        );
+        await greetBound(result.firstName, "по ссылке-приглашению");
         return;
       }
 
       if (result.kind === "need_phone") {
+        // Общая ссылка: но если @username уже есть в списке клуба — телефон не нужен
+        const known = await handleKnownUsername(from);
+        if (known.kind === "bound") { await greetBound(known.firstName, "по @username из списка клуба"); return; }
         await ctx.reply(
           "Здравствуйте! 👋\n\nЧтобы найти вас в списке резидентов, поделитесь номером телефона — " +
           "он нужен только для сверки со списком клуба.",
@@ -174,7 +181,14 @@ export function registerClub(rt: BotRuntime) {
       }
     }
 
-    // 2. Кода нет — попросим номер: вдруг человек уже есть в списке
+    // 2. Менеджер завёл карточку из таблицы с @username — узнаём человека по нему
+    const known = await handleKnownUsername(from);
+    if (known.kind === "bound") {
+      await greetBound(known.firstName, "по @username из списка клуба");
+      return;
+    }
+
+    // 3. Кода нет — попросим номер: вдруг человек уже есть в списке
     await ctx.reply(
       "Здравствуйте! 👋\n\nЭтот бот — для резидентов «Квантум».\n\n" +
       "Поделитесь номером телефона, и я проверю вас по списку. " +
@@ -1950,6 +1964,14 @@ export function registerClub(rt: BotRuntime) {
           })
         ).reply_markup;
       }
+    }
+
+    // Модель хотела записать, но человек явно не просил — спрашиваем кнопками
+    if (aiResponse.action === "confirm_event" && aiResponse.params?.eventId) {
+      extraMarkup = Markup.inlineKeyboard([
+        [Markup.button.callback("✅ Записаться", `evreg:${aiResponse.params.eventId}`)],
+        [Markup.button.callback("Подробнее о мероприятии", `ev:${aiResponse.params.eventId}`)],
+      ]).reply_markup;
     }
 
     if (aiResponse.action === "register_event" && aiResponse.params?.eventId) {

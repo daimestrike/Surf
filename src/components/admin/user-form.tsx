@@ -82,9 +82,9 @@ function Fold({ title, status, open, children }: {
   return (
     <details open={open} className="sm:col-span-2 group rounded-[12px] border border-black/[0.07] bg-black/[0.015]">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 select-none">
-        <ChevronRight className="h-3.5 w-3.5 text-[#aaa] transition-transform group-open:rotate-90" />
+        <ChevronRight className="h-3.5 w-3.5 text-[#86868b] transition-transform group-open:rotate-90" />
         <span className="text-[12px] font-semibold text-[#3a3a3c]">{title}</span>
-        <span className="text-[11px] text-[#aaa] truncate">{status}</span>
+        <span className="text-[11px] text-[#86868b] truncate">{status}</span>
       </summary>
       <div className="px-3.5 pb-3.5 space-y-3">{children}</div>
     </details>
@@ -154,7 +154,7 @@ export function UserForm({
         { k: "username",   l: "Ник в Telegram", placeholder: "@username" },
       ] as { k: "firstName" | "lastName" | "phone" | "username"; l: string; req?: boolean; placeholder?: string }[]).map(({ k, l, req, placeholder }) => (
         <div key={k}>
-          <label className="text-[11px] font-medium text-[#888] block mb-1">{l}</label>
+          <label className="text-[11px] font-medium text-[#636366] block mb-1">{l}</label>
           <Input value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} required={req} placeholder={placeholder} />
         </div>
       ))}
@@ -165,7 +165,7 @@ export function UserForm({
         status={profileFilled ? `заполнено ${profileFilled} из 3` : "не заполнена — подбор в Квантум Кофе будет неточным"}
         open={section === "profile"}
       >
-        <p className="text-[11px] text-[#aaa]">
+        <p className="text-[11px] text-[#86868b]">
           По этим полям ИИ подбирает пары в Квантум Кофе и объясняет, чем люди полезны друг другу.
         </p>
 
@@ -173,7 +173,7 @@ export function UserForm({
           onApply={(description, field) => setForm(current => ({ ...current, bizDescription: description, ...(field ? { bizField: field } : {}) }))} />
 
         <div>
-          <label className="text-[11px] font-medium text-[#888] block mb-1">Направление бизнеса</label>
+          <label className="text-[11px] font-medium text-[#636366] block mb-1">Направление бизнеса</label>
           <Input
             value={form.bizField}
             onChange={e => setForm({ ...form, bizField: e.target.value })}
@@ -182,7 +182,7 @@ export function UserForm({
         </div>
 
         <div>
-          <label className="text-[11px] font-medium text-[#888] block mb-1">Описание бизнеса</label>
+          <label className="text-[11px] font-medium text-[#636366] block mb-1">Описание бизнеса</label>
           <Textarea
             value={form.bizDescription}
             onChange={e => setForm({ ...form, bizDescription: e.target.value })}
@@ -193,7 +193,7 @@ export function UserForm({
         </div>
 
         <div>
-          <label className="text-[11px] font-medium text-[#888] block mb-1">О резиденте</label>
+          <label className="text-[11px] font-medium text-[#636366] block mb-1">О резиденте</label>
           <Textarea
             value={form.about}
             onChange={e => setForm({ ...form, about: e.target.value })}
@@ -214,7 +214,7 @@ export function UserForm({
             placeholder="Например: возможный партнёр по коворкингу"
             className="text-[12px] resize-none border-amber-200 bg-amber-50/40"
           />
-          <p className="text-[11px] text-[#aaa] mt-1">
+          <p className="text-[11px] text-[#86868b] mt-1">
             Видна только в панели. ИИ учитывает её при подборе пары, но в текст знакомства она не попадает —
             тексты собираются отдельным запросом, без этого поля.
           </p>
@@ -223,7 +223,7 @@ export function UserForm({
 
       {/* ── Юрлицо: нужно только к договору, поэтому не на виду ── */}
       <Fold title="Юрлицо и реквизиты" status={legalSummary || "не указано"} open={section === "legal"}>
-        <p className="text-[11px] text-[#aaa]">
+        <p className="text-[11px] text-[#86868b]">
           Для договора и счёта. Проще вписать только ИНН в карточке и нажать «Проверить» — тип и название подтянутся из реестра.
         </p>
         <div className="grid grid-cols-2 gap-2">
@@ -251,7 +251,7 @@ export function UserForm({
               Раньше поле называлось «Статус: Активен / Заблокирован», и его путали
               с выходом из клуба */}
           <div>
-            <label className="text-[11px] font-medium text-[#888] block mb-1">Доступ к боту</label>
+            <label className="text-[11px] font-medium text-[#636366] block mb-1">Доступ к боту</label>
             <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}
               disabled={form.stage === "left"}
               className="h-9 w-full rounded-xl border border-black/10 bg-white/80 px-3 text-[13px] text-[#111] focus:outline-none focus:ring-2 focus:ring-black/12 disabled:opacity-60">
@@ -259,14 +259,14 @@ export function UserForm({
               <option value="blocked">Закрыт</option>
             </select>
             {form.stage === "left" && (
-              <p className="text-[11px] text-[#aaa] mt-1">Человек вышел из клуба — доступ откроется, когда его вернут кнопкой «Вернуть в клуб» на карточке</p>
+              <p className="text-[11px] text-[#86868b] mt-1">Человек вышел из клуба — доступ откроется, когда его вернут кнопкой «Вернуть в клуб» на карточке</p>
             )}
           </div>
 
           {/* Даты в клубе. createdAt для этого не годится: у импортированных
               карточек он у всех один — день импорта */}
           <div>
-            <label className="text-[11px] font-medium text-[#888] block mb-1">В клубе с</label>
+            <label className="text-[11px] font-medium text-[#636366] block mb-1">В клубе с</label>
             <Input type="date" value={form.joinedAt} onChange={e => setForm({ ...form, joinedAt: e.target.value })} />
           </div>
 
@@ -295,9 +295,9 @@ export function UserForm({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="text-[11px] font-medium text-[#888] block mb-1">Telegram ID</label>
+            <label className="text-[11px] font-medium text-[#636366] block mb-1">Telegram ID</label>
             <Input value={form.telegramId} onChange={e => setForm({ ...form, telegramId: e.target.value })} placeholder="если известен — необязательно" />
-            <p className="text-[11px] text-[#aaa] mt-1">
+            <p className="text-[11px] text-[#86868b] mt-1">
               Заполнять не нужно: резидент нажмёт ссылку-приглашение из карточки или поделится в боте телефоном, и ID подставится сам.
             </p>
           </div>

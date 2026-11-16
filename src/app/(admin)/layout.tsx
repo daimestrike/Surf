@@ -7,6 +7,7 @@ import { MainContainer } from "@/components/admin/main-container";
 import { CardProvider } from "@/components/admin/pipeline/card-provider";
 import { WhatsNew } from "@/components/admin/whats-new";
 import { RoleProvider } from "@/components/admin/role-context";
+import { Assistant } from "@/components/admin/assistant/assistant";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -26,6 +27,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <RoleProvider role={session.role}>
               <CardProvider>
                 <MainContainer>{children}</MainContainer>
+                {/* ИИ-ассистент: внутри карточек — он открывает их сам */}
+                <Assistant />
               </CardProvider>
             </RoleProvider>
           </main>

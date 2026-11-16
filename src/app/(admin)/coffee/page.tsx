@@ -60,7 +60,7 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
 
 function InfoBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-black/[0.03] border border-black/[0.06] rounded-xl px-4 py-3 text-[12px] text-[#666] leading-relaxed">
+    <div className="bg-black/[0.03] border border-black/[0.06] rounded-xl px-4 py-3 text-[12px] text-[#4a4a4f] leading-relaxed">
       {children}
     </div>
   );
@@ -231,7 +231,7 @@ export default function CoffeePage() {
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#999] mt-0.5">
+          <p className="text-[12px] text-[#6e6e73] mt-0.5">
             Подбор пар для встреч резидентов — по анкетам и по тому, кого человек ищет
           </p>
         </div>
@@ -265,7 +265,7 @@ export default function CoffeePage() {
             <div className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <UserPlus className="h-4 w-4 text-[#555]" />
+                  <UserPlus className="h-4 w-4 text-[#3f3f44]" />
                   <h2 className="font-semibold text-[14px] text-[#111]">Составить пару самому</h2>
                 </div>
                 {!manualOpen && (
@@ -283,7 +283,7 @@ export default function CoffeePage() {
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     {([["a", manualA, setManualA], ["b", manualB, setManualB]] as const).map(([key, val, set]) => (
                       <div key={key}>
-                        <label className="text-[11px] font-medium text-[#888] block mb-1">
+                        <label className="text-[11px] font-medium text-[#636366] block mb-1">
                           {key === "a" ? "Первый резидент" : "Второй резидент"}
                         </label>
                         {/* Выпадающий список на девяносто человек не листался —
@@ -299,7 +299,7 @@ export default function CoffeePage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-medium text-[#888] block mb-1">
+                    <label className="text-[11px] font-medium text-[#636366] block mb-1">
                       Почему эта пара — для вас, резиденты не увидят
                     </label>
                     <Textarea
@@ -350,8 +350,8 @@ export default function CoffeePage() {
             {proposed.length === 0 ? (
               <Card>
                 <div className="px-5 py-8 text-center">
-                  <p className="text-[13px] text-[#888]">Предложенных пар нет</p>
-                  <p className="text-[12px] text-[#bbb] mt-1">
+                  <p className="text-[13px] text-[#636366]">Предложенных пар нет</p>
+                  <p className="text-[12px] text-[#86868b] mt-1">
                     {freeCount >= 2
                       ? `Свободных участников: ${freeCount}. Нажмите «Подобрать пары».`
                       : "Нужно хотя бы двое свободных участников нетворкинга."}
@@ -366,24 +366,24 @@ export default function CoffeePage() {
                     <div className="p-4 space-y-3">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[14px] font-semibold text-[#111]">{m.a.name}</span>
-                        <span className="text-[#bbb]">⟷</span>
+                        <span className="text-[#86868b]">⟷</span>
                         <span className="text-[14px] font-semibold text-[#111]">{m.b.name}</span>
                       </div>
 
-                      <div className="flex flex-wrap gap-3 text-[11.5px] text-[#999]">
+                      <div className="flex flex-wrap gap-3 text-[11.5px] text-[#6e6e73]">
                         {m.a.bizField && <span>{m.a.name.split(" ")[0]}: {m.a.bizField}</span>}
                         {m.b.bizField && <span>· {m.b.name.split(" ")[0]}: {m.b.bizField}</span>}
                       </div>
 
                       <div className="rounded-xl bg-black/[0.03] border border-black/[0.06] px-3.5 py-2.5">
-                        <p className="text-[11px] font-medium text-[#888] mb-1">Почему эта пара — для вас, резиденты не увидят</p>
+                        <p className="text-[11px] font-medium text-[#636366] mb-1">Почему эта пара — для вас, резиденты не увидят</p>
                         <p className="text-[12.5px] text-[#444] leading-relaxed">{m.reason || "—"}</p>
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-2.5">
                         {([["introA", m.a, m.b], ["introB", m.b, m.a]] as const).map(([key, to, about]) => (
                           <div key={key}>
-                            <label className="text-[11px] font-medium text-[#888] block mb-1">
+                            <label className="text-[11px] font-medium text-[#636366] block mb-1">
                               Что получит {to.name.split(" ")[0]} (про {about.name.split(" ")[0]})
                             </label>
                             <Textarea
@@ -417,7 +417,7 @@ export default function CoffeePage() {
                         <button
                           onClick={() => removeMatch(m)}
                           title="Убрать из списка"
-                          className="ml-auto p-1.5 rounded-lg text-[#ccc] hover:text-red-600 hover:bg-red-50 transition-colors"
+                          className="ml-auto p-1.5 rounded-lg text-[#a1a1a6] hover:text-red-600 hover:bg-red-50 transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -440,7 +440,7 @@ export default function CoffeePage() {
                       <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                       <span className="text-[13px] text-[#111]">{m.a.name} ⟷ {m.b.name}</span>
                       {m.introducedAt && (
-                        <span className="text-[11.5px] text-[#bbb]">
+                        <span className="text-[11.5px] text-[#86868b]">
                           {new Date(m.introducedAt).toLocaleString("ru-RU")}
                         </span>
                       )}
@@ -449,7 +449,7 @@ export default function CoffeePage() {
                         <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">без бота</span>
                       )}
                       {m.status === "done" && (
-                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.05] text-[#777]">встреча прошла</span>
+                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.05] text-[#545458]">встреча прошла</span>
                       )}
                       {m.status !== "done" && (
                         <Button
@@ -466,7 +466,7 @@ export default function CoffeePage() {
                     {/* Оценка — не для отчётности: удачные и неудачные пары
                         уходят примерами в промт следующего подбора */}
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11.5px] text-[#888]">Как вам пара:</span>
+                      <span className="text-[11.5px] text-[#636366]">Как вам пара:</span>
                       {[1, 2, 3, 4, 5].map(n => (
                         <button
                           key={n}
@@ -483,7 +483,7 @@ export default function CoffeePage() {
                           />
                         </button>
                       ))}
-                      {m.rating && <span className="text-[11.5px] text-[#999]">{m.rating}/5</span>}
+                      {m.rating && <span className="text-[11.5px] text-[#6e6e73]">{m.rating}/5</span>}
                     </div>
 
                     <Textarea
@@ -502,9 +502,9 @@ export default function CoffeePage() {
           {/* ── Участники ── */}
           <div className="space-y-2">
             <h2 className="font-semibold text-[15px] text-[#1d1d1f] flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#888]" />
+              <Users className="h-4 w-4 text-[#636366]" />
               В нетворкинге · {participants.length}
-              {freeCount > 0 && <span className="text-[12px] font-normal text-[#999]">свободны: {freeCount}</span>}
+              {freeCount > 0 && <span className="text-[12px] font-normal text-[#6e6e73]">свободны: {freeCount}</span>}
             </h2>
 
             <Card>
@@ -518,19 +518,19 @@ export default function CoffeePage() {
                 </InfoBox>
 
                 {participants.length === 0 ? (
-                  <p className="text-[12.5px] text-[#999] text-center py-3">Пока никто не записался</p>
+                  <p className="text-[12.5px] text-[#6e6e73] text-center py-3">Пока никто не записался</p>
                 ) : (
                   participants.map(p => (
                     <div key={p.id} className="flex items-start gap-3 rounded-xl border border-black/[0.06] bg-white/50 px-3 py-2.5">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[13px] font-medium text-[#111]">{p.name}</span>
-                          {p.username && <span className="text-[11.5px] text-[#bbb]">@{p.username}</span>}
+                          {p.username && <span className="text-[11.5px] text-[#86868b]">@{p.username}</span>}
                           {!p.hasProfile && (
                             <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">анкета не заполнена</span>
                           )}
                         </div>
-                        {p.bizField && <p className="text-[11.5px] text-[#999] mt-0.5">{p.bizField}</p>}
+                        {p.bizField && <p className="text-[11.5px] text-[#6e6e73] mt-0.5">{p.bizField}</p>}
                         {p.interest && <p className="text-[12px] text-[#444] mt-1">Ищет: {p.interest}</p>}
                       </div>
                     </div>

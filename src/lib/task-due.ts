@@ -14,8 +14,8 @@ export const DUE_BUCKETS: Array<{ key: DueBucket; label: string; tone: string }>
   { key: "tomorrow", label: "Завтра", tone: "text-[#1d1d1f]" },
   { key: "week", label: "На этой неделе", tone: "text-[#1d1d1f]" },
   { key: "nextweek", label: "На следующей неделе", tone: "text-[#1d1d1f]" },
-  { key: "later", label: "Позже", tone: "text-[#6e6e73]" },
-  { key: "none", label: "Без срока", tone: "text-[#8e8e93]" },
+  { key: "later", label: "Позже", tone: "text-[#545458]" },
+  { key: "none", label: "Без срока", tone: "text-[#6e6e73]" },
 ];
 
 /** Номер дня по МСК и день недели (0 — понедельник) */
@@ -80,6 +80,6 @@ export function shiftDue(prev: Date | string | null, days: number, now: Date = n
 
 export const PRIORITY_INFO: Record<string, { label: string; tone: string }> = {
   urgent: { label: "Срочно", tone: "bg-red-50 text-red-700" },
-  normal: { label: "Обычно", tone: "bg-black/[0.04] text-[#6e6e73]" },
+  normal: { label: "Обычно", tone: "bg-black/[0.04] text-[#545458]" },
   low: { label: "Не срочно", tone: "bg-sky-50 text-sky-700" },
 };

@@ -77,13 +77,13 @@ export default function PipelineSettingsPage() {
         <section className="surface p-4 space-y-3">
           <div>
             <h2 className="text-[13px] font-semibold text-[#111]">Стадии воронки</h2>
-            <p className="text-[11.5px] text-[#8e8e93] mt-0.5">
+            <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
               Название видно на канбане и в уведомлениях. Галочки — кому бот пишет, когда карточка попадает в стадию.
             </p>
           </div>
 
           <div className="rounded-xl border border-black/[0.07] divide-y divide-black/[0.05]">
-            <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-3 py-1.5 text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-3 py-1.5 text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">
               <span>Стадия</span><span className="w-[92px] text-center">резиденту</span><span className="w-[92px] text-center">сотруднику</span>
             </div>
             {columns.map(c => (
@@ -103,9 +103,9 @@ export default function PipelineSettingsPage() {
             hint="Выключено по умолчанию: бот начнёт писать людям о деньгах. Менеджеру сводка приходит в любом случае."
           />
           <div className="flex items-center gap-3 pl-8">
-            <span className="text-[12px] text-[#666]">За сколько дней:</span>
+            <span className="text-[12px] text-[#4a4a4f]">За сколько дней:</span>
             <Input defaultValue={days} onBlur={e => e.target.value !== days && saveSettings({ paymentReminderDays: e.target.value })} className="h-8 w-[120px] text-[12.5px]" placeholder="7, 3, 1" />
-            <span className="text-[11px] text-[#aaa]">0 — в последний день</span>
+            <span className="text-[11px] text-[#86868b]">0 — в последний день</span>
           </div>
           <Toggle
             checked={settings.remindGroupMeetings}
@@ -121,27 +121,27 @@ export default function PipelineSettingsPage() {
           />
           <EventReminderExclusions enabled={settings.remindEventParticipants} />
           <div className="flex items-center gap-3">
-            <span className="text-[12px] text-[#666]">Срок внедрения нового резидента:</span>
+            <span className="text-[12px] text-[#4a4a4f]">Срок внедрения нового резидента:</span>
             <Input type="number" min={1} max={90} defaultValue={settings.onboardingDays} onBlur={e => +e.target.value !== settings.onboardingDays && saveSettings({ onboardingDays: +e.target.value })} className="h-8 w-[80px] text-[12.5px]" />
-            <span className="text-[12px] text-[#666]">дней</span>
+            <span className="text-[12px] text-[#4a4a4f]">дней</span>
           </div>
           <div className="space-y-1">
-            <p className="text-[12px] text-[#666]">Реквизиты клуба — для договоров и счетов</p>
+            <p className="text-[12px] text-[#4a4a4f]">Реквизиты клуба — для договоров и счетов</p>
             <Textarea rows={4} defaultValue={settings.clubRequisites} onBlur={e => e.target.value !== settings.clubRequisites && saveSettings({ clubRequisites: e.target.value })} className="text-[12px] font-mono" placeholder="ИП / ООО, ИНН, ОГРН, р/с, банк, БИК, адрес" />
           </div>
-          {saving && <p className="text-[11px] text-[#aaa]">Сохраняем…</p>}
+          {saving && <p className="text-[11px] text-[#86868b]">Сохраняем…</p>}
         </section>
       )}
 
       <section className="surface p-4 space-y-3">
         <div>
           <h2 className="text-[13px] font-semibold text-[#111]">Шаги внедрения</h2>
-          <p className="text-[11.5px] text-[#888]">При входе резидента из них заводятся задачи. Шаг «резиденту» бот отправит сам в назначенный день.</p>
+          <p className="text-[11.5px] text-[#636366]">При входе резидента из них заводятся задачи. Шаг «резиденту» бот отправит сам в назначенный день.</p>
         </div>
         <ul className="space-y-2">
           {steps.map(s => (
             <li key={s.id} className="flex items-start gap-2 rounded-[10px] bg-black/[0.03] px-3 py-2">
-              <span className="text-[11px] text-[#999] w-[52px] shrink-0 pt-1">день {s.dayOffset}</span>
+              <span className="text-[11px] text-[#6e6e73] w-[52px] shrink-0 pt-1">день {s.dayOffset}</span>
               <div className="flex-1 min-w-0 space-y-1">
                 <Input defaultValue={s.title} onBlur={e => e.target.value !== s.title && json("PATCH", `/api/onboarding-steps/${s.id}`, { title: e.target.value }).then(load)} className="h-8 text-[12.5px]" />
                 {s.forWhom === "resident" && (
@@ -153,7 +153,7 @@ export default function PipelineSettingsPage() {
                 <option value="resident">резиденту</option>
               </select>
               <Input type="number" min={0} defaultValue={s.dayOffset} onBlur={e => +e.target.value !== s.dayOffset && json("PATCH", `/api/onboarding-steps/${s.id}`, { dayOffset: +e.target.value }).then(load)} className="h-8 w-[64px] text-[12px]" />
-              <button onClick={() => confirm("Удалить шаг?") && json("DELETE", `/api/onboarding-steps/${s.id}`).then(load)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#bbb] hover:text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button onClick={() => confirm("Удалить шаг?") && json("DELETE", `/api/onboarding-steps/${s.id}`).then(load)} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#86868b] hover:text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
             </li>
           ))}
         </ul>
@@ -164,13 +164,13 @@ export default function PipelineSettingsPage() {
         <section key={scope} className="surface p-4 space-y-3">
           <div>
             <h2 className="text-[13px] font-semibold text-[#111]">{scope === "reject" ? "Причины отказа" : "Причины выхода из клуба"}</h2>
-            <p className="text-[11.5px] text-[#888]">{scope === "reject" ? "Спрашиваются при переводе заявки в «Отказ»." : "Спрашиваются при выходе резидента. По ним строится статистика оттока."}</p>
+            <p className="text-[11.5px] text-[#636366]">{scope === "reject" ? "Спрашиваются при переводе заявки в «Отказ»." : "Спрашиваются при выходе резидента. По ним строится статистика оттока."}</p>
           </div>
           <ul className="flex flex-wrap gap-1.5">
             {reasons.filter(r => r.scope === scope).map(r => (
-              <li key={r.id} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${r.isActive ? "bg-white/70 border-black/10 text-[#333]" : "bg-black/[0.03] border-transparent text-[#bbb] line-through"}`}>
+              <li key={r.id} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${r.isActive ? "bg-white/70 border-black/10 text-[#333]" : "bg-black/[0.03] border-transparent text-[#86868b] line-through"}`}>
                 <button onClick={() => json("PATCH", `/api/reasons/${r.id}`, { isActive: !r.isActive }).then(load)} title={r.isActive ? "Скрыть" : "Вернуть"}>{r.label}</button>
-                <button onClick={() => confirm("Удалить причину?") && json("DELETE", `/api/reasons/${r.id}`).then(load)} className="text-[#ccc] hover:text-red-600"><Trash2 className="h-3 w-3" /></button>
+                <button onClick={() => confirm("Удалить причину?") && json("DELETE", `/api/reasons/${r.id}`).then(load)} className="text-[#a1a1a6] hover:text-red-600"><Trash2 className="h-3 w-3" /></button>
               </li>
             ))}
           </ul>
@@ -190,7 +190,7 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
       </button>
       <span>
         <span className="text-[12.5px] text-[#111] block">{label}</span>
-        {hint && <span className="text-[11px] text-[#999] block">{hint}</span>}
+        {hint && <span className="text-[11px] text-[#6e6e73] block">{hint}</span>}
       </span>
     </label>
   );
@@ -236,14 +236,14 @@ function ColumnRow({ column, onSave }: {
           {renamed && (
             <button
               onClick={() => onSave({ label: "" })}
-              className="text-[11px] text-[#8e8e93] hover:text-[#1d1d1f] whitespace-nowrap"
+              className="text-[11px] text-[#6e6e73] hover:text-[#1d1d1f] whitespace-nowrap"
               title={`Вернуть «${column.defaultLabel}»`}
             >
               как было
             </button>
           )}
         </div>
-        <p className="text-[11px] text-[#aeaeb2] mt-0.5 truncate">
+        <p className="text-[11px] text-[#86868b] mt-0.5 truncate">
           {column.side === "lead" ? "заявка" : "резидент"} · {column.hint}
         </p>
       </div>
@@ -258,7 +258,7 @@ function ColumnRow({ column, onSave }: {
           </label>
         </>
       ) : (
-        <span className="col-span-2 text-[11px] text-[#c7c7cc] text-center w-[184px]">вычисляется, переходов нет</span>
+        <span className="col-span-2 text-[11px] text-[#a1a1a6] text-center w-[184px]">вычисляется, переходов нет</span>
       )}
     </div>
   );

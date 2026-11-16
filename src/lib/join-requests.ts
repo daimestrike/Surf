@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { phoneDigits } from "./invite";
 import { sendToTelegram } from "./tg-send";
 import { parseModules } from "../bot/types";
+import { findUnboundCardByUsername } from "./duplicates";
 
 /**
  * Решение по заявке на доступ в клубного бота.
@@ -64,10 +65,12 @@ export async function approveJoinRequest(
 
   const digits = phoneDigits(request.phone);
 
-  // Менеджер мог указать, к какой карточке привязать; иначе ищем по телефону
+  // Менеджер мог указать, к какой карточке привязать; иначе ищем по телефону,
+  // потом по @username: у карточек из таблицы телефона часто нет, а ник есть
   const card =
     (opts.userId ? await prisma.user.findUnique({ where: { id: opts.userId } }) : null) ??
-    (digits ? await prisma.user.findFirst({ where: { phoneDigits: digits, telegramId: null } }) : null);
+    (digits ? await prisma.user.findFirst({ where: { phoneDigits: digits, telegramId: null } }) : null) ??
+    (await findUnboundCardByUsername(request.username));
 
   const common = {
     telegramId: request.telegramId,

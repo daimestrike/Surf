@@ -49,7 +49,7 @@ export function Modal({
               {title}
             </Dialog.Title>
             <Dialog.Close className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 transition-colors shrink-0">
-              <X className="h-3.5 w-3.5 text-[#6e6e73]" />
+              <X className="h-3.5 w-3.5 text-[#545458]" />
             </Dialog.Close>
           </div>
 

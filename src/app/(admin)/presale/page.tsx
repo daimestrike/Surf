@@ -209,7 +209,7 @@ export default function PresalePage() {
               ]}
             />
           </div>
-          <p className="text-[#6e6e73] text-[13px] mt-0.5">
+          <p className="text-[#545458] text-[13px] mt-0.5">
             {activeScreens} блоков в сценарии · {activeCount} человек в блоке «Люди»
           </p>
         </div>
@@ -220,7 +220,7 @@ export default function PresalePage() {
       )}
 
       {bots.length === 0 && !loading && (
-        <div className="surface p-5 text-[13px] text-[#6e6e73]">
+        <div className="surface p-5 text-[13px] text-[#545458]">
           Нет ни одного бота продаж. Заведите его в разделе «Настройки ботов» и включите модуль «Продажи».
         </div>
       )}
@@ -232,7 +232,7 @@ export default function PresalePage() {
               key={b.id}
               onClick={() => setBotId(b.id)}
               className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors ${
-                b.id === botId ? "bg-[#1d1d1f] text-white" : "bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]"
+                b.id === botId ? "bg-[#1d1d1f] text-white" : "bg-black/[0.05] text-[#545458] hover:bg-black/[0.09]"
               }`}
             >
               {b.displayName}
@@ -243,7 +243,7 @@ export default function PresalePage() {
 
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-[#c7c7cc]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[#a1a1a6]" />
         </div>
       ) : botId ? (
         <>
@@ -253,7 +253,7 @@ export default function PresalePage() {
           <div className="surface overflow-hidden">
             <div className="surface-head">
               <p className="font-heading font-bold text-[13px] text-[#1d1d1f]">Сценарий</p>
-              <span className="text-[11px] text-[#8e8e93]">блоки идут в том же порядке, в каком их видит человек</span>
+              <span className="text-[11px] text-[#6e6e73]">блоки идут в том же порядке, в каком их видит человек</span>
             </div>
 
             <div className="p-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
@@ -272,7 +272,7 @@ export default function PresalePage() {
 
               <button
                 onClick={() => setAdding(true)}
-                className="rounded-2xl border border-dashed border-black/[0.13] min-h-[120px] flex flex-col items-center justify-center gap-1 text-[#8e8e93] hover:border-black/25 hover:text-[#1d1d1f] transition-colors"
+                className="rounded-2xl border border-dashed border-black/[0.13] min-h-[120px] flex flex-col items-center justify-center gap-1 text-[#6e6e73] hover:border-black/25 hover:text-[#1d1d1f] transition-colors"
               >
                 <Plus className="h-5 w-5" />
                 <span className="text-[12.5px] font-medium">Добавить блок</span>
@@ -285,7 +285,7 @@ export default function PresalePage() {
             <div className="surface-head">
               <p className="font-heading font-bold text-[13px] text-[#1d1d1f]">Люди клуба</p>
               <div className="flex items-center gap-3">
-                <span className="text-[11px] text-[#8e8e93]">концепция рекомендует 6–8 человек</span>
+                <span className="text-[11px] text-[#6e6e73]">концепция рекомендует 6–8 человек</span>
                 <Button size="sm" onClick={openNew} className="gap-1.5">
                   <Plus className="h-3.5 w-3.5" />Добавить
                 </Button>
@@ -294,7 +294,7 @@ export default function PresalePage() {
 
             <div className="p-3 space-y-2">
               {people.length === 0 && (
-                <p className="text-[13px] text-[#aeaeb2] text-center py-8">
+                <p className="text-[13px] text-[#86868b] text-center py-8">
                   Пока никого. Это самый продающий блок — добавьте 6–8 резидентов.
                 </p>
               )}
@@ -308,14 +308,14 @@ export default function PresalePage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={p.photoUrl} alt="" className="w-14 h-14 rounded-[12px] object-cover shrink-0 bg-black/[0.04]" />
                   ) : (
-                    <div className="w-14 h-14 rounded-[12px] shrink-0 bg-black/[0.05] flex items-center justify-center text-[16px] font-semibold text-[#c7c7cc]">
+                    <div className="w-14 h-14 rounded-[12px] shrink-0 bg-black/[0.05] flex items-center justify-center text-[16px] font-semibold text-[#a1a1a6]">
                       {p.name.trim()[0]?.toUpperCase() ?? "?"}
                     </div>
                   )}
 
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-[13.5px] text-[#1d1d1f]">{p.name}</p>
-                    <p className="text-[11.5px] text-[#8e8e93] mt-0.5">
+                    <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
                       {[p.field, p.role, p.scale].filter(Boolean).join(" · ") || "сфера не указана"}
                     </p>
                     {p.competence && <p className="text-[12px] text-[#3a3a3c] mt-1">Сильная сторона: {p.competence}</p>}
@@ -328,18 +328,18 @@ export default function PresalePage() {
                   <div className="flex items-center gap-0.5 shrink-0">
                     <Tip text="Выше"><button onClick={() => move(i, -1)} disabled={i === 0}
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05] disabled:opacity-25">
-                      <ArrowUp className="h-3.5 w-3.5 text-[#6e6e73]" /></button></Tip>
+                      <ArrowUp className="h-3.5 w-3.5 text-[#545458]" /></button></Tip>
                     <Tip text="Ниже"><button onClick={() => move(i, 1)} disabled={i === people.length - 1}
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05] disabled:opacity-25">
-                      <ArrowDown className="h-3.5 w-3.5 text-[#6e6e73]" /></button></Tip>
+                      <ArrowDown className="h-3.5 w-3.5 text-[#545458]" /></button></Tip>
                     <Tip text={p.isActive ? "Скрыть в боте" : "Показывать в боте"}>
                       <button onClick={() => patchPerson(p.id, { isActive: !p.isActive })}
                         className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05]">
-                        {p.isActive ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-[#aeaeb2]" />}
+                        {p.isActive ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-[#86868b]" />}
                       </button></Tip>
                     <Tip text="Изменить"><button onClick={() => openEdit(p)}
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05]">
-                      <Edit2 className="h-3.5 w-3.5 text-[#6e6e73]" /></button></Tip>
+                      <Edit2 className="h-3.5 w-3.5 text-[#545458]" /></button></Tip>
                     <Tip text="Убрать"><button onClick={() => removePerson(p)}
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50">
                       <Trash2 className="h-3.5 w-3.5 text-red-400" /></button></Tip>
@@ -367,9 +367,9 @@ export default function PresalePage() {
                 >
                   <p className="text-[13px] font-medium text-[#1d1d1f]">
                     {k.label}
-                    {taken && <span className="text-[11px] text-[#aeaeb2] font-normal"> — уже в воронке</span>}
+                    {taken && <span className="text-[11px] text-[#86868b] font-normal"> — уже в воронке</span>}
                   </p>
-                  <p className="text-[11.5px] text-[#8e8e93] mt-0.5">{k.hint}</p>
+                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5">{k.hint}</p>
                 </button>
               );
             })}
@@ -412,7 +412,7 @@ export default function PresalePage() {
             />
 
             <div>
-              <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Фотография</label>
+              <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Фотография</label>
               <ImageField
                 value={form.photoUrl}
                 onChange={url => setForm({ ...form, photoUrl: url })}
@@ -421,7 +421,7 @@ export default function PresalePage() {
               />
             </div>
 
-            <p className="text-[11.5px] text-[#8e8e93]">
+            <p className="text-[11.5px] text-[#6e6e73]">
               Это витрина для людей вне клуба. Показывайте только то, на что резидент дал согласие.
             </p>
 
@@ -471,14 +471,14 @@ function PersonAssistPanel({ form, onApply }: {
   return (
     <div className="rounded-xl border border-dashed border-[#d1d1d6] p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-[12px] font-medium text-[#6e6e73]">✨ Помощь AI</div>
+        <div className="text-[12px] font-medium text-[#545458]">✨ Помощь AI</div>
         <Button size="sm" variant="outline" onClick={run} disabled={busy || !filled}>
           {busy ? "Оцениваем…" : result ? "Оценить ещё раз" : "Оценить карточку"}
         </Button>
       </div>
 
       {!result && !error && (
-        <p className="text-[11.5px] text-[#8e8e93]">
+        <p className="text-[11.5px] text-[#6e6e73]">
           Оценит карточку глазами человека вне клуба, укажет слабые места и предложит формулировки. Факты не выдумывает — только переписывает ваше.
         </p>
       )}
@@ -493,7 +493,7 @@ function PersonAssistPanel({ form, onApply }: {
               {pending.map(f => (
                 <div key={f} className="flex items-start justify-between gap-2 rounded-lg bg-[#f5f5f7] px-2.5 py-2">
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#8e8e93]">{FIELD_LABELS[f]}</div>
+                    <div className="text-[11px] text-[#6e6e73]">{FIELD_LABELS[f]}</div>
                     <div className="text-[12.5px] text-[#111]">{result.suggestions[f]}</div>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => onApply(f, result.suggestions[f]!)}>Принять</Button>
@@ -502,7 +502,7 @@ function PersonAssistPanel({ form, onApply }: {
               {pending.length > 1 && (
                 <button
                   type="button"
-                  className="text-[11.5px] text-[#6e6e73] hover:text-[#111] underline-offset-2 hover:underline"
+                  className="text-[11.5px] text-[#545458] hover:text-[#111] underline-offset-2 hover:underline"
                   onClick={() => pending.forEach(f => onApply(f, result.suggestions[f]!))}
                 >
                   Принять все
@@ -510,7 +510,7 @@ function PersonAssistPanel({ form, onApply }: {
               )}
             </div>
           ) : (
-            <p className="text-[11.5px] text-[#8e8e93]">Правок по формулировкам нет.</p>
+            <p className="text-[11.5px] text-[#6e6e73]">Правок по формулировкам нет.</p>
           )}
         </>
       )}
@@ -524,7 +524,7 @@ function AssistSummary({ score, verdict, issues }: { score: number; verdict: str
   return (
     <>
       <div className="flex items-baseline gap-2">
-        <span className={`text-[20px] font-semibold tabular-nums ${tone}`}>{score}<span className="text-[12px] text-[#8e8e93] font-normal">/10</span></span>
+        <span className={`text-[20px] font-semibold tabular-nums ${tone}`}>{score}<span className="text-[12px] text-[#6e6e73] font-normal">/10</span></span>
         <span className="text-[12.5px] text-[#3a3a3c]">{verdict}</span>
       </div>
       {issues.length > 0 && (
@@ -569,14 +569,14 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
   return (
     <div className="rounded-xl border border-dashed border-[#d1d1d6] p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-[12px] font-medium text-[#6e6e73]">✨ Помощь AI</div>
+        <div className="text-[12px] font-medium text-[#545458]">✨ Помощь AI</div>
         <Button size="sm" variant="outline" onClick={run} disabled={busy || !htmlToPlain(draft.text).trim()}>
           {busy ? "Оцениваем…" : result ? "Оценить ещё раз" : "Оценить текст"}
         </Button>
       </div>
 
       {!result && !error && (
-        <p className="text-[11.5px] text-[#8e8e93]">
+        <p className="text-[11.5px] text-[#6e6e73]">
           Оценит экран как часть цепочки — с учётом того, что человек прочитал до этого и куда пойдёт дальше. Предложит более сильный текст и подпись кнопки.
         </p>
       )}
@@ -588,7 +588,7 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
 
           {textPending && (
             <div className="rounded-lg bg-[#f5f5f7] px-2.5 py-2 space-y-1.5">
-              <div className="text-[11px] text-[#8e8e93]">Предложенный текст</div>
+              <div className="text-[11px] text-[#6e6e73]">Предложенный текст</div>
               <div className="text-[12.5px] text-[#111] whitespace-pre-wrap">{htmlToPlain(result.text)}</div>
               <div className="flex justify-end">
                 <Button size="sm" variant="ghost" onClick={() => onApplyText(result.text)}>Заменить текст</Button>
@@ -599,7 +599,7 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
           {buttonPending && (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-[#f5f5f7] px-2.5 py-2">
               <div className="min-w-0">
-                <div className="text-[11px] text-[#8e8e93]">Подпись кнопки</div>
+                <div className="text-[11px] text-[#6e6e73]">Подпись кнопки</div>
                 <div className="text-[12.5px] text-[#111]">{result.buttonLabel}</div>
               </div>
               <Button size="sm" variant="ghost" onClick={() => onApplyButton(result.buttonLabel)}>Принять</Button>
@@ -607,7 +607,7 @@ function ScreenAssistPanel({ botId, screenId, draft, hasButton, onApplyText, onA
           )}
 
           {!textPending && !buttonPending && (
-            <p className="text-[11.5px] text-[#8e8e93]">Правок по формулировкам нет.</p>
+            <p className="text-[11.5px] text-[#6e6e73]">Правок по формулировкам нет.</p>
           )}
         </>
       )}
@@ -620,7 +620,7 @@ function Field({ label, value, onChange, placeholder }: {
 }) {
   return (
     <div>
-      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">{label}</label>
+      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">{label}</label>
       <Input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
     </div>
   );
@@ -642,21 +642,21 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
       }`}
     >
       <div className="flex items-start gap-2">
-        <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[10.5px] font-semibold text-[#6e6e73] flex items-center justify-center shrink-0 mt-0.5">
+        <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[10.5px] font-semibold text-[#545458] flex items-center justify-center shrink-0 mt-0.5">
           {index + 1}
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-medium text-[#1d1d1f] truncate">{screen.title}</p>
-          <p className="text-[11px] text-[#8e8e93]">{kindInfo(screen.kind).label}</p>
+          <p className="text-[11px] text-[#6e6e73]">{kindInfo(screen.kind).label}</p>
         </div>
-        <div className="flex items-center gap-1 shrink-0 text-[#c7c7cc]">
+        <div className="flex items-center gap-1 shrink-0 text-[#a1a1a6]">
           {screen.imageUrl && <Tip text="С картинкой"><ImageIcon className="h-3.5 w-3.5" /></Tip>}
           {screen.videoNoteId && <Tip text="С видеокружком"><Video className="h-3.5 w-3.5" /></Tip>}
         </div>
       </div>
 
-      <p className="text-[11.5px] text-[#8e8e93] mt-2 line-clamp-3 flex-1">
-        {preview || <span className="text-[#c7c7cc]">текста нет</span>}
+      <p className="text-[11.5px] text-[#6e6e73] mt-2 line-clamp-3 flex-1">
+        {preview || <span className="text-[#a1a1a6]">текста нет</span>}
       </p>
 
       {(() => {
@@ -666,7 +666,7 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
           return (
             <div className="mt-2 flex flex-wrap gap-1">
               {custom.map((b, i) => (
-                <span key={i} className="inline-flex items-center gap-1 text-[11px] text-[#6e6e73] bg-black/[0.04] rounded-full px-2 py-0.5">
+                <span key={i} className="inline-flex items-center gap-1 text-[11px] text-[#545458] bg-black/[0.04] rounded-full px-2 py-0.5">
                   {b.action === "url" ? <Link2 className="h-3 w-3" /> : <MessageSquare className="h-3 w-3" />}
                   {b.text}
                 </span>
@@ -675,7 +675,7 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
           );
         }
         return screen.buttonLabel ? (
-          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#6e6e73] bg-black/[0.04] rounded-full px-2 py-0.5 self-start">
+          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#545458] bg-black/[0.04] rounded-full px-2 py-0.5 self-start">
             <MessageSquare className="h-3 w-3" />{screen.buttonLabel}
           </p>
         ) : null;
@@ -684,13 +684,13 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
       <div className="flex items-center gap-0.5 mt-2 pt-2 border-t border-black/[0.05]" onClick={stop}>
         <Tip text="Раньше"><button onClick={() => onMove(-1)} disabled={index === 0}
           className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05] disabled:opacity-25">
-          <ArrowUp className="h-3.5 w-3.5 text-[#6e6e73]" /></button></Tip>
+          <ArrowUp className="h-3.5 w-3.5 text-[#545458]" /></button></Tip>
         <Tip text="Позже"><button onClick={() => onMove(1)} disabled={index === total - 1}
           className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05] disabled:opacity-25">
-          <ArrowDown className="h-3.5 w-3.5 text-[#6e6e73]" /></button></Tip>
+          <ArrowDown className="h-3.5 w-3.5 text-[#545458]" /></button></Tip>
         <Tip text={screen.isActive ? "Пропускать этот блок" : "Показывать в боте"}>
           <button onClick={onToggle} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/[0.05]">
-            {screen.isActive ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-[#aeaeb2]" />}
+            {screen.isActive ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-[#86868b]" />}
           </button></Tip>
         <div className="flex-1" />
         <Tip text="Удалить блок"><button onClick={onRemove}
@@ -742,7 +742,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
           <span className="inline-flex items-center rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-medium text-[#3a3a3c]">
             {info.label}
           </span>
-          <span className="text-[11.5px] text-[#8e8e93]">{info.hint}</span>
+          <span className="text-[11.5px] text-[#6e6e73]">{info.hint}</span>
         </div>
 
         <Field label="Название блока — только для панели" value={title} onChange={setTitle} />
@@ -751,12 +751,12 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
             Порядок как в Telegram: сначала уходит кружок, потом картинка с текстом */}
         <EditorSection title="Содержимое" hint="В таком порядке человек это и увидит">
           <div>
-            <label className="text-[11.5px] font-medium text-[#6e6e73] mb-1.5 block">Видеокружок перед текстом</label>
+            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Видеокружок перед текстом</label>
             <VideoNotePicker botId={botId} value={videoNoteId} onChange={setVideoNoteId} />
           </div>
 
           <div>
-            <label className="text-[11.5px] font-medium text-[#6e6e73] mb-1.5 block">Картинка</label>
+            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Картинка</label>
             <ImageField
               value={imageUrl}
               onChange={setImageUrl}
@@ -766,7 +766,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
           </div>
 
           <div>
-            <label className="text-[11.5px] font-medium text-[#6e6e73] mb-1.5 block">Текст</label>
+            <label className="text-[11.5px] font-medium text-[#545458] mb-1.5 block">Текст</label>
             <RichText value={text} onChange={setText} rows={8} placeholder="Что человек прочитает на этом экране" />
           </div>
 
@@ -800,7 +800,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
         )}
 
         {screen.kind === "people" && (
-          <div className="rounded-xl border border-dashed border-black/[0.12] px-3 py-2.5 text-[11.5px] text-[#8e8e93]">
+          <div className="rounded-xl border border-dashed border-black/[0.12] px-3 py-2.5 text-[11.5px] text-[#6e6e73]">
             Карточки резидентов бот возьмёт из блока «Люди клуба» ниже на этой странице.
           </div>
         )}
@@ -832,17 +832,17 @@ function EditableRow({ index, total, onMove, onRemove, removeHint, removeDisable
     <div className="group flex gap-2.5 rounded-xl bg-white border border-black/[0.07] p-2.5 hover:border-black/[0.14] transition-colors">
       {/* Номер — по нему видно порядок в Telegram; стрелки появляются при наведении */}
       <div className="flex flex-col items-center gap-0.5 shrink-0 w-7">
-        <span className="w-6 h-6 rounded-full bg-black/[0.05] text-[11px] font-semibold text-[#6e6e73] flex items-center justify-center">
+        <span className="w-6 h-6 rounded-full bg-black/[0.05] text-[11px] font-semibold text-[#545458] flex items-center justify-center">
           {index + 1}
         </span>
         <div className="flex flex-col opacity-40 group-hover:opacity-100 transition-opacity">
           <button type="button" onClick={() => onMove(-1)} disabled={index === 0}
             className="w-6 h-5 flex items-center justify-center rounded hover:bg-black/[0.06] disabled:opacity-20" title="Выше">
-            <ArrowUp className="h-3 w-3 text-[#6e6e73]" />
+            <ArrowUp className="h-3 w-3 text-[#545458]" />
           </button>
           <button type="button" onClick={() => onMove(1)} disabled={index === total - 1}
             className="w-6 h-5 flex items-center justify-center rounded hover:bg-black/[0.06] disabled:opacity-20" title="Ниже">
-            <ArrowDown className="h-3 w-3 text-[#6e6e73]" />
+            <ArrowDown className="h-3 w-3 text-[#545458]" />
           </button>
         </div>
       </div>
@@ -851,7 +851,7 @@ function EditableRow({ index, total, onMove, onRemove, removeHint, removeDisable
 
       <Tip text={removeHint}>
         <button type="button" onClick={onRemove} disabled={removeDisabled}
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-[#c7c7cc] hover:text-red-500 hover:bg-red-50 shrink-0 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-[#c7c7cc] transition-colors">
+          className="w-7 h-7 flex items-center justify-center rounded-lg text-[#a1a1a6] hover:text-red-500 hover:bg-red-50 shrink-0 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-[#a1a1a6] transition-colors">
           <X className="h-3.5 w-3.5" />
         </button>
       </Tip>
@@ -868,10 +868,10 @@ function EditorSection({ title, count, max, hint, children }: {
       <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[12.5px] font-semibold text-[#1d1d1f]">{title}</p>
-          {hint && <p className="text-[11px] text-[#8e8e93] mt-0.5">{hint}</p>}
+          {hint && <p className="text-[11px] text-[#6e6e73] mt-0.5">{hint}</p>}
         </div>
         {count !== undefined && max !== undefined && (
-          <span className={`text-[11px] shrink-0 ${count >= max ? "text-amber-600" : "text-[#aeaeb2]"}`}>{count} из {max}</span>
+          <span className={`text-[11px] shrink-0 ${count >= max ? "text-amber-600" : "text-[#86868b]"}`}>{count} из {max}</span>
         )}
       </div>
       {children}
@@ -930,9 +930,9 @@ function ButtonsEditor({ buttons, onChange, fallbackLabel, onFallbackChange, scr
     >
       {buttons.length === 0 ? (
         <div className="space-y-1.5">
-          <label className="text-[11.5px] font-medium text-[#6e6e73] block">Подпись кнопки «дальше»</label>
+          <label className="text-[11.5px] font-medium text-[#545458] block">Подпись кнопки «дальше»</label>
           <Input value={fallbackLabel} onChange={e => onFallbackChange(e.target.value)} placeholder="Дальше →" />
-          <p className="text-[11px] text-[#aeaeb2]">
+          <p className="text-[11px] text-[#86868b]">
             Одна кнопка к следующему блоку. Пусто — кнопки не будет, и воронка здесь остановится.
           </p>
         </div>
@@ -969,7 +969,7 @@ function ButtonsEditor({ buttons, onChange, fallbackLabel, onFallbackChange, scr
 
               {b.action === "url" && (
                 <div className="relative">
-                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#aeaeb2]" />
+                  <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
                   <Input value={b.target ?? ""} onChange={e => update(i, { target: e.target.value })} placeholder="https://…" className="pl-8" />
                 </div>
               )}
@@ -1060,7 +1060,7 @@ function OptionsEditor({ options, onChange, withAnswers, screens }: {
 
             {withAnswers && (
               <div>
-                <label className="text-[11px] font-medium text-[#8e8e93] mb-1 block">Ответ бота на этот вариант</label>
+                <label className="text-[11px] font-medium text-[#6e6e73] mb-1 block">Ответ бота на этот вариант</label>
                 <RichText
                   value={o.answer ?? ""}
                   onChange={v => update(i, { answer: v })}

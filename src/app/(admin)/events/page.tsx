@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { Plus, Edit2, Trash2, X, Calendar, Bot, BotOff, Sparkles, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Download, Megaphone, CalendarDays, ClipboardList, UserPlus, Search, MessageSquare } from "lucide-react";
-import { toMskInputValue } from "@/lib/msk";
+import { toMskInputValue, formatMsk } from "@/lib/msk";
 import { PageHelp } from "@/components/ui/page-help";
 import { type GoogleEvent } from "@/components/admin/google-calendar-view";
 import { DateTimePicker } from "@/components/ui/datetime-picker";
@@ -33,6 +33,7 @@ interface Event {
   paymentImage: string | null;
   calendarLink: string | null; isThisWeek: boolean; isThisMonth: boolean;
   isActive: boolean; showInBot: boolean; category: { name: string };
+  status: string; postponedFrom: string | null; statusNote: string; walkIns: number;
   guests: Array<{
     id: string; firstName: string; lastName: string | null; phone: string | null;
     note: string; status: string; addedBy: string; attended: boolean | null;
@@ -60,6 +61,8 @@ const emptyForm = {
   paymentImage: "",
   paymentLink: "", calendarLink: "",
   isThisWeek: false, isThisMonth: false, showInBot: true,
+  // active | postponed | cancelled — меняется только у существующего мероприятия
+  status: "active", statusNote: "",
 };
 
 type FormType = typeof emptyForm;
@@ -153,7 +156,7 @@ function Cover({ url, title }: { url: string | null; title: string }) {
 
   return (
     <div className="w-14 h-14 rounded-[12px] shrink-0 bg-gradient-to-br from-black/[0.06] to-black/[0.02] flex items-center justify-center">
-      <span className="text-[18px] font-semibold text-[#c7c7cc]">{title.trim()[0]?.toUpperCase() ?? "?"}</span>
+      <span className="text-[18px] font-semibold text-[#a1a1a6]">{title.trim()[0]?.toUpperCase() ?? "?"}</span>
     </div>
   );
 }
@@ -173,12 +176,12 @@ function GoogleRow({ ge, onCreate }: { ge: GoogleEvent; onCreate: (ge: GoogleEve
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-dashed border-black/[0.12] bg-white/40 px-3 py-2.5 transition-colors hover:border-black/25 hover:bg-white/70">
       <div className="w-14 h-14 rounded-[12px] shrink-0 border border-dashed border-black/[0.12] flex items-center justify-center">
-        <CalendarDays className="h-4 w-4 text-[#aeaeb2]" />
+        <CalendarDays className="h-4 w-4 text-[#86868b]" />
       </div>
 
       <div className="flex-1 min-w-0">
         <p className="text-[13.5px] font-medium text-[#3a3a3c] truncate">{ge.title}</p>
-        <p className="text-[11.5px] text-[#8e8e93] truncate mt-0.5">
+        <p className="text-[11.5px] text-[#6e6e73] truncate mt-0.5">
           {[time, ge.location, "из Google Calendar"].filter(Boolean).join(" · ")}
         </p>
       </div>
@@ -187,7 +190,7 @@ function GoogleRow({ ge, onCreate }: { ge: GoogleEvent; onCreate: (ge: GoogleEve
         <button
           type="button"
           onClick={() => onCreate(ge)}
-          className="shrink-0 flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-black/[0.05] transition-colors"
+          className="shrink-0 flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 text-[11.5px] font-medium text-[#545458] hover:text-[#1d1d1f] hover:bg-black/[0.05] transition-colors"
           aria-label="Завести мероприятие клуба на основе этого события"
         >
           <Plus className="h-3.5 w-3.5 shrink-0" />
@@ -209,7 +212,7 @@ function DayMark({ date, isToday, count }: { date: Date; isToday: boolean; count
         }`}
       >
         <span className="text-[16px] font-semibold">{date.getDate()}</span>
-        <span className={`text-[9.5px] uppercase mt-0.5 ${isToday ? "text-white/70" : "text-[#8e8e93]"}`}>
+        <span className={`text-[9.5px] uppercase mt-0.5 ${isToday ? "text-white/70" : "text-[#6e6e73]"}`}>
           {date.toLocaleDateString("ru-RU", { weekday: "short" })}
         </span>
       </div>
@@ -367,7 +370,7 @@ export default function EventsPage() {
       groupByMonth(list).map(month => (
         <div key={month.key} className="space-y-2.5">
           <div className="flex items-center gap-3 pt-2">
-            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#8e8e93]">{month.label}</h3>
+            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#6e6e73]">{month.label}</h3>
             <div className="flex-1 h-px bg-black/[0.06]" />
           </div>
 
@@ -389,7 +392,7 @@ export default function EventsPage() {
     return (
       <>
         {words.length > 0 && items.length === 0 && (
-          <div className="text-center py-10 text-[13px] text-[#aeaeb2]">
+          <div className="text-center py-10 text-[13px] text-[#86868b]">
             По запросу «{search}» ничего не нашлось
           </div>
         )}
@@ -397,7 +400,7 @@ export default function EventsPage() {
         {upcoming.length > 0
           ? section(upcoming)
           : items.length > 0 && (
-              <div className="text-center py-10 text-[13px] text-[#aeaeb2]">
+              <div className="text-center py-10 text-[13px] text-[#86868b]">
                 Ближайших мероприятий нет — всё, что есть, уже прошло
               </div>
             )}
@@ -406,7 +409,7 @@ export default function EventsPage() {
           <div className="pt-4">
             <button
               onClick={() => setShowPast(v => !v)}
-              className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
+              className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#545458] hover:text-[#1d1d1f] transition-colors"
             >
               {showPast ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               Прошедшие · {past.length}
@@ -559,7 +562,7 @@ export default function EventsPage() {
         onClick={() => setAttended(ev, who, value === mine ? null : mine)}
         title={value === mine ? "Нажмите ещё раз, чтобы снять отметку" : `Отметить «${label}»`}
         className={`text-[10px] px-1.5 py-0.5 transition-colors ${
-          value === mine ? onCls : "bg-black/[0.04] text-[#aeaeb2] hover:text-[#111] hover:bg-black/[0.07]"
+          value === mine ? onCls : "bg-black/[0.04] text-[#86868b] hover:text-[#111] hover:bg-black/[0.07]"
         }`}
       >
         {label}
@@ -602,7 +605,7 @@ export default function EventsPage() {
         onClick={() => toggleNotes(key)}
         title={count ? `Заметок: ${count}` : "Добавить заметку"}
         className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 transition-colors ${
-          count ? "bg-sky-100 text-sky-700" : "bg-black/[0.05] text-[#aeaeb2] hover:text-[#111]"
+          count ? "bg-sky-100 text-sky-700" : "bg-black/[0.05] text-[#86868b] hover:text-[#111]"
         }`}
       >
         <MessageSquare className="h-2.5 w-2.5" />{count || "заметка"}
@@ -618,7 +621,7 @@ export default function EventsPage() {
           <div key={n.id} className="group flex items-start gap-2 rounded-[7px] bg-white/70 border border-black/[0.06] px-2.5 py-1.5">
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] text-[#3a3a3c] whitespace-pre-wrap break-words">{n.text}</p>
-              <p className="text-[10px] text-[#aeaeb2] mt-0.5">
+              <p className="text-[10px] text-[#86868b] mt-0.5">
                 {n.adminName || "сотрудник"} · {new Date(n.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })}
               </p>
             </div>
@@ -704,6 +707,7 @@ export default function EventsPage() {
         isThisWeek: data.isThisWeek || false,
         isThisMonth: data.isThisMonth || false,
         showInBot: true,
+        status: "active", statusNote: "",
       });
       setShowAi(false);
     } finally {
@@ -724,6 +728,7 @@ export default function EventsPage() {
       paymentLink: ev.paymentLink || "",
       calendarLink: ev.calendarLink || "", isThisWeek: ev.isThisWeek,
       isThisMonth: ev.isThisMonth, showInBot: ev.showInBot,
+      status: ev.status || "active", statusNote: ev.statusNote || "",
     });
     setShowForm(true);
   };
@@ -736,6 +741,7 @@ export default function EventsPage() {
       limitSeats: false, maxParticipants: "12", imageUrl: "", isFree: false, price: "", paymentImage: "",
       paymentLink: "", calendarLink: "",
       isThisWeek: false, isThisMonth: false, showInBot: true,
+      status: "active", statusNote: "",
     });
     setShowForm(true);
     setShowAi(false);
@@ -747,7 +753,14 @@ export default function EventsPage() {
     e.preventDefault();
     const method = editing ? "PATCH" : "POST";
     const url = editing ? `/api/events/${editing.id}` : "/api/events";
-    const payload = { ...form, maxParticipants: form.limitSeats ? form.maxParticipants : 0 };
+    const { status, statusNote, ...rest } = form;
+    const payload = { ...rest, maxParticipants: form.limitSeats ? form.maxParticipants : 0, ...(editing ? { status, statusNote } : {}) };
+    if (editing && status === "postponed" && !editing.postponedFrom && toMskInputValue(editing.date) === form.date) {
+      alert("Для переноса поставьте новую дату — старая сохранится как дата до переноса");
+      return;
+    }
+    if (editing && status === "cancelled" && editing.status !== "cancelled"
+      && !confirm("Отменить мероприятие? Оно скроется в боте, напоминания участникам не уйдут. Участникам стоит написать самим.")) return;
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     // Форму не закрываем, если сохранить не удалось — иначе введённое пропадёт
     if (!await checkOk(res, "Не удалось сохранить мероприятие")) return;
@@ -796,7 +809,7 @@ export default function EventsPage() {
             ]}
           />
           </div>
-          <p className="text-[#6e6e73] text-[13px] mt-0.5">
+          <p className="text-[#545458] text-[13px] mt-0.5">
             {events.length} активных · {events.filter(e => e.showInBot).length} в боте
           </p>
         </div>
@@ -807,7 +820,7 @@ export default function EventsPage() {
 
       {/* Поиск. Мероприятий десятки, а в прошедших — сотни строк */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
         <Input
           value={search}
           onChange={e => setSearch(e.target.value)}
@@ -817,13 +830,13 @@ export default function EventsPage() {
       </div>
 
       {/* Bot visibility legend */}
-      <div className="flex items-center gap-4 text-[12px] text-[#6e6e73]">
+      <div className="flex items-center gap-4 text-[12px] text-[#545458]">
         <span className="flex items-center gap-1.5">
           <Bot className="h-3.5 w-3.5 text-emerald-600" />
           Показывается в боте
         </span>
         <span className="flex items-center gap-1.5">
-          <BotOff className="h-3.5 w-3.5 text-[#aeaeb2]" />
+          <BotOff className="h-3.5 w-3.5 text-[#86868b]" />
           Скрыто в боте
         </span>
       </div>
@@ -885,7 +898,7 @@ export default function EventsPage() {
                 { label: "Категория *", key: "category", required: true, placeholder: "Бизнес-завтрак" },
               ] as { label: string; key: keyof FormType; required?: boolean; placeholder?: string }[]).map(({ label, key, required, placeholder }) => (
                 <div key={String(key)}>
-                  <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">{label}</label>
+                  <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">{label}</label>
                   <Input
                     value={form[key] as string}
                     onChange={(e) => setForm({ ...form, [key]: e.target.value })}
@@ -894,19 +907,19 @@ export default function EventsPage() {
                 </div>
               ))}
               <div className="sm:col-span-2">
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Описание *</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Описание *</label>
                 <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} required />
               </div>
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Дата и время *</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Дата и время *</label>
                 <DateTimePicker value={form.date} onChange={(v) => setForm({ ...form, date: v })} required />
               </div>
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Место</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Место</label>
                 <Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Адрес" />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Обложка мероприятия</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Обложка мероприятия</label>
                 <ImageField
                   value={form.imageUrl}
                   onChange={(v) => setForm({ ...form, imageUrl: v })}
@@ -915,7 +928,7 @@ export default function EventsPage() {
                 />
               </div>
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Количество мест</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Количество мест</label>
                 <div className="flex items-center gap-3 h-10">
                   <Toggle
                     checked={form.limitSeats}
@@ -946,14 +959,14 @@ export default function EventsPage() {
                 </div>
 
                 {form.isFree ? (
-                  <p className="text-[11px] text-[#aeaeb2]">
+                  <p className="text-[11px] text-[#86868b]">
                     Резидент увидит кнопку «Записаться бесплатно» и попадёт в список участников сразу —
                     без чека и без подтверждения менеджером. Реквизиты и сумма для такого мероприятия не сохраняются.
                   </p>
                 ) : (
                   <>
                     <div>
-                      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Стоимость участия, ₽</label>
+                      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Стоимость участия, ₽</label>
                       <Input
                         inputMode="numeric"
                         value={form.price}
@@ -961,16 +974,16 @@ export default function EventsPage() {
                         placeholder="например 5000"
                         className="font-mono"
                       />
-                      <p className="text-[11px] text-[#aeaeb2] mt-1">
+                      <p className="text-[11px] text-[#86868b] mt-1">
                         Бот и ассистент называют эту сумму резиденту. Оставьте пустым — скажут «стоимость уточняется».
                       </p>
                     </div>
                     <div>
-                      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Ссылка на оплату</label>
+                      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Ссылка на оплату</label>
                       <Input value={form.paymentLink} onChange={(e) => setForm({ ...form, paymentLink: e.target.value })} placeholder="https://..." />
                     </div>
                     <div>
-                      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Картинка с QR-кодом или реквизитами</label>
+                      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Картинка с QR-кодом или реквизитами</label>
                       <ImageField
                         value={form.paymentImage}
                         onChange={(v) => setForm({ ...form, paymentImage: v })}
@@ -978,7 +991,7 @@ export default function EventsPage() {
                         hint="QR-код или реквизиты картинкой. JPG, PNG, WEBP или GIF, до 8 МБ."
                       />
                     </div>
-                    <p className="text-[11px] text-[#aeaeb2]">
+                    <p className="text-[11px] text-[#86868b]">
                       Можно оставить только ссылку, только картинку или и то и другое.
                       Если не заполнить ничего — резидент отправит заявку, а участие подтвердит менеджер.
                     </p>
@@ -986,7 +999,7 @@ export default function EventsPage() {
                 )}
               </div>
               <div className="sm:col-span-2">
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Google Календарь</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Google Календарь</label>
                 <Input value={form.calendarLink} onChange={(e) => setForm({ ...form, calendarLink: e.target.value })} placeholder="https://calendar.google.com/..." />
               </div>
               <div className="sm:col-span-2 flex flex-wrap gap-5 pt-1">
@@ -994,6 +1007,41 @@ export default function EventsPage() {
                 <Toggle checked={form.isThisWeek} onChange={(v) => setForm({ ...form, isThisWeek: v })} label="На этой неделе" />
                 <Toggle checked={form.isThisMonth} onChange={(v) => setForm({ ...form, isThisMonth: v })} label="На этот месяц" />
               </div>
+              {/* Отмена и перенос — только у созданного мероприятия: они попадают в отчёт аналитики */}
+              {editing && (
+                <div className="sm:col-span-2 rounded-xl border border-black/[0.08] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] font-medium text-[#545458] mr-1">Статус</span>
+                    {([
+                      ["active", "Проходит по плану"],
+                      ["postponed", "Перенесено"],
+                      ["cancelled", "Отменено"],
+                    ] as const).map(([v, l]) => (
+                      <button
+                        key={v} type="button" onClick={() => setForm({ ...form, status: v })}
+                        className={`h-7 px-3 rounded-full text-[12px] border transition-colors ${
+                          form.status === v
+                            ? v === "cancelled" ? "bg-red-600 text-white border-red-600" : v === "postponed" ? "bg-amber-500 text-white border-amber-500" : "bg-[#111] text-white border-[#111]"
+                            : "bg-white border-black/10 text-[#3a3a3c] hover:bg-black/[0.03]"
+                        }`}
+                      >{l}</button>
+                    ))}
+                  </div>
+                  {form.status === "postponed" && (
+                    <p className="text-[11.5px] text-[#6e6e73]">
+                      {editing.postponedFrom
+                        ? `Перенесено с ${formatMsk(editing.postponedFrom)}. Новая дата — в поле «Дата и время» выше.`
+                        : "Поставьте новую дату в поле «Дата и время» выше — нынешняя сохранится как дата до переноса."}
+                    </p>
+                  )}
+                  {form.status === "cancelled" && (
+                    <p className="text-[11.5px] text-[#6e6e73]">Отменённое скрывается в боте, напоминания не уходят, в посещаемость не идёт — в отчёте будет списком отмен.</p>
+                  )}
+                  {form.status !== "active" && (
+                    <Input value={form.statusNote} onChange={(e) => setForm({ ...form, statusNote: e.target.value })} placeholder="Причина — для отчёта (необязательно)" maxLength={500} />
+                  )}
+                </div>
+              )}
               <div className="sm:col-span-2 flex gap-2 justify-end pt-1">
                 <Button type="button" variant="outline" onClick={() => setShowForm(false)}>Отмена</Button>
                 <Button type="submit">Сохранить</Button>
@@ -1012,7 +1060,7 @@ export default function EventsPage() {
           )}
         </h2>
         {pendingRegs.length === 0 && !loading && (
-          <p className="text-[13px] text-[#aeaeb2] py-2">Нет заявок, ожидающих подтверждения</p>
+          <p className="text-[13px] text-[#86868b] py-2">Нет заявок, ожидающих подтверждения</p>
         )}
           {pendingRegs.map((reg) => (
             <Card key={reg.id} className="border-amber-200 bg-amber-50/40">
@@ -1024,11 +1072,11 @@ export default function EventsPage() {
                         {reg.user.firstName} {reg.user.lastName || ""}
                       </span>
                       {reg.user.username && (
-                        <span className="text-[12px] text-[#6e6e73]">@{reg.user.username}</span>
+                        <span className="text-[12px] text-[#545458]">@{reg.user.username}</span>
                       )}
                     </div>
-                    <p className="text-[12px] text-[#6e6e73] mb-2">📌 {reg.event.title}</p>
-                    <p className="text-[11px] text-[#aeaeb2]">
+                    <p className="text-[12px] text-[#545458] mb-2">📌 {reg.event.title}</p>
+                    <p className="text-[11px] text-[#86868b]">
                       {new Date(reg.createdAt).toLocaleString("ru-RU")}
                       {reg.user.telegramId ? ` · TG: ${reg.user.telegramId}` : " · ещё не в боте"}
                     </p>
@@ -1093,14 +1141,22 @@ export default function EventsPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <h3 className="font-semibold text-[14.5px] text-[#1d1d1f] truncate">{ev.title}</h3>
-                            {!ev.showInBot && (
-                              <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.06] text-[#8e8e93] shrink-0">скрыто</span>
+                            {ev.status === "cancelled" && (
+                              <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 shrink-0" title={ev.statusNote || undefined}>отменено</span>
+                            )}
+                            {ev.status === "postponed" && (
+                              <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 shrink-0" title={ev.statusNote || undefined}>
+                                перенесено{ev.postponedFrom ? ` с ${new Date(ev.postponedFrom).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" })}` : ""}
+                              </span>
+                            )}
+                            {!ev.showInBot && ev.status !== "cancelled" && (
+                              <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.06] text-[#6e6e73] shrink-0">скрыто</span>
                             )}
                           </div>
 
                           {/* Одна строка вместо шести чипов. Даты здесь нет —
                               она уже стоит отметкой дня слева */}
-                          <p className="text-[12px] text-[#8e8e93] mt-0.5 truncate">
+                          <p className="text-[12px] text-[#6e6e73] mt-0.5 truncate">
                             {[
                               // Только время: дата уже стоит отметкой дня слева.
                               // formatMsk строит именно дату и время вместе, поэтому здесь он не подходит
@@ -1119,7 +1175,7 @@ export default function EventsPage() {
                               disabled={isToggling}
                               aria-label={ev.showInBot ? "Скрыть в боте" : "Показать в боте"}
                               className={`w-8 h-8 flex items-center justify-center rounded-[9px] transition-colors ${
-                                ev.showInBot ? "text-emerald-600 hover:bg-emerald-50" : "text-[#c7c7cc] hover:bg-black/[0.05]"
+                                ev.showInBot ? "text-emerald-600 hover:bg-emerald-50" : "text-[#a1a1a6] hover:bg-black/[0.05]"
                               } ${isToggling ? "opacity-50" : ""}`}
                             >
                               {isToggling
@@ -1133,7 +1189,7 @@ export default function EventsPage() {
                               <button
                                 onClick={() => { setAnnounceEvent(ev); setAnnounceChatId(groups[0].chatId); setAnnounceOk(false); setAnnounceError(""); }}
                                 aria-label="Объявить в группе"
-                                className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#aeaeb2] hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                                className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#86868b] hover:text-blue-600 hover:bg-blue-50 transition-colors"
                               >
                                 <Megaphone className="h-4 w-4" />
                               </button>
@@ -1145,7 +1201,7 @@ export default function EventsPage() {
                               <Link
                                 href={`/surveys?new=1&eventId=${ev.id}`}
                                 aria-label="Опрос участникам"
-                                className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#aeaeb2] hover:text-violet-600 hover:bg-violet-50 transition-colors"
+                                className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#86868b] hover:text-violet-600 hover:bg-violet-50 transition-colors"
                               >
                                 <ClipboardList className="h-4 w-4" />
                               </Link>
@@ -1156,7 +1212,7 @@ export default function EventsPage() {
                             <button
                               onClick={() => openEdit(ev)}
                               aria-label="Редактировать"
-                              className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#aeaeb2] hover:text-[#1d1d1f] hover:bg-black/[0.05] transition-colors"
+                              className="w-8 h-8 flex items-center justify-center rounded-[9px] text-[#86868b] hover:text-[#1d1d1f] hover:bg-black/[0.05] transition-colors"
                             >
                               <Edit2 className="h-4 w-4" />
                             </button>
@@ -1174,7 +1230,7 @@ export default function EventsPage() {
                       </div>
 
                       {ev.description && (
-                        <p className="text-[12.5px] text-[#6e6e73] line-clamp-1 mt-1.5">{ev.description}</p>
+                        <p className="text-[12.5px] text-[#545458] line-clamp-1 mt-1.5">{ev.description}</p>
                       )}
 
                       {/* Места: полоса только там, где есть лимит */}
@@ -1195,7 +1251,7 @@ export default function EventsPage() {
                             next.has(ev.id) ? next.delete(ev.id) : next.add(ev.id);
                             return next;
                           })}
-                          className="flex items-center gap-1 text-[11.5px] text-[#8e8e93] hover:text-[#1d1d1f] transition-colors"
+                          className="flex items-center gap-1 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
                         >
                           {limited
                             ? `${paid} из ${ev.maxParticipants}${spots > 0 ? "" : " · мест нет"}`
@@ -1214,7 +1270,7 @@ export default function EventsPage() {
                         <Tip text="Добавить участников вручную">
                           <button
                             onClick={() => { setAddingToId(ev.id); setExpandedParticipants(prev => new Set(prev).add(ev.id)); }}
-                            className="flex items-center gap-1 text-[11.5px] text-[#8e8e93] hover:text-[#1d1d1f] transition-colors"
+                            className="flex items-center gap-1 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
                           >
                             <UserPlus className="h-3.5 w-3.5" />Добавить
                           </button>
@@ -1223,14 +1279,19 @@ export default function EventsPage() {
 
                       <div>
 
+                        {/* Пришли без записи — считают на входе, после начала */}
+                        {ev.status !== "cancelled" && new Date(ev.date) <= new Date() && (
+                          <WalkIns ev={ev} onSaved={load} />
+                        )}
+
                         {/* Список участников */}
                         {expandedParticipants.has(ev.id) && (paid > 0 || ev.guests.length > 0) && (
                           <div className="mt-2 space-y-1">
                             <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-[10px] uppercase tracking-wide text-[#aeaeb2] font-medium">Участники</span>
+                              <span className="text-[10px] uppercase tracking-wide text-[#86868b] font-medium">Участники</span>
                               <button
                                 onClick={() => exportParticipants(ev)}
-                                className="flex items-center gap-1 text-[10px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
+                                className="flex items-center gap-1 text-[10px] text-[#545458] hover:text-[#1d1d1f] transition-colors"
                                 title="Скачать список в Excel/CSV"
                               >
                                 <Download className="h-3 w-3" />Excel
@@ -1247,7 +1308,7 @@ export default function EventsPage() {
                                   <span className="text-[10.5px] text-emerald-700">был{a.came === 1 ? "" : "и"}: {a.came}</span>
                                   <span className="text-[10.5px] text-red-600">не пришли: {a.missed}</span>
                                   {a.marked < a.total && (
-                                    <span className="text-[10.5px] text-[#aeaeb2]">не отмечено: {a.total - a.marked}</span>
+                                    <span className="text-[10.5px] text-[#86868b]">не отмечено: {a.total - a.marked}</span>
                                   )}
                                   <div className="flex-1 min-w-[60px] h-1.5 rounded-full bg-black/[0.06] overflow-hidden">
                                     <div className="h-full bg-emerald-500 transition-all" style={{ width: `${a.percent}%` }} />
@@ -1262,13 +1323,13 @@ export default function EventsPage() {
                                   <div className="flex items-center gap-2">
                                     <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-semibold shrink-0">{i + 1}</span>
                                     <span className="font-medium flex-1">{r.user.firstName} {r.user.lastName || ""}</span>
-                                    {r.user.username && <span className="text-[#aeaeb2]">@{r.user.username}</span>}
+                                    {r.user.username && <span className="text-[#86868b]">@{r.user.username}</span>}
                                     <AttendMark ev={ev} who={{ kind: "reg", id: r.id }} value={r.attended} />
                                     <NotesMark ev={ev} who={{ kind: "reg", id: r.id }} />
                                     {r.hasProof && (
                                       <button
                                         onClick={() => toggleProof(r.id)}
-                                        className="text-[10px] text-[#6e6e73] hover:text-[#111] underline underline-offset-2 transition-colors shrink-0"
+                                        className="text-[10px] text-[#545458] hover:text-[#111] underline underline-offset-2 transition-colors shrink-0"
                                       >
                                         {openProofs.has(r.id) ? "скрыть чек" : "чек"}
                                       </button>
@@ -1300,15 +1361,15 @@ export default function EventsPage() {
                                 }`}>
                                   <div className="flex items-center gap-2">
                                     <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold shrink-0 ${
-                                      waiting ? "bg-amber-100 text-amber-700" : "bg-black/[0.06] text-[#6e6e73]"
+                                      waiting ? "bg-amber-100 text-amber-700" : "bg-black/[0.06] text-[#545458]"
                                     }`}>
                                       {waiting ? "·" : number}
                                     </span>
                                     <span className="font-medium flex-1 truncate">
                                       {g.firstName} {g.lastName || ""}
-                                      <span className="ml-1.5 text-[10px] uppercase tracking-wide text-[#aeaeb2]">гость</span>
+                                      <span className="ml-1.5 text-[10px] uppercase tracking-wide text-[#86868b]">гость</span>
                                     </span>
-                                    {g.phone && <span className="text-[#aeaeb2] shrink-0">{g.phone}</span>}
+                                    {g.phone && <span className="text-[#86868b] shrink-0">{g.phone}</span>}
                                     {!waiting && <AttendMark ev={ev} who={{ kind: "guest", id: g.id }} value={g.attended} />}
                                     <NotesMark ev={ev} who={{ kind: "guest", id: g.id }} />
                                     {waiting && (
@@ -1327,7 +1388,7 @@ export default function EventsPage() {
                                       <X className="h-3 w-3 text-red-400" />
                                     </button>
                                   </div>
-                                  {g.note && <p className="pl-7 text-[10.5px] text-[#aeaeb2] truncate">{g.note}</p>}
+                                  {g.note && <p className="pl-7 text-[10.5px] text-[#86868b] truncate">{g.note}</p>}
                                   {openNotes.has(`guest:${g.id}`) && <NotesPanel ev={ev} who={{ kind: "guest", id: g.id }} />}
                                 </div>
                               );
@@ -1344,7 +1405,7 @@ export default function EventsPage() {
           })}
 
           {events.length === 0 && (
-            <div className="flex flex-col items-center py-16 text-[#aeaeb2]">
+            <div className="flex flex-col items-center py-16 text-[#86868b]">
               <div className="w-14 h-14 rounded-full bg-black/4 flex items-center justify-center mb-3">
                 <Calendar className="h-6 w-6" />
               </div>
@@ -1364,7 +1425,7 @@ export default function EventsPage() {
             <Badge variant="secondary">только просмотр</Badge>
           </h2>
           {googleError !== "not_configured" && !loadingGoogle && !showGoogleUrlForm && (
-            <button type="button" onClick={openGoogleUrlForm} className="text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors">
+            <button type="button" onClick={openGoogleUrlForm} className="text-[11.5px] text-[#545458] hover:text-[#1d1d1f] transition-colors">
               Изменить ссылку
             </button>
           )}
@@ -1390,21 +1451,21 @@ export default function EventsPage() {
                 )}
               </div>
             </form>
-            <p className="text-[11px] text-[#aeaeb2]">
+            <p className="text-[11px] text-[#86868b]">
               Приватная ссылка из Google Calendar: Настройки календаря → Интеграция → «Секретный адрес в формате iCal».
             </p>
           </div>
         ) : loadingGoogle ? (
-          <p className="flex items-center gap-2 py-1 text-[12.5px] text-[#8e8e93]">
+          <p className="flex items-center gap-2 py-1 text-[12.5px] text-[#6e6e73]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             Загружаем события…
           </p>
         ) : googleError ? (
           <p className="text-[12.5px] text-red-500 py-2">{googleError}</p>
         ) : googleEvents.length === 0 ? (
-          <p className="text-[12.5px] text-[#8e8e93] py-1">Нет предстоящих событий в календаре</p>
+          <p className="text-[12.5px] text-[#6e6e73] py-1">Нет предстоящих событий в календаре</p>
         ) : (
-          <p className="text-[12.5px] text-[#8e8e93] py-1">
+          <p className="text-[12.5px] text-[#6e6e73] py-1">
             Событий в календаре: <b className="font-medium text-[#3a3a3c]">{googleEvents.length}</b>. Они показаны
             в ленте выше пунктиром — там же можно завести из них мероприятие клуба.
           </p>
@@ -1418,10 +1479,10 @@ export default function EventsPage() {
             <div className="flex items-center justify-between">
               <p className="font-semibold text-[14px] text-[#111]">Анонс в группе</p>
               <button onClick={() => setAnnounceEvent(null)} className="w-6 h-6 flex items-center justify-center rounded-full bg-black/5 hover:bg-black/10">
-                <X className="h-3.5 w-3.5 text-[#666]" />
+                <X className="h-3.5 w-3.5 text-[#4a4a4f]" />
               </button>
             </div>
-            <p className="text-[13px] text-[#555]">
+            <p className="text-[13px] text-[#3f3f44]">
               Бот опубликует анонс <b className="text-[#111]">«{announceEvent.title}»</b> в выбранной группе.
             </p>
             {groups.length > 1 ? (
@@ -1433,7 +1494,7 @@ export default function EventsPage() {
                 {groups.map(g => <option key={g.chatId} value={g.chatId}>{g.title}</option>)}
               </select>
             ) : (
-              <div className="bg-black/[0.03] rounded-xl px-3 py-2 text-[13px] text-[#555]">
+              <div className="bg-black/[0.03] rounded-xl px-3 py-2 text-[13px] text-[#3f3f44]">
                 {groups[0]?.title}
               </div>
             )}
@@ -1443,7 +1504,7 @@ export default function EventsPage() {
               </p>
             )}
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setAnnounceEvent(null)} className="px-4 py-2 rounded-xl text-[13px] text-[#555] hover:bg-black/5">Отмена</button>
+              <button onClick={() => setAnnounceEvent(null)} className="px-4 py-2 rounded-xl text-[13px] text-[#3f3f44] hover:bg-black/5">Отмена</button>
               <button
                 onClick={handleAnnounce}
                 disabled={announcing || announceOk}
@@ -1465,6 +1526,54 @@ export default function EventsPage() {
         onClose={() => setAddingToId(null)}
         onDone={load}
       />
+    </div>
+  );
+}
+
+/**
+ * Счётчик «пришли без записи». Сохраняем с задержкой: на входе жмут «+»
+ * по одному на человека, и запрос на каждое нажатие не нужен.
+ */
+function WalkIns({ ev, onSaved }: { ev: Event; onSaved: () => void }) {
+  // Своё состояние — источник правды после монтирования: перезагрузка списка
+  // посреди серии нажатий «+» не должна откатывать счётчик назад
+  const [value, setValue] = useState(ev.walkIns);
+  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const change = (next: number) => {
+    const n = Math.max(0, Math.min(10_000, next));
+    setValue(n);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      setState("saving");
+      const res = await fetch(`/api/events/${ev.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ walkIns: n }),
+      }).catch(() => null);
+      setState(res?.ok ? "idle" : "error");
+      if (res?.ok) onSaved();
+    }, 700);
+  };
+
+  return (
+    <div className="mt-2 flex items-center gap-2 text-[11.5px] text-[#545458]">
+      <span>Пришли без записи</span>
+      <div className="flex items-center rounded-lg border border-black/10 bg-white/80">
+        <button type="button" onClick={() => change(value - 1)} disabled={value === 0} aria-label="Меньше"
+          className="w-6 h-6 flex items-center justify-center hover:bg-black/[0.04] disabled:opacity-30 rounded-l-lg">−</button>
+        <input
+          type="number" min={0} inputMode="numeric" value={value}
+          onChange={e => change(parseInt(e.target.value || "0", 10) || 0)}
+          aria-label="Пришли без записи"
+          className="w-10 h-6 text-center tabular-nums bg-transparent text-[#1d1d1f] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <button type="button" onClick={() => change(value + 1)} aria-label="Больше"
+          className="w-6 h-6 flex items-center justify-center hover:bg-black/[0.04] rounded-r-lg">+</button>
+      </div>
+      {state === "saving" && <span className="text-[10.5px] text-[#86868b]">сохраняем…</span>}
+      {state === "error" && <span className="text-[10.5px] text-red-600">не сохранилось</span>}
     </div>
   );
 }

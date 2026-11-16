@@ -69,7 +69,7 @@ export function DeleteDialog({ card, onClose, onDone, onMoveLeft }: {
       <div className="space-y-3">
         <div className="rounded-xl bg-black/[0.03] px-3 py-2.5">
           <p className="text-[14px] font-medium text-[#111]">{card.name}</p>
-          <p className="text-[12px] text-[#8e8e93]">{[card.phone, card.username && `@${card.username.replace(/^@/, "")}`].filter(Boolean).join(" · ") || (isLead ? "заявка из бота продаж" : "резидент")}</p>
+          <p className="text-[12px] text-[#6e6e73]">{[card.phone, card.username && `@${card.username.replace(/^@/, "")}`].filter(Boolean).join(" · ") || (isLead ? "заявка из бота продаж" : "резидент")}</p>
         </div>
 
         {isLead && (
@@ -81,7 +81,7 @@ export function DeleteDialog({ card, onClose, onDone, onMoveLeft }: {
         {!isLead && !blocked && canDelete && (
           <p className="text-[13px] text-[#333] leading-relaxed">
             Карточка резидента удалится совсем — с задачами, группами и историей этапов. <b>Вернуть её будет нельзя.</b>
-            <span className="block mt-1.5 text-[12px] text-[#8e8e93]">Если за человеком есть платежи, диалоги или записи на мероприятия, удалить не дадим — предложим убрать с доски.</span>
+            <span className="block mt-1.5 text-[12px] text-[#6e6e73]">Если за человеком есть платежи, диалоги или записи на мероприятия, удалить не дадим — предложим убрать с доски.</span>
           </p>
         )}
 
@@ -93,7 +93,7 @@ export function DeleteDialog({ card, onClose, onDone, onMoveLeft }: {
                 <span>Удалить нельзя — потеряется история: {blocked}.</span>
               </p>
             ) : (
-              <p className="text-[12.5px] text-[#8e8e93]">Удалять карточки резидентов может только супер-админ.</p>
+              <p className="text-[12.5px] text-[#6e6e73]">Удалять карточки резидентов может только супер-админ.</p>
             )}
             <p className="text-[13px] text-[#333] leading-relaxed">
               Можно убрать с доски: закрыть доступ к боту — карточка и история останутся в «Резидентах». Если человек ушёл из клуба — лучше перевести в «Вышел» с причиной.

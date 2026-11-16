@@ -34,6 +34,9 @@ const TABS: ReadonlyArray<readonly [Who, string, "warn" | undefined]> = [
   ["all", "Все карточки", undefined],
 ];
 import { PageHelp } from "@/components/ui/page-help";
+import { eventActivity, INACTIVE_AFTER_DAYS } from "@/lib/event-activity";
+import { InactiveBadge } from "@/components/admin/inactive-badge";
+import { BulkBar, SelectBox } from "@/components/admin/users-bulk";
 
 interface JoinRequest {
   id: string;
@@ -79,7 +82,8 @@ interface User {
   stage: string;
   paidUntil: string | null;
   bizField: string | null; bizDescription: string | null; about: string | null; internalNote: string | null;
-  registrations: Array<{ event: { title: string; date: string }; status: string }>;
+  joinedAt: string | null;
+  registrations: Array<{ event: { title: string; date: string }; status: string; attended: boolean | null }>;
   payments: Array<{ amount: number; status: string }>;
 }
 
@@ -110,14 +114,14 @@ function FilterSelect<T extends string>({ label, value, onChange, options }: {
           : "border-black/[0.08] bg-black/[0.02] hover:bg-black/[0.04]"
       }`}
     >
-      <span className={`text-[11px] shrink-0 ${on ? "text-[#8e8e93]" : "text-[#aeaeb2]"}`}>
+      <span className={`text-[11px] shrink-0 ${on ? "text-[#6e6e73]" : "text-[#86868b]"}`}>
         {label}
       </span>
       <select
         value={value}
         onChange={e => onChange(e.target.value as T)}
         className={`bg-transparent text-[12px] font-medium outline-none cursor-pointer pr-0.5 ${
-          on ? "text-[#1d1d1f]" : "text-[#6e6e73]"
+          on ? "text-[#1d1d1f]" : "text-[#545458]"
         }`}
       >
         {options.map(([key, text, count]) => (
@@ -222,16 +226,16 @@ function Avatar({ u }: { u: User }) {
  * красное «просрочено», которое читалось бы как долг.
  */
 function MembershipCell({ u }: { u: User }) {
-  if (!tracksMembership(u)) return <span className="text-[12px] text-[#c7c7cc]">{u.isStaff ? "не нужно" : "—"}</span>;
+  if (!tracksMembership(u)) return <span className="text-[12px] text-[#a1a1a6]">{u.isStaff ? "не нужно" : "—"}</span>;
   const state = membershipState(u.paidUntil);
-  if (state === "none" || !u.paidUntil) return <span className="text-[12px] text-[#aeaeb2]">не заведено</span>;
+  if (state === "none" || !u.paidUntil) return <span className="text-[12px] text-[#86868b]">не заведено</span>;
   const left = daysLeft(u.paidUntil);
   return (
     <div className="leading-tight">
       <p className={`text-[12px] font-medium ${state === "expired" ? "text-red-600" : state === "expiring" ? "text-amber-700" : "text-[#1d1d1f]"}`}>
         {state === "expired" ? "просрочено" : `до ${formatUntil(u.paidUntil)}`}
       </p>
-      <p className="text-[10.5px] text-[#aeaeb2]">
+      <p className="text-[10.5px] text-[#86868b]">
         {state === "expired" ? `с ${formatUntil(u.paidUntil)}` : state === "expiring" ? (left === 0 ? "последний день" : `осталось ${days(left)}`) : "оплачено"}
       </p>
     </div>
@@ -244,11 +248,11 @@ function Tab({ on, onClick, label, n, tone }: { on: boolean; onClick: () => void
     <button
       onClick={onClick}
       className={`shrink-0 flex items-baseline gap-1.5 rounded-xl px-3 py-2 text-[13px] transition-colors ${
-        on ? "bg-[#111] text-white" : "text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#111]"
+        on ? "bg-[#111] text-white" : "text-[#545458] hover:bg-black/[0.05] hover:text-[#111]"
       }`}
     >
       <span className="font-medium">{label}</span>
-      <span className={`tabular-nums text-[12px] ${on ? "text-white/60" : tone === "warn" && n > 0 ? "text-amber-600" : "text-[#aeaeb2]"}`}>{n}</span>
+      <span className={`tabular-nums text-[12px] ${on ? "text-white/60" : tone === "warn" && n > 0 ? "text-amber-600" : "text-[#86868b]"}`}>{n}</span>
     </button>
   );
 }
@@ -275,6 +279,8 @@ export default function UsersPage() {
   const [deciding, setDeciding] = useState<string | null>(null);
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  /** Отмеченные галочками — для массовых действий. Действуют только на видимых в списке */
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   /** Анкета заполнена, если есть хотя бы направление или рассказ о резиденте */
   const hasProfile = (u: User) => !!(u.bizField || u.about || u.bizDescription);
@@ -301,6 +307,9 @@ export default function UsersPage() {
    * означали разное, а вышедший резидент считался заблокированным
    */
   const [whoFilter, setWhoFilter] = useState<Who>(() => pick("who", WHO_VALUES, "all"));
+  /** Кто не ходит на мероприятия — список для менеджеров: кого позвать лично */
+  const [eventsFilter, setEventsFilter] = useState<"all" | "inactive">(
+    () => pick("events", ["all", "inactive"] as const, "all"));
 
   // Записываем в адрес только ненулевые фильтры — чистый /users остаётся чистым.
   // replace, а не push: каждый щелчок по фильтру не должен плодить записи в истории
@@ -309,11 +318,12 @@ export default function UsersPage() {
     if (profileFilter !== "all") q.set("profile", profileFilter);
     if (dueFilter !== "all") q.set("due", dueFilter);
     if (whoFilter !== "all") q.set("who", whoFilter);
+    if (eventsFilter !== "all") q.set("events", eventsFilter);
     if (search.trim()) q.set("q", search.trim());
     const next = q.toString();
     if (next !== params.toString()) router.replace(next ? `/users?${next}` : "/users", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileFilter, dueFilter, whoFilter, search]);
+  }, [profileFilter, dueFilter, whoFilter, eventsFilter, search]);
 
   /** Адрес списка с текущими фильтрами — карточка вернёт сюда, а не на голый /users */
   const backHere = () => {
@@ -323,9 +333,9 @@ export default function UsersPage() {
 
   type Filters = {
     profile: typeof profileFilter; due: typeof dueFilter;
-    who: Who; q: string;
+    who: Who; events: typeof eventsFilter; q: string;
   };
-  const current: Filters = { profile: profileFilter, due: dueFilter, who: whoFilter, q: search };
+  const current: Filters = { profile: profileFilter, due: dueFilter, who: whoFilter, events: eventsFilter, q: search };
 
   /**
    * Один предикат на всё: и список, и счётчики на кнопках считаются им же.
@@ -338,6 +348,7 @@ export default function UsersPage() {
     // Срок членства есть только у тех, кто в клубе: сотрудник и вышедший не
     // попадают ни в «Просрочено», ни в «Не заведено»
     if (f.due !== "all" && membershipFilterState(u) !== f.due) return false;
+    if (f.events === "inactive" && !eventActivity(u).inactive) return false;
     if (f.who === "moderators") {
       if (!u.isModerator) return false;
     } else if (f.who === "paying") {
@@ -367,12 +378,12 @@ export default function UsersPage() {
     allUsers.filter(u => matches(u, { ...current, [group]: value })).length;
 
   /** Сколько тонких фильтров включено помимо вкладки — число на кнопке «Фильтры» */
-  const extraFilters = [profileFilter !== "all", dueFilter !== "all", !TABS.some(([k]) => k === whoFilter)].filter(Boolean).length;
+  const extraFilters = [profileFilter !== "all", dueFilter !== "all", eventsFilter !== "all", !TABS.some(([k]) => k === whoFilter)].filter(Boolean).length;
   // Включённый по ссылке фильтр должен быть виден, иначе непонятно, почему список короткий
   const [filtersOpen, setFiltersOpen] = useState(() => extraFilters > 0);
-  const anyFilter = profileFilter !== "all" || dueFilter !== "all" || whoFilter !== "all";
+  const anyFilter = profileFilter !== "all" || dueFilter !== "all" || whoFilter !== "all" || eventsFilter !== "all";
   const resetFilters = () => {
-    setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all");
+    setProfileFilter("all"); setDueFilter("all"); setWhoFilter("all"); setEventsFilter("all");
   };
 
   /*
@@ -426,6 +437,13 @@ export default function UsersPage() {
   // с сервера: новые карточки сверху. sort стабилен, его и хватает
   const order = (u: User) => STATE_ORDER.indexOf(residentState(u));
   const users = allUsers.filter(u => matches(u, current)).sort((a, b) => order(a) - order(b));
+  const selected = users.filter(u => selectedIds.has(u.id));
+  const toggleOne = (id: string, on: boolean) => setSelectedIds(prev => {
+    const next = new Set(prev);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+  const selectAllVisible = (on: boolean) => setSelectedIds(on ? new Set(users.map(u => u.id)) : new Set());
 
   const openCreate = () => setAdding(true);
   const openEdit = (u: User) => {
@@ -586,7 +604,7 @@ export default function UsersPage() {
       <div className="space-y-2">
         <div className="flex gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
             <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Имя, телефон, ник или направление" className="pl-8" />
           </div>
           <Button variant={filtersOpen || extraFilters > 0 ? "secondary" : "outline"} onClick={() => setFiltersOpen(v => !v)} className="shrink-0">
@@ -642,10 +660,20 @@ export default function UsersPage() {
               ]}
             />
 
+            <FilterSelect
+              label="Мероприятия"
+              value={eventsFilter}
+              onChange={setEventsFilter}
+              options={[
+                ["all", "Любые", null],
+                ["inactive", `Не ходят ${INACTIVE_AFTER_DAYS}+ дней`, countIf("events", "inactive")],
+              ]}
+            />
+
             {anyFilter && (
               <button
                 onClick={resetFilters}
-                className="flex items-center gap-1 text-[12px] text-[#8e8e93] hover:text-[#1d1d1f] transition-colors px-1"
+                className="flex items-center gap-1 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors px-1"
               >
                 <X className="h-3 w-3" />Сбросить
               </button>
@@ -669,17 +697,17 @@ export default function UsersPage() {
                 <Stat n={preview.counts.conflict} label="совпали по имени" tone="bg-amber-50 text-amber-900" />
               )}
               {preview.skipped.length > 0 && (
-                <Stat n={preview.skipped.length} label="не люди" tone="bg-black/[0.04] text-[#6e6e73]" />
+                <Stat n={preview.skipped.length} label="не люди" tone="bg-black/[0.04] text-[#545458]" />
               )}
             </div>
 
-            <p className="text-[11.5px] text-[#8e8e93]">
+            <p className="text-[11.5px] text-[#6e6e73]">
               Лист «{preview.sheetUsed}» из {preview.sheetsSeen.length}. Колонки:{" "}
               {Object.entries(preview.columnMap).map(([, name]) => name).join(", ") || "не распознаны"}
             </p>
 
             {preview.collapsed.length > 0 && (
-              <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[11.5px] text-[#6e6e73]">
+              <div className="rounded-xl bg-black/[0.03] px-3 py-2 text-[11.5px] text-[#545458]">
                 Повторы внутри файла склеены: {preview.collapsed.map(c => `${c.name} (строки ${c.rows.join(", ")})`).join("; ")}
               </div>
             )}
@@ -694,15 +722,15 @@ export default function UsersPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-[12.5px] text-[#111]">
                         {it.person.firstName} {it.person.lastName ?? ""}
-                        <span className="text-[#c7c7cc] ml-1.5">стр. {it.person.row}</span>
+                        <span className="text-[#a1a1a6] ml-1.5">стр. {it.person.row}</span>
                       </p>
-                      <p className="text-[11px] text-[#999] truncate">
+                      <p className="text-[11px] text-[#6e6e73] truncate">
                         {[it.person.phone, it.person.username && `@${it.person.username}`, it.person.mmGroup]
                           .filter(Boolean).join(" · ") || "без контактов"}
                       </p>
 
                       {it.decision !== "create" && (
-                        <p className={`text-[11px] mt-0.5 ${it.decision === "conflict" ? "text-amber-700" : "text-[#8e8e93]"}`}>
+                        <p className={`text-[11px] mt-0.5 ${it.decision === "conflict" ? "text-amber-700" : "text-[#6e6e73]"}`}>
                           {it.decision === "conflict" ? "Совпал только по имени" : `Найден по ${byLabel(it.matchedBy)}`}
                           {": "}{it.matchName}
                           {it.changes?.length ? ` — допишем: ${it.changes.join(", ")}` : " — дописывать нечего"}
@@ -778,9 +806,9 @@ export default function UsersPage() {
               <div className="flex-1 min-w-0">
                 <p className="text-[12.5px] font-medium text-[#111] truncate">
                   {r.firstName} {r.lastName || ""}
-                  {r.username && <span className="text-[#999] font-normal"> @{r.username}</span>}
+                  {r.username && <span className="text-[#6e6e73] font-normal"> @{r.username}</span>}
                 </p>
-                <p className="text-[11px] text-[#999]">
+                <p className="text-[11px] text-[#6e6e73]">
                   {r.phone ? `${r.phone} · ` : ""}TG: {r.telegramId} · {formatDate(r.createdAt)}
                 </p>
               </div>
@@ -820,11 +848,11 @@ export default function UsersPage() {
       ) : (
         <div className="surface overflow-hidden">
           {users.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-[#ccc]">
+            <div className="flex flex-col items-center py-12 text-[#a1a1a6]">
               <Users className="h-8 w-8 mb-2" />
               <p className="text-[13px]">{anyFilter || search.trim() ? "Никто не подходит под фильтры" : "Нет резидентов"}</p>
               {anyFilter && (
-                <button onClick={resetFilters} className="mt-2 text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Сбросить фильтры</button>
+                <button onClick={resetFilters} className="mt-2 text-[12px] text-[#636366] hover:text-[#111] underline underline-offset-4">Сбросить фильтры</button>
               )}
             </div>
           ) : (
@@ -832,13 +860,20 @@ export default function UsersPage() {
               {/* Колонки вместо меток в конце строки: справа было пустое поле
                   и ряд непонятных иконок. Теперь там то, ради чего смотрят
                   список — чем занимается, в каком состоянии, до когда оплачено */}
-              <div className="hidden md:grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] gap-x-4 px-4 py-2 border-b border-black/[0.05] text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">
+              <div className="hidden md:grid grid-cols-[16px_minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-4 px-4 py-2 border-b border-black/[0.05] text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">
+                <SelectBox
+                  label="Выбрать всех в списке"
+                  checked={selected.length > 0 && selected.length === users.length}
+                  indeterminate={selected.length > 0}
+                  onChange={selectAllVisible}
+                />
                 <span>Резидент</span><span>Направление</span><span>Состояние</span><span>Членство</span><span />
               </div>
               <div className="divide-y divide-black/[0.04]">
                 {users.map(u => (
                   <div key={u.id}
-                    className="group relative grid grid-cols-[minmax(0,1fr)_32px] md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-4 px-4 py-2.5 hover:bg-black/[0.02] transition-colors">
+                    className={`group relative grid grid-cols-[16px_minmax(0,1fr)_32px] md:grid-cols-[16px_minmax(0,1.2fr)_minmax(0,1fr)_132px_132px_32px] items-center gap-x-3 md:gap-x-4 px-4 py-2.5 transition-colors ${selectedIds.has(u.id) ? "bg-black/[0.035]" : "hover:bg-black/[0.02]"}`}>
+                    <SelectBox label={`Выбрать: ${u.firstName} ${u.lastName ?? ""}`.trim()} checked={selectedIds.has(u.id)} onChange={on => toggleOne(u.id, on)} />
                     {/* Вся строка ведёт в карточку: ссылка растянута на строку
                         через after:, а меню «⋯» лежит поверх неё */}
                     <Link href={`/users/${u.id}?from=${encodeURIComponent(backHere())}`}
@@ -848,12 +883,13 @@ export default function UsersPage() {
                         <p className="flex items-center gap-1.5 text-[13px] font-medium text-[#111]">
                           <span className="truncate">{u.firstName} {u.lastName}</span>
                           {u.isModerator && <ModeratorBadge className="shrink-0" />}
+                          {(() => { const a = eventActivity(u); return a.inactive ? <InactiveBadge lastVisit={a.lastVisit} compact /> : null; })()}
                         </p>
                         {/* На широком экране направление — своя колонка, под именем контакт.
                             На телефоне колонок нет: под именем то, по чему узнают человека */}
-                        <p className="text-[11.5px] text-[#999] truncate">
+                        <p className="text-[11.5px] text-[#6e6e73] truncate">
                           <span className="md:hidden">{u.bizField || contactOf(u) || "контактов нет"}</span>
-                          <span className="hidden md:inline">{contactOf(u) || <span className="text-[#c7c7cc]">контактов нет</span>}</span>
+                          <span className="hidden md:inline">{contactOf(u) || <span className="text-[#a1a1a6]">контактов нет</span>}</span>
                         </p>
                         <div className="md:hidden flex flex-wrap items-center gap-1 mt-1 empty:hidden">
                           <ResidentBadge user={u} quiet />
@@ -862,8 +898,8 @@ export default function UsersPage() {
                       </div>
                     </Link>
 
-                    <p className="hidden md:block text-[12px] text-[#555] truncate" title={u.bizField ?? undefined}>
-                      {u.bizField || <span className="text-[#c7c7cc]">анкета не заполнена</span>}
+                    <p className="hidden md:block text-[12px] text-[#3f3f44] truncate" title={u.bizField ?? undefined}>
+                      {u.bizField || <span className="text-[#a1a1a6]">анкета не заполнена</span>}
                     </p>
                     <div className="hidden md:block"><ResidentBadge user={u} /></div>
                     <div className="hidden md:block"><MembershipCell u={u} /></div>
@@ -871,7 +907,7 @@ export default function UsersPage() {
                     <div className="relative z-10 flex justify-end">
                       <Menu trigger={
                         <button aria-label={`Действия: ${u.firstName} ${u.lastName ?? ""}`.trim()}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg text-[#aeaeb2] hover:text-[#111] hover:bg-black/[0.06] data-[state=open]:bg-black/[0.06] data-[state=open]:text-[#111] transition-colors">
+                          className="w-8 h-8 flex items-center justify-center rounded-lg text-[#86868b] hover:text-[#111] hover:bg-black/[0.06] data-[state=open]:bg-black/[0.06] data-[state=open]:text-[#111] transition-colors">
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                       }>
@@ -907,6 +943,17 @@ export default function UsersPage() {
           )}
         </div>
       )}
+
+      {/* Массовые действия: продление, дата, модераторы, доступ — для отмеченных */}
+      <BulkBar
+        selected={selected}
+        visibleCount={users.length}
+        onSelectAll={() => selectAllVisible(true)}
+        onClear={() => selectAllVisible(false)}
+        onDone={() => { selectAllVisible(false); load(); }}
+      />
+      {/* Место под панель, чтобы она не закрывала последние строки */}
+      {selected.length > 0 && <div className="h-16" />}
     </div>
   );
 }

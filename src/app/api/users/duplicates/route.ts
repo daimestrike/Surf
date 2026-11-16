@@ -2,34 +2,23 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { mergeUsers } from "@/lib/merge-users";
+import { findDuplicateGroups, loadDupCards } from "@/lib/duplicates";
 
+/**
+ * Возможные дубли: группы карточек одного человека и какую из них оставить.
+ * Как выбираем — в lib/duplicates.
+ */
 export async function GET() {
   try {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ markedDuplicates: [], potentialDuplicates: [] });
+    const session = await getSession();
+    if (!session) return NextResponse.json({ markedDuplicates: [], potentialDuplicates: [] });
 
-
-  const duplicates = await prisma.user.findMany({
-    where: { isDuplicate: true },
-    include: { },
-  });
-
-  // Также ищем потенциальные дубли — одинаковые имя+фамилия
-  const allUsers = await prisma.user.findMany({
-    select: { id: true, firstName: true, lastName: true, telegramId: true, username: true, isDuplicate: true },
-  });
-
-  const groups = new Map<string, typeof allUsers>();
-  for (const u of allUsers) {
-    const key = `${u.firstName.toLowerCase()}:${(u.lastName || "").toLowerCase()}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(u);
-  }
-
-  const potentialDupes = [...groups.values()].filter(g => g.length > 1);
-
-  return NextResponse.json({ markedDuplicates: duplicates, potentialDuplicates: potentialDupes });
-  } catch(e) {
+    const [marked, cards] = await Promise.all([
+      prisma.user.findMany({ where: { isDuplicate: true } }),
+      loadDupCards(),
+    ]);
+    return NextResponse.json({ markedDuplicates: marked, potentialDuplicates: findDuplicateGroups(cards) });
+  } catch (e) {
     console.error("duplicates GET error:", e);
     return NextResponse.json({ markedDuplicates: [], potentialDuplicates: [] });
   }
@@ -50,6 +39,11 @@ export async function POST(req: Request) {
     prisma.user.findUnique({ where: { id: deleteId } }),
   ]);
   if (!keep || !del) return NextResponse.json({ error: "Карточка не найдена" }, { status: 404 });
+  // Два разных Telegram-аккаунта — это два человека (или два аккаунта одного):
+  // объединение стёрло бы один ID, и бот перестал бы узнавать его владельца
+  if (keep.telegramId && del.telegramId && keep.telegramId !== del.telegramId) {
+    return NextResponse.json({ error: "У карточек разные Telegram-аккаунты — скорее всего, это разные люди. Объединять не будем." }, { status: 400 });
+  }
 
   try {
     // Все связи дубля — в lib/merge-users: там полный список по схеме

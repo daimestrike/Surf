@@ -48,7 +48,7 @@ function ShowPassword({ value }: { value: string }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className="font-mono text-[12px] text-[#333]">{show ? value : "••••••••"}</span>
-      <button type="button" onClick={() => setShow(s => !s)} className="text-[#bbb] hover:text-[#555]">
+      <button type="button" onClick={() => setShow(s => !s)} className="text-[#86868b] hover:text-[#3f3f44]">
         {show ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
       </button>
     </div>
@@ -143,9 +143,9 @@ export default function AdminsPage() {
   };
 
   if (forbidden) return (
-    <div className="flex flex-col items-center justify-center h-64 text-[#ccc]">
+    <div className="flex flex-col items-center justify-center h-64 text-[#a1a1a6]">
       <ShieldCheck className="h-10 w-10 mb-3" />
-      <p className="text-[14px] font-medium text-[#999]">Доступ запрещён</p>
+      <p className="text-[14px] font-medium text-[#6e6e73]">Доступ запрещён</p>
       <p className="text-[12px] mt-1">Только Супер-админ может управлять сотрудниками</p>
     </div>
   );
@@ -168,7 +168,7 @@ export default function AdminsPage() {
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#999] mt-0.5">{admins.length} сотрудников с доступом</p>
+          <p className="text-[12px] text-[#6e6e73] mt-0.5">{admins.length} сотрудников с доступом</p>
         </div>
         <Button size="sm" onClick={openCreate} className="gap-1.5">
           <Plus className="h-3.5 w-3.5" />Добавить
@@ -188,12 +188,12 @@ export default function AdminsPage() {
             <div className="flex items-center gap-2 mb-3">
               {role === "super_admin"
                 ? <ShieldCheck className="h-4 w-4 text-[#111]" />
-                : <Shield className="h-4 w-4 text-[#999]" />}
+                : <Shield className="h-4 w-4 text-[#6e6e73]" />}
               <p className="font-semibold text-[13px] text-[#111]">{ROLE_LABEL[role]}</p>
             </div>
             <ul className="space-y-1">
               {perms.map(p => (
-                <li key={p} className={`flex items-start gap-1.5 text-[11.5px] ${p.startsWith("НЕТ") ? "text-red-400" : "text-[#555]"}`}>
+                <li key={p} className={`flex items-start gap-1.5 text-[11.5px] ${p.startsWith("НЕТ") ? "text-red-400" : "text-[#3f3f44]"}`}>
                   <span className="mt-0.5 shrink-0">{p.startsWith("НЕТ") ? "✕" : "✓"}</span>
                   {p.replace("НЕТ доступа к ", "Нет: ")}
                 </li>
@@ -209,12 +209,12 @@ export default function AdminsPage() {
           <div className="flex items-center justify-between mb-4">
             <p className="font-semibold text-[13px]">{editing ? "Редактировать" : "Новый администратор"}</p>
             <button onClick={() => setShowForm(false)} className="w-6 h-6 flex items-center justify-center rounded-full bg-black/5 hover:bg-black/10">
-              <X className="h-3 w-3 text-[#666]" />
+              <X className="h-3 w-3 text-[#4a4a4f]" />
             </button>
           </div>
           <form onSubmit={handleSubmit} className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-medium text-[#888] block mb-1">Email *</label>
+              <label className="text-[11px] font-medium text-[#636366] block mb-1">Email *</label>
               <Input
                 type="email"
                 value={form.email}
@@ -224,13 +224,13 @@ export default function AdminsPage() {
               />
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#888] block mb-1">Имя</label>
+              <label className="text-[11px] font-medium text-[#636366] block mb-1">Имя</label>
               <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Иван Иванов" />
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#888] block mb-1">
+              <label className="text-[11px] font-medium text-[#636366] block mb-1">
                 Пароль {!editing && "*"}
-                {editing && <span className="text-[#bbb] ml-1">(оставьте пустым чтобы не менять)</span>}
+                {editing && <span className="text-[#86868b] ml-1">(оставьте пустым чтобы не менять)</span>}
               </label>
               <div className="flex gap-1.5">
                 <div className="relative flex-1">
@@ -243,7 +243,7 @@ export default function AdminsPage() {
                     placeholder="минимум 8 символов"
                   />
                   <button type="button" onClick={() => setShowPass(s => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#bbb] hover:text-[#555]">
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#3f3f44]">
                     {showPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 </div>
@@ -259,14 +259,14 @@ export default function AdminsPage() {
               )}
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#888] block mb-1">Роль</label>
+              <label className="text-[11px] font-medium text-[#636366] block mb-1">Роль</label>
               <div className="flex gap-2">
                 {[
                   { v: "assistant", l: "Ассистент", icon: Shield },
                   { v: "super_admin", l: "Супер-админ", icon: ShieldCheck },
                 ].map(({ v, l, icon: Icon }) => (
                   <button key={v} type="button" onClick={() => setForm({ ...form, role: v })}
-                    className={`flex-1 flex items-center gap-1.5 justify-center py-2 rounded-xl text-[12px] font-medium border transition-all ${form.role === v ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#555] hover:bg-black/[0.04]"}`}>
+                    className={`flex-1 flex items-center gap-1.5 justify-center py-2 rounded-xl text-[12px] font-medium border transition-all ${form.role === v ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#3f3f44] hover:bg-black/[0.04]"}`}>
                     <Icon className="h-3.5 w-3.5" />{l}
                   </button>
                 ))}
@@ -280,18 +280,18 @@ export default function AdminsPage() {
                   className="mt-0.5 h-3.5 w-3.5 accent-[#111]" />
                 <span>
                   <span className="block text-[13px] text-[#111]">Доступ к аналитике</span>
-                  <span className="block text-[10.5px] text-[#999]">Выручка, дебиторка, воронка и отток клуба. Без галочки раздел скрыт из меню.</span>
+                  <span className="block text-[10.5px] text-[#6e6e73]">Выручка, дебиторка, воронка и отток клуба. Без галочки раздел скрыт из меню.</span>
                 </span>
               </label>
             )}
             <div className="sm:col-span-2">
-              <label className="text-[11px] font-medium text-[#888] block mb-1">Сотрудник клуба</label>
+              <label className="text-[11px] font-medium text-[#636366] block mb-1">Сотрудник клуба</label>
               <select value={form.staffUserId} onChange={e => setForm({ ...form, staffUserId: e.target.value })}
                 className="w-full h-9 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]">
                 <option value="">— не привязан</option>
                 {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              <p className="text-[10.5px] text-[#bbb] mt-1">Ассистент видит в «Задачах» только задачи этого сотрудника. Сотрудники — карточки резидентов с галочкой «Сотрудник».</p>
+              <p className="text-[10.5px] text-[#86868b] mt-1">Ассистент видит в «Задачах» только задачи этого сотрудника. Сотрудники — карточки резидентов с галочкой «Сотрудник».</p>
             </div>
             <div className="sm:col-span-2 flex justify-end gap-2 pt-1 border-t border-black/[0.05]">
               <Button type="button" variant="outline" size="sm" onClick={() => setShowForm(false)}>Отмена</Button>
@@ -312,7 +312,7 @@ export default function AdminsPage() {
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${a.role === "super_admin" ? "bg-[#111]" : "bg-black/6"}`}>
                   {a.role === "super_admin"
                     ? <ShieldCheck className="h-4 w-4 text-white" />
-                    : <Shield className="h-4 w-4 text-[#888]" />}
+                    : <Shield className="h-4 w-4 text-[#636366]" />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
@@ -322,18 +322,18 @@ export default function AdminsPage() {
                     </Badge>
                     {a.role !== "super_admin" && a.canSeeAnalytics && <Badge variant="secondary">Аналитика</Badge>}
                   </div>
-                  <p className="text-[11px] text-[#999] mt-0.5">{a.email} · в системе с {formatDate(a.createdAt)}{a.staff && ` · сотрудник: ${a.staff.firstName} ${a.staff.lastName ?? ""}`.trimEnd()}</p>
+                  <p className="text-[11px] text-[#6e6e73] mt-0.5">{a.email} · в системе с {formatDate(a.createdAt)}{a.staff && ` · сотрудник: ${a.staff.firstName} ${a.staff.lastName ?? ""}`.trimEnd()}</p>
                 </div>
                 <div className="flex gap-1 shrink-0">
                   {a.role !== "super_admin" && (
                     <button onClick={() => toggleAnalytics(a)}
                       title={a.canSeeAnalytics ? "Закрыть доступ к аналитике" : "Открыть доступ к аналитике"}
                       className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                      <BarChart3 className={`h-3.5 w-3.5 ${a.canSeeAnalytics ? "text-[#111]" : "text-[#ccc]"}`} />
+                      <BarChart3 className={`h-3.5 w-3.5 ${a.canSeeAnalytics ? "text-[#111]" : "text-[#a1a1a6]"}`} />
                     </button>
                   )}
                   <button onClick={() => openEdit(a)} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/6 transition-colors">
-                    <Edit2 className="h-3.5 w-3.5 text-[#999]" />
+                    <Edit2 className="h-3.5 w-3.5 text-[#6e6e73]" />
                   </button>
                   <button onClick={() => handleDelete(a)} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">
                     <Trash2 className="h-3.5 w-3.5 text-red-400" />

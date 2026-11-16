@@ -1,5 +1,8 @@
 import { ownedVideo } from "@/lib/video-notes";
 import { NextRequest, NextResponse } from "next/server";
+import { validateImages } from "@/lib/broadcast-images";
+import { isUploadedImage } from "@/lib/uploads";
+import { isHttpUrl } from "@/lib/user-input";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getNextRun, parseMskInput, executeBroadcast } from "@/lib/broadcast-engine";
@@ -35,7 +38,12 @@ export async function POST(req: NextRequest) {
   // Текст пишет менеджер в редакторе — приводим к разметке, которую примет
   // Telegram, иначе одна сломанная пара тегов отменит всю рассылку
   const safeMessage = sanitizeTelegramHtml(String(message ?? ""));
-  if (isEmptyHtml(safeMessage) && !body.videoNoteId) {
+  const checked = validateImages(body.images, url => isUploadedImage(url) || isHttpUrl(url));
+  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+  if (checked.images.length > 0 && body.videoNoteId) {
+    return NextResponse.json({ error: "Кружок и картинки в одной рассылке не отправить — выберите что-то одно" }, { status: 400 });
+  }
+  if (isEmptyHtml(safeMessage) && !body.videoNoteId && checked.images.length === 0) {
     return NextResponse.json({ error: "Текст рассылки пустой" }, { status: 400 });
   }
 
@@ -72,6 +80,7 @@ export async function POST(req: NextRequest) {
       message: safeMessage,
       botId: bot.id,
       videoNoteId: body.videoNoteId || null,
+      images: JSON.stringify(checked.images),
       recipientType,
       groupChatId,
       eventId,

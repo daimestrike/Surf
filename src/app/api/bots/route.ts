@@ -11,7 +11,7 @@ function present(bot: {
   id: string; token: string; username: string; displayName: string; enabled: boolean;
   modules: string; isPrimary: boolean; order: number; managerTelegramId: string;
   aiModel: string; aiPromptExtra: string; coffeePrompt: string; botMenu: string; joinCode: string;
-  notifyOkAt: Date | null; notifyError: string; notifyErrorAt: Date | null;
+  notifyOkAt: Date | null; notifyError: string; notifyErrorAt: Date | null; canReadAllGroups: boolean;
 }) {
   const envToken = (process.env.BOT_TOKEN || "").trim();
   const effective = bot.token.trim() || (bot.isPrimary ? envToken : "");
@@ -36,6 +36,7 @@ function present(bot: {
     notifyOkAt: bot.notifyOkAt,
     notifyError: bot.notifyError,
     notifyErrorAt: bot.notifyErrorAt,
+    canReadAllGroups: bot.canReadAllGroups,
   };
 }
 
