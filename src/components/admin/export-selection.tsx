@@ -30,8 +30,8 @@ export function ExportCheckbox({ checked, mixed = false, onChange, label, disabl
 export function ExportToolbar({ count, amount, total, onSelected, onAll, onClear, busy = false }: { count: number; amount: string; total: number; onSelected: () => void; onAll: () => void; onClear: () => void; busy?: boolean }) {
   const style = "inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 px-3 py-2 text-[12px] hover:bg-white disabled:opacity-40";
   return <div className="flex flex-wrap items-center gap-2 py-2">
-    <span className="mr-auto text-[12px] text-[#666]">Выбрано: <b>{count}</b> · Сумма: <b>{amount}</b></span>
-    {count > 0 && <button type="button" className="text-[11px] underline text-[#888]" onClick={onClear}>Снять выбор</button>}
+    <span className="mr-auto text-[12px] text-[#4a4a4f]">Выбрано: <b>{count}</b> · Сумма: <b>{amount}</b></span>
+    {count > 0 && <button type="button" className="text-[11px] underline text-[#636366]" onClick={onClear}>Снять выбор</button>}
     <button type="button" className={style} disabled={!count || busy} onClick={onSelected}><Download className="h-3.5 w-3.5" />Excel: выбранные ({count})</button>
     <button type="button" className={style} disabled={!total || busy} onClick={onAll}><Download className="h-3.5 w-3.5" />Excel: весь список ({total})</button>
   </div>;

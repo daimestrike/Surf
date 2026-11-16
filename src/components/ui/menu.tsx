@@ -48,10 +48,10 @@ export function MenuItem({ icon: Icon, children, onSelect, danger = false, hint 
         danger ? "text-red-600 data-[highlighted]:bg-red-50" : "text-[#1d1d1f] data-[highlighted]:bg-black/[0.05]",
       )}
     >
-      {Icon && <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", danger ? "text-red-500" : "text-[#8e8e93]")} />}
+      {Icon && <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", danger ? "text-red-500" : "text-[#6e6e73]")} />}
       <span className="min-w-0">
         <span className="block">{children}</span>
-        {hint && <span className="block text-[10.5px] text-[#aeaeb2] leading-snug mt-0.5">{hint}</span>}
+        {hint && <span className="block text-[10.5px] text-[#86868b] leading-snug mt-0.5">{hint}</span>}
       </span>
     </DropdownMenu.Item>
   );

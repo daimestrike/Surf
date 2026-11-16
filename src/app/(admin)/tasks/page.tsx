@@ -43,7 +43,7 @@ function Due({ iso, done, now }: { iso: string; done: boolean; now: number }) {
   const overdue = !done && d.getTime() < now;
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]",
-      done ? "bg-black/[0.04] text-[#aeaeb2]" : overdue ? "bg-red-50 text-red-600" : day === today ? "bg-amber-50 text-amber-700" : "bg-black/[0.04] text-[#6e6e73]")}>
+      done ? "bg-black/[0.04] text-[#86868b]" : overdue ? "bg-red-50 text-red-600" : day === today ? "bg-amber-50 text-amber-700" : "bg-black/[0.04] text-[#545458]")}>
       <CalendarClock className="h-3 w-3" />{text}
     </span>
   );
@@ -58,7 +58,7 @@ function CardMenu({ t, onPatch, onOpen }: { t: Card; onPatch: (body: Record<stri
   return (
     <Menu trigger={
       <button onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} aria-label="Быстрые действия"
-        className="h-6 w-6 shrink-0 flex items-center justify-center rounded-md text-[#aeaeb2] opacity-0 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100 hover:bg-black/[0.05] hover:text-[#111]">
+        className="h-6 w-6 shrink-0 flex items-center justify-center rounded-md text-[#86868b] opacity-0 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100 hover:bg-black/[0.05] hover:text-[#111]">
         <MoreHorizontal className="h-3.5 w-3.5" />
       </button>
     }>
@@ -99,7 +99,7 @@ function TaskCard({ t, dragging, now, onPointerDown, onToggle, onPatch, onOpen }
             done ? "border-emerald-500 bg-emerald-500 text-white" : "border-black/20 opacity-60 group-hover:opacity-100 hover:border-emerald-500")}>
           {done && <Check className="h-2.5 w-2.5" />}
         </button>
-        <p className={cn("min-w-0 flex-1 text-[13px] leading-snug break-words", done ? "text-[#aeaeb2] line-through" : "text-[#111]")}>{t.title}</p>
+        <p className={cn("min-w-0 flex-1 text-[13px] leading-snug break-words", done ? "text-[#86868b] line-through" : "text-[#111]")}>{t.title}</p>
         <CardMenu t={t} onPatch={onPatch} onOpen={onOpen} />
       </div>
       {(who || t.dueAt || t._count.comments > 0 || t._count.files > 0 || KIND_LABEL[t.kind] || people.length > 0 || priority !== "normal") && (
@@ -112,8 +112,8 @@ function TaskCard({ t, dragging, now, onPointerDown, onToggle, onPatch, onOpen }
           {t.dueAt && <Due iso={t.dueAt} done={done} now={now} />}
           {who && <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700 truncate"><UserRound className="h-3 w-3 shrink-0" />{personName(who)}</span>}
           {KIND_LABEL[t.kind] && <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] text-violet-700">{KIND_LABEL[t.kind]}</span>}
-          {t._count.comments > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#8e8e93]"><MessageSquare className="h-3 w-3" />{t._count.comments}</span>}
-          {t._count.files > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#8e8e93]"><Paperclip className="h-3 w-3" />{t._count.files}</span>}
+          {t._count.comments > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#6e6e73]"><MessageSquare className="h-3 w-3" />{t._count.comments}</span>}
+          {t._count.files > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#6e6e73]"><Paperclip className="h-3 w-3" />{t._count.files}</span>}
           {people.length > 0 && <span className="ml-auto flex -space-x-1.5">{people.slice(0, 3).map(n => <Avatar key={n} name={n} />)}</span>}
         </div>
       )}
@@ -133,7 +133,7 @@ function Composer({ onCreate }: { onCreate: (title: string) => Promise<void> }) 
     setBusy(false); setTitle("");
   };
   if (!open) return (
-    <button onClick={() => setOpen(true)} className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#111]">
+    <button onClick={() => setOpen(true)} className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-[#6e6e73] hover:bg-black/[0.04] hover:text-[#111]">
       <Plus className="h-3.5 w-3.5" />Добавить задачу
     </button>
   );
@@ -368,18 +368,18 @@ export default function TasksPage() {
         <div className="flex items-center gap-2 mr-auto">
           <ListChecks className="h-5 w-5 text-[#111]" />
           <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Задачи</h1>
-          {mode !== "stats" && <span className="text-[12px] text-[#999]">{open} открыто{overdue ? <span className="text-red-600"> · {overdue} просрочено</span> : null}</span>}
+          {mode !== "stats" && <span className="text-[12px] text-[#6e6e73]">{open} открыто{overdue ? <span className="text-red-600"> · {overdue} просрочено</span> : null}</span>}
           <PageHelp title="Задачи" description="Доски с колонками и карточками: кто, что и к какому сроку делает." sections={HELP} />
         </div>
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
           <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Поиск по задачам" className="h-8 pl-8 w-[190px] text-[12.5px]" />
         </div>
         {scope?.all && (
           <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Чьи задачи">
             {([["mine", "Мои", User], ["all", "Все задачи", Users], ["stats", "Статистика", BarChart3]] as const).map(([key, label, Icon]) => (
               <button key={key} onClick={() => { setMode(key); if (key !== "all") setWho("all"); }}
-                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", mode === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", mode === key ? "bg-[#111] text-white" : "text-[#545458] hover:text-[#111]")}>
                 <Icon className="h-3.5 w-3.5" />{label}
               </button>
             ))}
@@ -398,18 +398,18 @@ export default function TasksPage() {
       {mode !== "stats" && <div className="flex items-center gap-1 overflow-x-auto border-b border-black/[0.06]">
         {boards.map(b => (
           <button key={b.id} onClick={() => setBoardId(b.id)}
-            className={cn("shrink-0 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors", b.id === board?.id ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#8e8e93] hover:text-[#111]")}>
+            className={cn("shrink-0 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors", b.id === board?.id ? "border-[#111] text-[#111] font-medium" : "border-transparent text-[#6e6e73] hover:text-[#111]")}>
             {b.name}
           </button>
         ))}
         {board && (
-          <Menu trigger={<button className="shrink-0 h-7 w-7 flex items-center justify-center rounded-lg text-[#aeaeb2] hover:text-[#111] hover:bg-black/[0.05]" aria-label="Действия с доской"><MoreHorizontal className="h-4 w-4" /></button>}>
+          <Menu trigger={<button className="shrink-0 h-7 w-7 flex items-center justify-center rounded-lg text-[#86868b] hover:text-[#111] hover:bg-black/[0.05]" aria-label="Действия с доской"><MoreHorizontal className="h-4 w-4" /></button>}>
             <MenuItem icon={Pencil} onSelect={renameBoard}>Переименовать доску</MenuItem>
             <MenuItem icon={Plus} onSelect={addColumn}>Добавить колонку</MenuItem>
             {scope?.all && boards.length > 1 && <><MenuSeparator /><MenuItem icon={Trash2} danger onSelect={deleteBoard}>Удалить доску</MenuItem></>}
           </Menu>
         )}
-        <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[12.5px] text-[#8e8e93] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
+        <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[12.5px] text-[#6e6e73] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
       </div>}
 
       {/* Вид и статус: колонки или сроки; все, в работе, выполненные, просроченные, срочные */}
@@ -418,7 +418,7 @@ export default function TasksPage() {
           <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Вид">
             {([["board", "Колонки", Columns3], ["due", "По срокам", CalendarRange]] as const).map(([key, label, Icon]) => (
               <button key={key} onClick={() => setView(key)}
-                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
+                className={cn("h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", view === key ? "bg-[#111] text-white" : "text-[#545458] hover:text-[#111]")}>
                 <Icon className="h-3.5 w-3.5" />{label}
               </button>
             ))}
@@ -429,8 +429,8 @@ export default function TasksPage() {
               const on = status === key;
               return (
                 <button key={key} onClick={() => setStatus(key)}
-                  className={cn("h-7 px-2.5 rounded-lg text-[12px] transition-colors", on ? "bg-[#111] text-white" : "text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#111]")}>
-                  {label} <span className={cn("tabular-nums", on ? "text-white/60" : key === "overdue" && n ? "text-red-600" : key === "urgent" && n ? "text-red-600" : "text-[#aeaeb2]")}>{n}</span>
+                  className={cn("h-7 px-2.5 rounded-lg text-[12px] transition-colors", on ? "bg-[#111] text-white" : "text-[#545458] hover:bg-black/[0.05] hover:text-[#111]")}>
+                  {label} <span className={cn("tabular-nums", on ? "text-white/60" : key === "overdue" && n ? "text-red-600" : key === "urgent" && n ? "text-red-600" : "text-[#86868b]")}>{n}</span>
                 </button>
               );
             })}
@@ -439,14 +439,14 @@ export default function TasksPage() {
       )}
 
       {noAccess && (
-        <div className="surface p-5 text-[13px] text-[#555]">
+        <div className="surface p-5 text-[13px] text-[#3f3f44]">
           Ваш аккаунт не привязан к сотруднику клуба, поэтому задач не видно. Попросите супер-админа указать сотрудника в разделе «Администраторы».
         </div>
       )}
       {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-700">{error}</p>}
       {/* Пустые «Мои» у супер-админа — скорее всего, задачи просто не на нём */}
       {!loading && mode === "mine" && scope?.all && cards.length === 0 && (
-        <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12.5px] text-[#555]">
+        <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12.5px] text-[#3f3f44]">
           Здесь ваши задачи: где вы ответственный или участник и которые вы поставили. Задачи всей команды — <button onClick={() => setMode("all")} className="underline underline-offset-2">«Все задачи»</button>.
         </p>
       )}
@@ -454,7 +454,7 @@ export default function TasksPage() {
       {mode === "stats" && scope?.all ? (
         <TaskStats onOpen={setOpenId} onPickPerson={id => { setMode("all"); setWho(id ?? "none"); }} />
       ) : !board || loading ? (
-        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#bbb]" /></div>
+        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>
       ) : !noAccess && view === "due" ? (
         <DueView cards={visible} now={now} over={over?.col ?? null} dragging={dragging}
           onPointerDown={startDrag} onToggle={toggle} onPatch={patchCard} onOpen={setOpenId} />
@@ -472,9 +472,9 @@ export default function TasksPage() {
                   <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
                     {col.isDone && <CircleCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
                     <span className="text-[12.5px] font-semibold text-[#1d1d1f] truncate">{col.name}</span>
-                    <span className="text-[11.5px] text-[#aeaeb2] tabular-nums">{list.length}</span>
+                    <span className="text-[11.5px] text-[#86868b] tabular-nums">{list.length}</span>
                     <span className="ml-auto" />
-                    <Menu trigger={<button className="h-6 w-6 flex items-center justify-center rounded-md text-[#aeaeb2] hover:text-[#111] hover:bg-black/[0.05]" aria-label={`Действия с колонкой ${col.name}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>}>
+                    <Menu trigger={<button className="h-6 w-6 flex items-center justify-center rounded-md text-[#86868b] hover:text-[#111] hover:bg-black/[0.05]" aria-label={`Действия с колонкой ${col.name}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>}>
                       <MenuItem icon={Pencil} onSelect={() => { const name = prompt("Название колонки", col.name); if (name?.trim()) columnAction(col, { name }); }}>Переименовать</MenuItem>
                       <MenuItem icon={CircleCheck} onSelect={() => columnAction(col, { isDone: !col.isDone })}
                         hint={col.isDone ? "Карточки здесь перестанут считаться выполненными" : "Перенос сюда отмечает задачу выполненной"}>
@@ -500,7 +500,7 @@ export default function TasksPage() {
                 </div>
               );
             })}
-            <button onClick={addColumn} className="w-[200px] shrink-0 h-11 rounded-2xl border-2 border-dashed border-black/10 text-[12.5px] text-[#8e8e93] hover:text-[#111] hover:border-black/20 flex items-center justify-center gap-1.5">
+            <button onClick={addColumn} className="w-[200px] shrink-0 h-11 rounded-2xl border-2 border-dashed border-black/10 text-[12.5px] text-[#6e6e73] hover:text-[#111] hover:border-black/20 flex items-center justify-center gap-1.5">
               <Plus className="h-3.5 w-3.5" />Колонка
             </button>
           </div>
@@ -556,7 +556,7 @@ function DueView({ cards, now, over, dragging, onPointerDown, onToggle, onPatch,
               dragging && !g.droppable && "opacity-50")}>
             <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
               <span className={cn("text-[12.5px] font-semibold", g.tone)}>{g.label}</span>
-              <span className="text-[11.5px] text-[#aeaeb2] tabular-nums">{g.list.length}</span>
+              <span className="text-[11.5px] text-[#86868b] tabular-nums">{g.list.length}</span>
             </div>
             <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[48px]">
               {g.list.map(t => (
@@ -564,7 +564,7 @@ function DueView({ cards, now, over, dragging, onPointerDown, onToggle, onPatch,
                   onPointerDown={e => onPointerDown(t, e)} onToggle={() => onToggle(t)}
                   onPatch={b => onPatch(t, b)} onOpen={() => onOpen(t.id)} />
               ))}
-              {!g.list.length && <p className="py-3 text-center text-[11px] text-[#c7c7cc]">{dragging ? "отпустите — срок перенесётся" : "пусто"}</p>}
+              {!g.list.length && <p className="py-3 text-center text-[11px] text-[#a1a1a6]">{dragging ? "отпустите — срок перенесётся" : "пусто"}</p>}
             </div>
           </div>
         ))}

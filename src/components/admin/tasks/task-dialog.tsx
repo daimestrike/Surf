@@ -60,11 +60,11 @@ function Files({ files, onRemove }: { files: TaskFile[]; onRemove?: (f: TaskFile
       </div>}
       {other.map(f => (
         <div key={f.id} className="group flex items-center gap-2 rounded-lg bg-black/[0.03] px-2.5 py-1.5 text-[12px]">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-[#8e8e93]" />
+          <FileText className="h-3.5 w-3.5 shrink-0 text-[#6e6e73]" />
           <a href={fileUrl(f)} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-[#111] hover:underline">{f.name}</a>
-          <span className="shrink-0 text-[#aeaeb2]">{kb(f.size)}</span>
-          <a href={fileUrl(f)} download={f.name} className="shrink-0 text-[#aeaeb2] hover:text-[#111]"><Download className="h-3.5 w-3.5" /></a>
-          {onRemove && <button type="button" onClick={() => onRemove(f)} title="Удалить файл" className="shrink-0 text-[#c7c7cc] hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
+          <span className="shrink-0 text-[#86868b]">{kb(f.size)}</span>
+          <a href={fileUrl(f)} download={f.name} className="shrink-0 text-[#86868b] hover:text-[#111]"><Download className="h-3.5 w-3.5" /></a>
+          {onRemove && <button type="button" onClick={() => onRemove(f)} title="Удалить файл" className="shrink-0 text-[#a1a1a6] hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>
       ))}
     </div>
@@ -72,7 +72,7 @@ function Files({ files, onRemove }: { files: TaskFile[]; onRemove?: (f: TaskFile
 }
 
 function Side({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1"><p className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">{label}</p>{children}</div>;
+  return <div className="space-y-1"><p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">{label}</p>{children}</div>;
 }
 const SELECT = "w-full h-8 rounded-lg border border-black/10 bg-white px-2 text-[12.5px] text-[#111]";
 
@@ -164,7 +164,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
 
   if (!t) {
     return <Modal open onClose={onClose} title="Задача" width="lg">
-      {error ? <p className="text-[13px] text-red-600">{error}</p> : <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#bbb]" /></div>}
+      {error ? <p className="text-[13px] text-red-600">{error}</p> : <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#86868b]" /></div>}
     </Modal>;
   }
 
@@ -187,12 +187,12 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
             <textarea value={title} rows={1} onChange={e => setTitle(e.target.value)}
               onBlur={() => title.trim() && title.trim() !== t.title && patch({ title })}
               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
-              className={cn("flex-1 resize-none bg-transparent text-[18px] font-semibold leading-snug text-[#111] outline-none field-sizing-content", t.doneAt && "line-through text-[#999]")} />
+              className={cn("flex-1 resize-none bg-transparent text-[18px] font-semibold leading-snug text-[#111] outline-none field-sizing-content", t.doneAt && "line-through text-[#6e6e73]")} />
           </div>
 
           {/* Описание: просмотр с плашками отсылок, по клику — правка */}
           <div className="space-y-1.5">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">Описание и указания</p>
+            <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Описание и указания</p>
             {editingDesc ? <>
               <MentionInput ref={descBox} value={desc.text} refs={desc.refs} autoFocus rows={5}
                 onChange={(text, refs) => setDesc({ text, refs })}
@@ -210,17 +210,17 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               <button onClick={() => setEditingDesc(true)} className="block w-full rounded-xl px-3 py-2 text-left hover:bg-black/[0.03] -mx-3">
                 {t.description
                   ? <RefText text={t.description} className="text-[13px] leading-relaxed text-[#333]" />
-                  : <span className="text-[13px] text-[#aeaeb2]">Добавить описание — что сделать, ссылки @ на людей и страницы…</span>}
+                  : <span className="text-[13px] text-[#86868b]">Добавить описание — что сделать, ссылки @ на людей и страницы…</span>}
               </button>
             )}
-            {t.message && <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-[12px] text-[#666]">{t.message}</p>}
+            {t.message && <p className="rounded-lg bg-black/[0.03] px-3 py-2 text-[12px] text-[#4a4a4f]">{t.message}</p>}
           </div>
 
           {/* Файлы задачи */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <p className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">Файлы{t.files.length ? ` · ${t.files.length}` : ""}</p>
-              <button onClick={() => fileInput.current?.click()} disabled={busy} className="flex items-center gap-1 text-[11.5px] text-[#888] hover:text-[#111]">
+              <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Файлы{t.files.length ? ` · ${t.files.length}` : ""}</p>
+              <button onClick={() => fileInput.current?.click()} disabled={busy} className="flex items-center gap-1 text-[11.5px] text-[#636366] hover:text-[#111]">
                 <Paperclip className="h-3.5 w-3.5" />Прикрепить
               </button>
               <input ref={fileInput} type="file" multiple className="hidden" onChange={e => { upload(e.target.files); e.target.value = ""; }} />
@@ -230,15 +230,15 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
 
           {/* Обсуждение */}
           <div className="space-y-3 border-t border-black/[0.06] pt-4">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#aeaeb2] font-medium">Комментарии{t.comments.length ? ` · ${t.comments.length}` : ""}</p>
+            <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">Комментарии{t.comments.length ? ` · ${t.comments.length}` : ""}</p>
             {t.comments.map(c => (
               <div key={c.id} className="group flex gap-2.5">
-                <div className="h-7 w-7 shrink-0 rounded-full bg-black/[0.06] flex items-center justify-center text-[10.5px] font-semibold text-[#555]">
+                <div className="h-7 w-7 shrink-0 rounded-full bg-black/[0.06] flex items-center justify-center text-[10.5px] font-semibold text-[#3f3f44]">
                   {c.authorName.split(" ").map(w => w[0]).slice(0, 2).join("")}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-[11.5px]"><span className="font-medium text-[#111]">{c.authorName}</span> <span className="text-[#aeaeb2]">{when(c.createdAt)}</span>
-                    {(c.authorId === t.me || t.canManage) && <button onClick={() => removeComment(c)} className="ml-2 hidden text-[#c7c7cc] hover:text-red-600 group-hover:inline"><Trash2 className="inline h-3 w-3" /></button>}
+                  <p className="text-[11.5px]"><span className="font-medium text-[#111]">{c.authorName}</span> <span className="text-[#86868b]">{when(c.createdAt)}</span>
+                    {(c.authorId === t.me || t.canManage) && <button onClick={() => removeComment(c)} className="ml-2 hidden text-[#a1a1a6] hover:text-red-600 group-hover:inline"><Trash2 className="inline h-3 w-3" /></button>}
                   </p>
                   {c.body && <RefText text={c.body} className="text-[13px] leading-relaxed text-[#333]" />}
                   <Files files={c.files} />
@@ -253,14 +253,14 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               {pending.length > 0 && <div className="flex flex-wrap gap-1.5">
                 {pending.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded-md bg-black/[0.05] px-2 py-0.5 text-[11.5px]">
                   <Paperclip className="h-3 w-3" />{f.name}
-                  <button onClick={() => setPending(p => p.filter((_, j) => j !== i))}><X className="h-3 w-3 text-[#999]" /></button>
+                  <button onClick={() => setPending(p => p.filter((_, j) => j !== i))}><X className="h-3 w-3 text-[#6e6e73]" /></button>
                 </span>)}
               </div>}
               <div className="flex items-center gap-1.5">
                 <Button size="sm" variant="ghost" onClick={() => commentBox.current?.insertAt()} title="Упомянуть: @"><AtSign className="h-3.5 w-3.5" /></Button>
                 <Button size="sm" variant="ghost" onClick={() => commentFiles.current?.click()} title="Приложить файлы или картинки"><Paperclip className="h-3.5 w-3.5" /></Button>
                 <input ref={commentFiles} type="file" multiple className="hidden" onChange={e => { setPending(p => [...p, ...(e.target.files ? [...e.target.files] : [])]); e.target.value = ""; }} />
-                <span className="text-[10.5px] text-[#c7c7cc] hidden sm:inline">Ctrl+Enter — отправить</span>
+                <span className="text-[10.5px] text-[#a1a1a6] hidden sm:inline">Ctrl+Enter — отправить</span>
                 <Button size="sm" className="ml-auto" disabled={busy || (!comment.text.trim() && !pending.length)} onClick={send}>
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}Отправить
                 </Button>
@@ -295,7 +295,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               {(["urgent", "normal", "low"] as const).map(p => (
                 <button key={p} onClick={() => p !== t.priority && patch({ priority: p })}
                   className={cn("flex-1 h-7 rounded-md text-[11.5px] transition-colors",
-                    t.priority === p ? (p === "urgent" ? "bg-red-600 text-white" : p === "low" ? "bg-sky-600 text-white" : "bg-[#111] text-white") : "text-[#6e6e73] hover:bg-black/[0.04]")}>
+                    t.priority === p ? (p === "urgent" ? "bg-red-600 text-white" : p === "low" ? "bg-sky-600 text-white" : "bg-[#111] text-white") : "text-[#545458] hover:bg-black/[0.04]")}>
                   {PRIORITY_INFO[p].label}
                 </button>
               ))}
@@ -315,9 +315,9 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
                 ["+неделя", () => shiftDue(t.dueAt, 7)],
               ] as const).map(([label, value]) => (
                 <button key={label} onClick={() => patch({ dueAt: value() })}
-                  className="h-6 px-2 rounded-md bg-black/[0.04] text-[11px] text-[#555] hover:bg-black/[0.08]">{label}</button>
+                  className="h-6 px-2 rounded-md bg-black/[0.04] text-[11px] text-[#3f3f44] hover:bg-black/[0.08]">{label}</button>
               ))}
-              {t.dueAt && <button onClick={() => patch({ dueAt: null })} className="h-6 px-2 rounded-md text-[11px] text-[#aeaeb2] hover:text-red-600">Без срока</button>}
+              {t.dueAt && <button onClick={() => patch({ dueAt: null })} className="h-6 px-2 rounded-md text-[11px] text-[#86868b] hover:text-red-600">Без срока</button>}
             </div>
           </Side>
           <Side label="Участники">
@@ -325,7 +325,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               {t.members.map(m => (
                 <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] pl-2 pr-1 py-0.5 text-[11.5px]">
                   {personName(m)}
-                  <button onClick={() => patch({ memberIds: memberIds.filter(id => id !== m.id) })} title="Убрать"><X className="h-3 w-3 text-[#999]" /></button>
+                  <button onClick={() => patch({ memberIds: memberIds.filter(id => id !== m.id) })} title="Убрать"><X className="h-3 w-3 text-[#6e6e73]" /></button>
                 </span>
               ))}
             </div>
@@ -333,7 +333,7 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
               <option value="">+ Добавить участника</option>
               {staff.filter(s => !memberIds.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <p className="text-[10.5px] text-[#c7c7cc]">Видят задачу и получают упоминания</p>
+            <p className="text-[10.5px] text-[#a1a1a6]">Видят задачу и получают упоминания</p>
           </Side>
           <Side label="Про кого">
             {t.user || t.lead ? (
@@ -341,20 +341,20 @@ export function TaskDialog({ taskId, boards, staff, residents, onClose, onChange
                 <Link href={t.user ? `/users/${t.user.id}` : `/pipeline?card=lead:${t.lead!.id}`} className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-blue-700 hover:underline">
                   {personName((t.user ?? t.lead)!)}
                 </Link>
-                <span className="text-[10.5px] text-[#aeaeb2]">{t.user ? "резидент" : "заявка"}</span>
-                <button onClick={() => patch({ userId: null, leadId: null })} title="Отвязать"><X className="h-3 w-3 text-[#999]" /></button>
+                <span className="text-[10.5px] text-[#86868b]">{t.user ? "резидент" : "заявка"}</span>
+                <button onClick={() => patch({ userId: null, leadId: null })} title="Отвязать"><X className="h-3 w-3 text-[#6e6e73]" /></button>
               </div>
             ) : linking ? (
               <ResidentPicker residents={residents} value="" autoFocus onChange={id => { setLinking(false); if (id) patch({ userId: id }); }} />
             ) : (
-              <button onClick={() => setLinking(true)} className="text-[12px] text-[#888] hover:text-[#111]">+ Привязать резидента</button>
+              <button onClick={() => setLinking(true)} className="text-[12px] text-[#636366] hover:text-[#111]">+ Привязать резидента</button>
             )}
           </Side>
-          <div className="space-y-0.5 border-t border-black/[0.06] pt-3 text-[10.5px] text-[#aeaeb2]">
+          <div className="space-y-0.5 border-t border-black/[0.06] pt-3 text-[10.5px] text-[#86868b]">
             <p>Создана {when(t.createdAt)}{t.createdBy ? ` · ${t.createdBy}` : ""}</p>
             {KIND_LABEL[t.kind] && <p>Автоматическая: {KIND_LABEL[t.kind]}</p>}
           </div>
-          {t.canManage && <button onClick={remove} className="flex items-center gap-1.5 text-[12px] text-[#bbb] hover:text-red-600"><Trash2 className="h-3.5 w-3.5" />Удалить задачу</button>}
+          {t.canManage && <button onClick={remove} className="flex items-center gap-1.5 text-[12px] text-[#86868b] hover:text-red-600"><Trash2 className="h-3.5 w-3.5" />Удалить задачу</button>}
         </div>
       </div>
     </Modal>

@@ -121,7 +121,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
         onKeyDown={onKey}
         onClick={e => detect(value, e.currentTarget.selectionStart ?? value.length)}
         onBlur={() => setTimeout(() => setQuery(null), 150)}
-        className={cn("w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13px] leading-relaxed text-[#111] placeholder:text-[#aaa] focus:outline-none focus:ring-2 focus:ring-black/10 resize-y", className)}
+        className={cn("w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13px] leading-relaxed text-[#111] placeholder:text-[#86868b] focus:outline-none focus:ring-2 focus:ring-black/10 resize-y", className)}
       />
       {query && options.length > 0 && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border border-black/[0.08] bg-white p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
@@ -131,12 +131,12 @@ export const MentionInput = forwardRef<MentionInputHandle, {
             const Icon = KIND_ICON[o.kind];
             return (
               <div key={`${o.kind}:${o.href}:${o.label}`}>
-                {head && <p className="px-2.5 pt-2 pb-1 text-[10px] uppercase tracking-wide text-[#aeaeb2] font-medium">{head}</p>}
+                {head && <p className="px-2.5 pt-2 pb-1 text-[10px] uppercase tracking-wide text-[#86868b] font-medium">{head}</p>}
                 <button type="button" onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}
                   className={cn("w-full flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left", i === active ? "bg-black/[0.05]" : "")}>
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[#8e8e93]" />
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-[#6e6e73]" />
                   <span className="text-[12.5px] text-[#111] truncate">{o.label}</span>
-                  {o.hint && <span className="ml-auto text-[11px] text-[#aeaeb2] truncate max-w-[45%]">{o.hint}</span>}
+                  {o.hint && <span className="ml-auto text-[11px] text-[#86868b] truncate max-w-[45%]">{o.hint}</span>}
                 </button>
               </div>
             );
@@ -150,7 +150,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
 /** Подсказка под полем — чтобы о @ узнали, не читая справку */
 export function MentionHint() {
   return (
-    <p className="flex items-center gap-1 text-[10.5px] text-[#aeaeb2]">
+    <p className="flex items-center gap-1 text-[10.5px] text-[#86868b]">
       <AtSign className="h-3 w-3" />сотрудник, резидент, страница, действие или цифра — например «@расс», «@продл», «@стат»
     </p>
   );

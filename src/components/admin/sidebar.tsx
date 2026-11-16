@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
 import { openWhatsNew } from "@/components/admin/whats-new";
 import { sectionOf } from "@/lib/nav-sections";
@@ -18,12 +18,13 @@ import { canAccessPath, firstSectionHref, type SectionKey } from "@/lib/section-
  * Разделы только для супер-админа — ассистенту их не показываем. Деньги
  * (счета, тарифы) и сценарий бота продаж — тоже: лишним людям туда незачем
  */
-const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/sales", "/presale", "/surveys"];
+const SUPER_ADMIN_ONLY = ["/admins", "/settings", "/finance", "/integrations", "/sales", "/presale", "/surveys"];
 
 /**
  * Меню сгруппировано по тому, зачем сюда приходят: «Работа» — что делать
  * сегодня, «Клуб» — люди и события, «Настройки» — то, что меняют редко.
- * Заголовок группы — разделитель, а не пункт: клика по нему нет.
+ * Клик по заголовку группы сворачивает её — каждый держит открытым то, чем
+ * пользуется. Раздел, где человек сейчас, виден и в свёрнутой группе.
  */
 const nav = [
   { section: "Работа" },
@@ -49,6 +50,7 @@ const nav = [
   { href: "/groups",      label: "Чаты Telegram",   icon: Hash },
   { href: "/admins",      label: "Администраторы",  icon: ShieldCheck },
   { href: "/settings",    label: "Боты",            icon: Settings },
+  { href: "/integrations", label: "Интеграции",     icon: Plug },
 ] as Array<{ section: string } | { href: string; label: string; icon: React.ElementType }>;
 
 type NavItem = { href: string; label: string; icon: React.ElementType };
@@ -66,6 +68,65 @@ function visibleNav(role: string, sections: SectionKey[]) {
     const end = next.findIndex(n => !isItem(n));
     return next.slice(0, end < 0 ? next.length : end).some(isItem);
   });
+}
+
+/** Меню по группам: заголовок и его пункты */
+function bySection(items: ReturnType<typeof visibleNav>) {
+  const groups: Array<{ section: string; items: NavItem[] }> = [];
+  for (const n of items) {
+    if (!isItem(n)) groups.push({ section: n.section, items: [] });
+    else groups.at(-1)?.items.push(n);
+  }
+  return groups.filter(g => g.items.length > 0);
+}
+
+/**
+ * Свёрнутые группы меню. Общие для бокового меню и мобильного, переживают
+ * перезагрузку. Хранятся у пользователя в браузере — это его удобство, не данные.
+ */
+const SECTIONS_KEY = "sidebar_sections_closed";
+const SECTIONS_EVENT = "sidebar-sections";
+const readClosed = () => { try { return localStorage.getItem(SECTIONS_KEY) ?? "[]"; } catch { return "[]"; } };
+const subscribeSections = (notify: () => void) => {
+  window.addEventListener(SECTIONS_EVENT, notify);
+  window.addEventListener("storage", notify);
+  return () => { window.removeEventListener(SECTIONS_EVENT, notify); window.removeEventListener("storage", notify); };
+};
+
+function useClosedSections() {
+  const raw = useSyncExternalStore(subscribeSections, readClosed, () => "[]");
+  const closed = useMemo<string[]>(() => {
+    try { const v = JSON.parse(raw); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; }
+  }, [raw]);
+  const toggle = (section: string) => {
+    const next = closed.includes(section) ? closed.filter(s => s !== section) : [...closed, section];
+    try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(next)); } catch { /* приватное окно — свернётся до перезагрузки */ }
+    window.dispatchEvent(new Event(SECTIONS_EVENT));
+  };
+  return { closed, toggle };
+}
+
+/** Заголовок группы — кнопка «свернуть/развернуть» */
+function SectionToggle({ section, closed, hidden, first, onToggle, mobile }: {
+  section: string; closed: boolean; hidden: number; first: boolean; onToggle: () => void; mobile?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!closed}
+      title={closed ? `Развернуть «${section}»` : `Свернуть «${section}»`}
+      className={cn(
+        "group w-full flex items-center gap-1 rounded-md text-[10px] uppercase tracking-wider text-[#86868b] font-medium hover:text-[#4a4a4f] transition-colors",
+        mobile ? "px-3" : "px-2.5",
+        first ? "pt-1 pb-1" : "pt-3 pb-1"
+      )}
+    >
+      <span>{section}</span>
+      {closed && hidden > 0 && <span className="normal-case tracking-normal text-[#a1a1a6]">· {hidden}</span>}
+      <ChevronDown className={cn("ml-auto h-3 w-3 transition-transform duration-200 opacity-60 group-hover:opacity-100", closed && "-rotate-90")} />
+    </button>
+  );
 }
 
 /**
@@ -97,7 +158,8 @@ async function logout() {
 export function Sidebar() {
   const { role, sections } = useSectionAccess();
   const path = useActivePath();
-  const items = visibleNav(role, sections);
+  const groups = bySection(visibleNav(role, sections));
+  const { closed: closedSections, toggle: toggleSection } = useClosedSections();
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -145,32 +207,38 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className={cn("flex-1 py-2 overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
-        {items.map((n, i) => {
-          if (!isItem(n)) {
-            return collapsed
-              ? <div key={n.section} className={cn("h-px bg-black/[0.08] mx-2", i === 0 ? "hidden" : "my-2")} />
-              : <p key={n.section} className={cn("px-2.5 text-[10px] uppercase tracking-wider text-[#aeaeb2] font-medium", i === 0 ? "pt-1 pb-1" : "pt-3 pb-1")}>{n.section}</p>;
-          }
-          const { href, label, icon: Icon } = n;
-          const active = path.startsWith(href);
+        {groups.map((g, gi) => {
+          // В узком меню только иконки: заголовков нет, сворачивать нечего — видно всё
+          const isClosed = !collapsed && closedSections.includes(g.section);
+          const shown = isClosed ? g.items.filter(n => path.startsWith(n.href)) : g.items;
           return (
-            <Link
-              key={href}
-              href={href}
-              title={collapsed ? label : undefined}
-              className={cn(
-                "flex items-center rounded-[10px] mb-0.5 transition-all duration-150",
-                collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5",
-                active
-                  ? "bg-[#111] text-white"
-                  : "text-[#555] hover:bg-black/[0.06] hover:text-[#111]"
-              )}
-            >
-              <Icon className="h-[17px] w-[17px] flex-shrink-0" />
-              {!collapsed && (
-                <span className="text-[13px] font-medium truncate">{label}</span>
-              )}
-            </Link>
+            <div key={g.section}>
+              {collapsed
+                ? <div className={cn("h-px bg-black/[0.08] mx-2", gi === 0 ? "hidden" : "my-2")} />
+                : <SectionToggle section={g.section} closed={isClosed} hidden={g.items.length - shown.length} first={gi === 0} onToggle={() => toggleSection(g.section)} />}
+              {shown.map(({ href, label, icon: Icon }) => {
+                const active = path.startsWith(href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    title={collapsed ? label : undefined}
+                    className={cn(
+                      "flex items-center rounded-[10px] mb-0.5 transition-all duration-150",
+                      collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5",
+                      active
+                        ? "bg-[#111] text-white"
+                        : "text-[#3f3f44] hover:bg-black/[0.06] hover:text-[#111]"
+                    )}
+                  >
+                    <Icon className="h-[17px] w-[17px] flex-shrink-0" />
+                    {!collapsed && (
+                      <span className="text-[13px] font-medium truncate">{label}</span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
@@ -182,7 +250,7 @@ export function Sidebar() {
           onClick={openWhatsNew}
           title={collapsed ? "Что нового" : undefined}
           className={cn(
-            "flex items-center rounded-[10px] w-full text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
+            "flex items-center rounded-[10px] w-full text-[#636366] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
             collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5"
           )}
         >
@@ -194,7 +262,7 @@ export function Sidebar() {
           onClick={logout}
           title={collapsed ? "Выйти" : undefined}
           className={cn(
-            "flex items-center rounded-[10px] w-full text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
+            "flex items-center rounded-[10px] w-full text-[#636366] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
             collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5"
           )}
         >
@@ -209,8 +277,8 @@ export function Sidebar() {
         className="absolute -right-3 top-[52px] w-6 h-6 rounded-full bg-white border border-black/[0.1] flex items-center justify-center shadow-sm hover:bg-gray-50 transition-colors z-10"
       >
         {collapsed
-          ? <ChevronRight className="h-3 w-3 text-[#555]" />
-          : <ChevronLeft className="h-3 w-3 text-[#555]" />}
+          ? <ChevronRight className="h-3 w-3 text-[#3f3f44]" />
+          : <ChevronLeft className="h-3 w-3 text-[#3f3f44]" />}
       </button>
     </aside>
   );
@@ -219,7 +287,8 @@ export function Sidebar() {
 /* Mobile top bar — separate component */
 export function MobileTopBar() {
   const { role, sections } = useSectionAccess();
-  const items = visibleNav(role, sections);
+  const groups = bySection(visibleNav(role, sections));
+  const { closed: closedSections, toggle: toggleSection } = useClosedSections();
   const [open, setOpen] = useState(false);
   const path = useActivePath();
 
@@ -241,24 +310,33 @@ export function MobileTopBar() {
         <>
           <div className="lg:hidden fixed inset-0 z-30 mt-12 bg-black/20 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <nav className="app-mobile-nav lg:hidden fixed top-12 left-0 bottom-0 z-40 w-56 backdrop-blur-2xl border-r border-black/[0.06] flex flex-col py-2 px-2">
-            {items.map((n, i) => {
-              if (!isItem(n)) return <p key={n.section} className={cn("px-3 text-[10px] uppercase tracking-wider text-[#aeaeb2] font-medium", i === 0 ? "pt-1 pb-1" : "pt-3 pb-1")}>{n.section}</p>;
-              const { href, label, icon: Icon } = n;
-              const active = path.startsWith(href);
-              return (
-                <Link key={href} href={href} onClick={() => setOpen(false)}
-                  className={cn("flex items-center gap-2.5 h-10 px-3 rounded-[10px] mb-0.5 text-[13px] font-medium transition-all",
-                    active ? "bg-[#111] text-white" : "text-[#555] hover:bg-black/[0.06] hover:text-[#111]")}>
-                  <Icon className="h-[17px] w-[17px] shrink-0" />{label}
-                </Link>
-              );
-            })}
+            <div className="flex-1 overflow-y-auto">
+              {groups.map((g, gi) => {
+                const isClosed = closedSections.includes(g.section);
+                const shown = isClosed ? g.items.filter(n => path.startsWith(n.href)) : g.items;
+                return (
+                  <div key={g.section}>
+                    <SectionToggle mobile section={g.section} closed={isClosed} hidden={g.items.length - shown.length} first={gi === 0} onToggle={() => toggleSection(g.section)} />
+                    {shown.map(({ href, label, icon: Icon }) => {
+                      const active = path.startsWith(href);
+                      return (
+                        <Link key={href} href={href} onClick={() => setOpen(false)}
+                          className={cn("flex items-center gap-2.5 h-10 px-3 rounded-[10px] mb-0.5 text-[13px] font-medium transition-all",
+                            active ? "bg-[#111] text-white" : "text-[#3f3f44] hover:bg-black/[0.06] hover:text-[#111]")}>
+                          <Icon className="h-[17px] w-[17px] shrink-0" />{label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
             <div className="mt-auto border-t border-black/[0.06] pt-2 space-y-0.5">
-              <button onClick={() => { setOpen(false); openWhatsNew(); }} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all">
+              <button onClick={() => { setOpen(false); openWhatsNew(); }} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#636366] hover:bg-black/[0.06] hover:text-[#111] transition-all">
                 <Sparkles className="h-[17px] w-[17px] shrink-0" />Что нового
               </button>
               <ThemePicker />
-              <button onClick={logout} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#888] hover:bg-black/[0.06] hover:text-[#111] transition-all">
+              <button onClick={logout} className="flex items-center gap-2.5 h-10 px-3 rounded-[10px] w-full text-[13px] font-medium text-[#636366] hover:bg-black/[0.06] hover:text-[#111] transition-all">
                 <LogOut className="h-[17px] w-[17px] shrink-0" />Выйти
               </button>
             </div>

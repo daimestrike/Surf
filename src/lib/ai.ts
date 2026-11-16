@@ -3,6 +3,7 @@
  */
 
 import { priceLabel } from "./event-input";
+import { intentByRules, shouldRegister } from "./event-intent";
 
 const AI_BASE_URL = "https://agent.timeweb.cloud/api/v1/cloud-ai/agents/995989f8-7431-469c-bbcf-4754a2b8cc5c/v1";
 const DEFAULT_MODEL = "openai/gpt-5.4-nano";
@@ -20,7 +21,7 @@ export interface Message {
 
 export interface AIResponse {
   reply: string;
-  action?: string;     // "register_event" | "show_events" | "show_knowledge" | "networking" | "none"
+  action?: string;     // "register_event" | "confirm_event" | "show_events" | "show_knowledge" | "networking" | "none"
   params?: Record<string, string>;
   confidence?: number; // 0-1, насколько AI уверен в ответе
   /**
@@ -31,6 +32,8 @@ export interface AIResponse {
    * который остаётся подстраховкой: в bot/club.ts срабатывает любой из сигналов.
    */
   needsManager?: boolean;
+  /** Только для приложения: 2-3 коротких ответа, которые резидент может отправить следующим */
+  suggestions?: string[];
 }
 
 /**
@@ -95,11 +98,13 @@ export async function processUserMessage(params: {
   history: Message[];
   context: BotContext;
   ai: AISettings;
+  /** Приложение показывает кнопки-подсказки — просим модель предложить их. Бот в Telegram этого не передаёт */
+  suggest?: boolean;
 }): Promise<AIResponse> {
   const { userMessage, history, context, ai } = params;
 
   const model = ai.model || DEFAULT_MODEL;
-  const systemPrompt = buildSystemPrompt(context, ai.promptExtra || "");
+  const systemPrompt = buildSystemPrompt(context, ai.promptExtra || "") + (params.suggest ? SUGGEST_PROMPT : "");
 
   const messages: Message[] = [
     { role: "system", content: systemPrompt },
@@ -139,9 +144,10 @@ export async function processUserMessage(params: {
   };
 
   try {
-    const raw = await askAI(messages, true, model);
+    // Температура ниже, чем по умолчанию: на одно и то же «сессия» бот отвечал то так, то эдак
+    const raw = await askAI(messages, true, model, { temperature: 0.35 });
     const parsed = tryParseJSON(raw);
-    if (parsed?.reply) return parsed;
+    if (parsed?.reply) return await checkRegistration(parsed, userMessage, history, context);
     // JSON не распарсился — используем текст как есть, без второго запроса к AI
     const plainText = raw.trim();
     return { reply: plainText || "Извините, не смог сформировать ответ. Попробуйте ещё раз.", action: "none" };
@@ -152,6 +158,41 @@ export async function processUserMessage(params: {
     };
   }
 }
+
+/**
+ * Модель решила записать — проверяем вторым мнением, правда ли человек просит.
+ * Не уверены — не записываем, а спрашиваем: action confirm_event, бот покажет
+ * кнопку «Записаться». Запись по ошибке хуже лишнего вопроса.
+ */
+async function checkRegistration(r: AIResponse, userMessage: string, history: Message[], context: BotContext): Promise<AIResponse> {
+  if (r.action !== "register_event") return r;
+  const eventId = String(r.params?.eventId ?? "");
+  const event = context.upcomingEvents.find(e => e.id === eventId);
+  if (!event) return { ...r, action: "show_events", params: { filter: "all" } };
+  const lastBot = [...history].reverse().find(m => m.role === "assistant")?.content ?? "";
+  // Пока без классификатора jev — только явная просьба или «да» на вопрос бота.
+  // Подключить jev: classifyEventIntent(userMessage, lastBot, event.title)
+  const verdict = intentByRules(userMessage, lastBot);
+  console.log(`[ai] запись на «${event.title}»: ${verdict.intent} ${verdict.register.toFixed(2)} (${verdict.via})`);
+  if (shouldRegister(verdict)) return r;
+  return {
+    ...r,
+    action: "confirm_event",
+    params: { eventId },
+    reply: `Записать вас на «${event.title}» — ${event.date}?`,
+    needsManager: false,
+  };
+}
+
+/** Дополнение к промту для чата в приложении: кнопки с готовыми ответами под сообщением */
+const SUGGEST_PROMPT = `
+
+КНОПКИ-ПОДСКАЗКИ (чат в приложении):
+Добавь в JSON поле "suggestions" — массив из 2-3 коротких реплик (до 30 символов), которые резидент вероятнее всего отправит следующим сообщением после твоего ответа. Пиши от лица резидента, без эмодзи и кавычек.
+— Если ты предложил варианты на выбор — сделай кнопки именно из этих вариантов.
+— Если показал мероприятия — например «Запишите меня», «Сколько стоит?», «Что ещё есть?».
+— Не повторяй то, что резидент только что спросил, и не предлагай то, чего клуб не делает.
+— Если передаёшь менеджеру — верни пустой массив.`;
 
 // ─── Типы контекста ───────────────────────────────────────────────────────────
 
@@ -218,7 +259,10 @@ function buildSystemPrompt(ctx: BotContext, promptExtra = ""): string {
         `  Когда: ${e.date}${e.isThisWeek ? " (на этой неделе)" : ""}${e.isThisMonth ? " (в этом месяце)" : ""}\n` +
         `  Адрес проведения: ${e.location?.trim() || "не указан"}\n` +
         `  Свободных мест: ${e.spotsLeft === null ? "без ограничения" : e.spotsLeft}\n` +
-        `  Стоимость участия: ${priceLabel(e)}${!e.isFree && e.hasPayment ? " (реквизиты бот выдаёт при записи)" : ""}`
+        `  Стоимость участия: ${priceLabel(e)}${!e.isFree && e.hasPayment ? " (реквизиты бот выдаёт при записи)" : ""}` +
+        // Без описания модель не знала, о чём мероприятие, и на «запиши на мероприятие
+        // по ИИ» отвечала, что такого нет
+        (e.description?.trim() ? `\n  О чём: ${e.description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 350)}` : "")
       ).join("\n")
     : "Нет предстоящих мероприятий.";
 
@@ -311,7 +355,9 @@ ${mediaStr}
 9. Спрашивает, что за мероприятие и как проходит — коротко объясни, предложи записаться (action: show_events с нужной категорией) и, если есть похожий альбом, вставь ссылку прямо в ответ: 📸 <a href="АДРЕС">посмотрите, как это было</a>.
 10. Упоминает мероприятие, на котором был (есть в «КОТОРЫЕ ПОСЕТИЛ») — сам предложи альбом ссылкой.
 11. Тема совпадает со статьёй из «СТАТЬИ СО ССЫЛКАМИ» — предложи её прямо в ответе: «Кстати, почитайте: <a href="АДРЕС">Название</a>». Меню базы знаний для этого открывать не нужно.
-12. Хочет записаться на мероприятие — определи, на какое, и верни action register_event.
+12. Хочет записаться на мероприятие — определи, на какое, и верни action register_event. Записывай, только если человек сам ясно просит («запишите», «хочу пойти», «буду») или отвечает согласием на твоё предложение записаться. Спрашивает, что это, когда и сколько стоит, — отвечай и предлагай записаться, но action register_event не ставь.
+12а. Названия мероприятий бывают обычными словами: «Сессия», «Ужин», «Гостиная», «Падел». Одно такое слово — ещё не просьба записаться. «Сессия» в сообщении может быть экзаменами, стратегической сессией в своей компании, фотосессией. Если из сообщения неясно, про мероприятие ли речь, — коротко спроси: «Вы про мероприятие «Название» (дата)? Рассказать подробнее или записать?» Сам ничего не записывай.
+12б. Человек ищет мероприятие по теме («по ИИ», «про маркетинг») — смотри поле «О чём»: если тема там есть, назови это мероприятие; если нет — честно скажи, что темы в описании нет, и предложи ближайшее подходящее по формату.
 13. Вопрос не по твоей теме или человек просит живого сотрудника — коротко предложи менеджера и поставь needsManager: true. Не пытайся сперва помочь сам.
 14. Ссылку на оплату и Google Calendar сам не давай — их выдаёт система после записи.
 

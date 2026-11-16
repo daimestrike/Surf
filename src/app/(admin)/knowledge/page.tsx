@@ -146,23 +146,23 @@ export default function KnowledgePage() {
         <div className="flex items-center gap-1.5 py-1.5 group rounded-[10px] px-1 hover:bg-black/[0.03] transition-colors">
           <button onClick={() => toggle(cat.id)} className="flex items-center gap-1.5 flex-1 text-left min-w-0">
             {hasChildren
-              ? (isOpen ? <ChevronDown className="h-3.5 w-3.5 text-[#aeaeb2] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#aeaeb2] shrink-0" />)
+              ? (isOpen ? <ChevronDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#86868b] shrink-0" />)
               : <span className="w-3.5 shrink-0" />}
-            <BookOpen className="h-3.5 w-3.5 text-[#6e6e73] shrink-0" />
+            <BookOpen className="h-3.5 w-3.5 text-[#545458] shrink-0" />
             <span className="font-medium text-[13px] text-[#1d1d1f] truncate">{cat.name}</span>
-            <span className="text-[11px] text-[#aeaeb2] shrink-0">
+            <span className="text-[11px] text-[#86868b] shrink-0">
               {(cat.articles?.length ?? 0) + (cat.children?.length ?? 0)}
             </span>
           </button>
           <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
             <button onClick={() => openAddCategory(cat)} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-black/8" title="Подраздел">
-              <Plus className="h-3 w-3 text-[#6e6e73]" />
+              <Plus className="h-3 w-3 text-[#545458]" />
             </button>
             <button onClick={() => openAddArticle(cat)} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-black/8" title="Статья">
-              <FileText className="h-3 w-3 text-[#6e6e73]" />
+              <FileText className="h-3 w-3 text-[#545458]" />
             </button>
             <button onClick={() => openEditCategory(cat)} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-black/8">
-              <Edit2 className="h-3 w-3 text-[#6e6e73]" />
+              <Edit2 className="h-3 w-3 text-[#545458]" />
             </button>
             <button onClick={() => handleDeleteCat(cat)} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-red-50">
               <Trash2 className="h-3 w-3 text-red-400" />
@@ -179,11 +179,11 @@ export default function KnowledgePage() {
                 className={`flex items-center gap-1.5 py-1.5 ml-5 px-1 rounded-[10px] cursor-pointer group transition-colors ${selectedArticle?.id === art.id ? "bg-black/6" : "hover:bg-black/[0.03]"}`}
                 onClick={() => setSelectedArticle(selectedArticle?.id === art.id ? null : art)}
               >
-                <FileText className="h-3.5 w-3.5 text-[#aeaeb2] shrink-0" />
+                <FileText className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
                 <span className="text-[12.5px] text-[#3a3a3c] flex-1 truncate">{art.title}</span>
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={(e) => { e.stopPropagation(); openEditArticle(art, cat); }} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-black/8">
-                    <Edit2 className="h-3 w-3 text-[#6e6e73]" />
+                    <Edit2 className="h-3 w-3 text-[#545458]" />
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); handleDeleteArt(art.id); }} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-red-50">
                     <Trash2 className="h-3 w-3 text-red-400" />
@@ -214,7 +214,7 @@ export default function KnowledgePage() {
               ]}
             />
           </div>
-          <p className="text-[#6e6e73] text-[13px] mt-0.5">Управление контентом</p>
+          <p className="text-[#545458] text-[13px] mt-0.5">Управление контентом</p>
         </div>
         <Button onClick={() => openAddCategory()} className="gap-1.5">
           <Plus className="h-4 w-4" />Добавить раздел
@@ -238,18 +238,18 @@ export default function KnowledgePage() {
                   : (editing ? "Редактировать раздел" : (parentCat ? `Подраздел в «${parentCat.name}»` : "Новый раздел"))}
               </h2>
               <button onClick={() => setModalType(null)} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 transition-colors">
-                <X className="h-3.5 w-3.5 text-[#6e6e73]" />
+                <X className="h-3.5 w-3.5 text-[#545458]" />
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-3">
               {modalType === "category" ? (
                 <div className="grid sm:grid-cols-[1fr_120px] gap-3">
                   <div>
-                    <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Название *</label>
+                    <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Название *</label>
                     <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
                   </div>
                   <div>
-                    <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Порядок</label>
+                    <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Порядок</label>
                     <Input type="number" value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} />
                   </div>
                 </div>
@@ -257,17 +257,17 @@ export default function KnowledgePage() {
                 <>
                   <div className="grid sm:grid-cols-[1fr_120px] gap-3">
                     <div>
-                      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Заголовок *</label>
+                      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Заголовок *</label>
                       <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required autoFocus />
                     </div>
                     <div>
-                      <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Порядок</label>
+                      <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Порядок</label>
                       <Input type="number" value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} />
                     </div>
                   </div>
                   {/* Раздел выбирается явно — так статью можно перенести в другое место */}
                   <div>
-                    <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Раздел *</label>
+                    <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Раздел *</label>
                     <select
                       value={form.categoryId}
                       onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
@@ -281,14 +281,14 @@ export default function KnowledgePage() {
                     </select>
                   </div>
                   <div>
-                    <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Содержание *</label>
+                    <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Содержание *</label>
                     <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={6} placeholder="Обычный текст — в боте покажется ровно так, как написано здесь." required />
-                    <p className="text-[11px] text-[#aeaeb2] mt-1">
+                    <p className="text-[11px] text-[#86868b] mt-1">
                       Разметка не поддерживается: текст уходит в Telegram как есть, символы * и _ не ломают сообщение.
                     </p>
                   </div>
                   <div>
-                    <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Ссылка</label>
+                    <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Ссылка</label>
                     <Input value={form.linkUrl} onChange={(e) => setForm({ ...form, linkUrl: e.target.value })} placeholder="https://..." />
                   </div>
                 </>
@@ -310,7 +310,7 @@ export default function KnowledgePage() {
                 <div className="w-6 h-6 rounded-full border-2 border-[#1d1d1f] border-t-transparent animate-spin" />
               </div>
             ) : categories.length === 0 ? (
-              <div className="flex flex-col items-center py-8 text-[#aeaeb2]">
+              <div className="flex flex-col items-center py-8 text-[#86868b]">
                 <BookOpen className="h-8 w-8 mb-2 opacity-40" />
                 <p className="text-[13px]">База знаний пуста</p>
               </div>
@@ -330,7 +330,7 @@ export default function KnowledgePage() {
                   {selectedArticle.title}
                 </h3>
                 <button onClick={() => setSelectedArticle(null)} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 shrink-0 transition-colors">
-                  <X className="h-3.5 w-3.5 text-[#6e6e73]" />
+                  <X className="h-3.5 w-3.5 text-[#545458]" />
                 </button>
               </div>
               <div className="text-[13.5px] text-[#3a3a3c] leading-relaxed whitespace-pre-wrap">
@@ -345,7 +345,7 @@ export default function KnowledgePage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="hidden lg:flex flex-col items-center justify-center h-48 text-[#aeaeb2]">
+          <div className="hidden lg:flex flex-col items-center justify-center h-48 text-[#86868b]">
             <FileText className="h-10 w-10 mb-2 opacity-30" />
             <p className="text-[13px]">Выберите статью для просмотра</p>
           </div>

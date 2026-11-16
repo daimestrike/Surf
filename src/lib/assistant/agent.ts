@@ -44,7 +44,11 @@ export const TOOLS: Tool[] = [...READ_TOOLS, ...NAV_TOOLS, ...WRITE_TOOLS].map(t
 export const toolByName = (name: string) => TOOLS.find(t => t.name === name);
 
 const MAX_ROUNDS = 6;
+/** На автопилоте поручение может идти в несколько действий подряд */
+const MAX_ROUNDS_AUTO = 14;
 const MAX_FIX_ROUNDS = 2;
+/** Предохранитель: столько изменений за один ход ассистент делает сам, дальше — карточками */
+const MAX_AUTO_ACTIONS = 10;
 const RESULT_LIMIT = 7000;
 
 export type AssistantEvent =
@@ -58,6 +62,12 @@ interface Input {
   history: ChatTurn[];
   /** Где сотрудник: путь со строкой запроса */
   path: string;
+  /**
+   * Автопилот: внутренние обратимые изменения ассистент выполняет сам и идёт
+   * дальше по поручению. То, что уходит людям или необратимо, всё равно ждёт
+   * кнопки (Prepared.outward / confirm)
+   */
+  auto: boolean;
   signal?: AbortSignal;
   emit: (e: AssistantEvent) => void;
 }
@@ -156,7 +166,7 @@ function toolLine(t: Tool): string {
   return `- ${t.name} ${t.args} — ${t.about}`;
 }
 
-async function systemPrompt(who: Who, c: Classification, tools: Tool[], path: string): Promise<string> {
+async function systemPrompt(who: Who, c: Classification, tools: Tool[], path: string, auto: boolean): Promise<string> {
   const now = new Date();
   const reads = tools.filter(t => t.kind === "read");
   const navs = tools.filter(t => t.kind === "nav");
@@ -174,7 +184,11 @@ async function systemPrompt(who: Who, c: Classification, tools: Tool[], path: st
 Классификатор понял запрос так: намерение — ${c.intent} («${INTENTS[c.intent]}», уверенность ${Math.round(c.intentConfidence * 100)}%), раздел — ${sections}. Это подсказка: если по смыслу иначе — делай по смыслу.
 
 КАК ТЫ РАБОТАЕШЬ
-Ты находишь и показываешь данные, открываешь разделы и карточки, готовишь изменения. Изменения сам не выполняешь: кладёшь их в calls, система проверяет и показывает сотруднику карточку с полями — он правит и нажимает кнопку. Поэтому смело готовь действие, когда данных хватает, но ничего не выдумывай.
+${auto ? `АВТОПИЛОТ ВКЛЮЧЁН. Ты сам доводишь поручение до конца: разбей его на шаги и выполняй их по очереди, не спрашивая разрешения на каждый.
+— Внутренние изменения (задачи, карточки, гости, правки мероприятий, передача сотруднику) система выполняет сразу и возвращает тебе результат с id — используй его в следующем шаге. Например: завёл резидента → получил user:id → записал его на мероприятие → поставил задачу.
+— То, что уходит людям или необратимо (сообщения и рассылки резидентам, запись с уведомлением, показ в боте, отказ, выход, подтверждение оплаты, возможный дубль), система покажет сотруднику карточкой. Делай остальное, а если дальнейшие шаги зависят от его решения — опиши их в "next": окно продолжит с этого места, когда он ответит.
+— После каждого шага проверяй результат. Ошибка — исправь и повтори или объясни сотруднику, что мешает.
+— Закончил — коротко отчитайся, что сделано, со ссылками, и не повторяй уже выполненное.` : `Ты находишь и показываешь данные, открываешь разделы и карточки, готовишь изменения. Изменения сам не выполняешь: кладёшь их в calls, система проверяет и показывает сотруднику карточку с полями — он правит и нажимает кнопку. Поэтому смело готовь действие, когда данных хватает, но ничего не выдумывай.`}
 
 ПРАВИЛА
 1. id — только из результатов инструментов или из памяти разговора ([Данные: …]). Нужен человек, мероприятие, задача — сначала search или list_*.
@@ -197,15 +211,15 @@ ${reads.map(toolLine).join("\n")}
 ПЕРЕХОДЫ (исполняются у сотрудника сразу):
 ${navs.map(toolLine).join("\n")}
 
-ИЗМЕНЕНИЯ (сотрудник проверит и подтвердит):
+ИЗМЕНЕНИЯ (${auto ? "внутренние выполнятся сразу, остальные сотрудник подтвердит" : "сотрудник проверит и подтвердит"}):
 ${writes.length ? writes.map(toolLine).join("\n") : "— для этого запроса не нужны"}
 
 РАЗДЕЛЫ ПАНЕЛИ:
 ${pages}
 
 ФОРМАТ ОТВЕТА — строго JSON, без текста вокруг:
-{"calls": [{"tool": "имя", "args": {…}}], "reply": "текст сотруднику", "suggestions": ["до 3 коротких следующих шагов — словами сотрудника"]}
-Нужны данные — верни в calls только чтение, reply оставь пустым: результаты придут следующим сообщением. Данных хватает — верни переходы и изменения в calls и напиши reply. Просто ответ — "calls": [].`;
+{"calls": [{"tool": "имя", "args": {…}}], "reply": "текст сотруднику", "suggestions": ["до 3 коротких следующих шагов — словами сотрудника"], "next": "что останется сделать после подтверждений сотрудника, или пусто"}
+Нужны данные — верни в calls только чтение, reply оставь пустым: результаты придут следующим сообщением. Данных хватает — верни переходы и изменения в calls и напиши reply. Просто ответ — "calls": [].${auto ? " Всё сделано — \"calls\": [] и итоговый reply." : ""}`;
 }
 
 // ── Разбор ответа модели ────────────────────────────────────────────────────
@@ -214,6 +228,7 @@ interface ModelTurn {
   calls: Array<{ tool: string; args: unknown }>;
   reply: string;
   suggestions: string[];
+  next: string;
 }
 
 function parseTurn(raw: string): ModelTurn | null {
@@ -227,6 +242,7 @@ function parseTurn(raw: string): ModelTurn | null {
         calls,
         reply: typeof p.reply === "string" ? p.reply.trim() : "",
         suggestions: Array.isArray(p.suggestions) ? p.suggestions.map(String).map((s: string) => s.trim()).filter(Boolean).slice(0, 3) : [],
+        next: typeof p.next === "string" ? p.next.trim().slice(0, 600) : "",
       };
     } catch { return null; }
   };
@@ -242,7 +258,7 @@ function stepLabel(tool: string, args: Record<string, unknown>): string {
     search: `Поиск ${q}`, get_person: "Открыл карточку", today: "Посмотрел «Сегодня»", list_tasks: "Посмотрел задачи",
     get_task: "Открыл задачу", list_events: "Посмотрел мероприятия", get_event: "Открыл мероприятие", list_staff: "Посмотрел сотрудников",
     list_options: "Заглянул в справочник", pipeline_overview: "Посмотрел воронку", expiring_memberships: "Проверил членства",
-    recent_dialogs: "Посмотрел диалоги", club_numbers: "Посчитал цифры клуба",
+    recent_dialogs: "Посмотрел диалоги", club_numbers: "Посчитал цифры клуба", attendance_report: "Посчитал посещаемость",
   };
   return labels[tool] ?? tool;
 }
@@ -274,7 +290,7 @@ function collectMemo(results: unknown[]): string[] {
 
 // ── Главный цикл ────────────────────────────────────────────────────────────
 
-export async function runAssistant({ who, message, history, path, signal, emit }: Input): Promise<AssistantReply> {
+export async function runAssistant({ who, message, history, path, auto, signal, emit }: Input): Promise<AssistantReply> {
   emit({ type: "status", text: "Разбираю запрос…" });
   const lastReply = [...history].reverse().find(t => t.role === "assistant")?.content ?? "";
   const classification = await classify(message, lastReply, signal);
@@ -287,7 +303,7 @@ export async function runAssistant({ who, message, history, path, signal, emit }
   // проверки у него те же, так что запрета нет
   const tools = pickTools(classification, who, path);
   const messages: Message[] = [
-    { role: "system", content: await systemPrompt(who, classification, tools, path) },
+    { role: "system", content: await systemPrompt(who, classification, tools, path, auto) },
     ...history.slice(-12).map(t => ({
       role: t.role,
       content: t.role === "assistant" && t.memo ? `${t.content}\n[Данные: ${t.memo}]` : t.content,
@@ -304,9 +320,12 @@ export async function runAssistant({ who, message, history, path, signal, emit }
   let suggestions: string[] = [];
   let fixRounds = 0;
   let errors: string[] = [];
+  let next = "";
+  let autoActions = 0;
+  const rounds = auto ? MAX_ROUNDS_AUTO : MAX_ROUNDS;
 
   emit({ type: "status", text: "Думаю…" });
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     const raw = await askAI(messages, true, undefined, { temperature: 0.2, maxTokens: 2000, timeoutMs: 60000, signal });
     const turn = parseTurn(raw);
     if (!turn) {
@@ -316,6 +335,7 @@ export async function runAssistant({ who, message, history, path, signal, emit }
     }
     messages.push({ role: "assistant", content: raw });
     if (turn.suggestions.length) suggestions = turn.suggestions;
+    next = turn.next;
 
     const reads = turn.calls.filter(c => toolByName(c.tool)?.kind === "read");
     if (reads.length) {
@@ -353,6 +373,7 @@ export async function runAssistant({ who, message, history, path, signal, emit }
     }
 
     errors = [];
+    const executed: string[] = [];
     for (const call of turn.calls) {
       const tool = toolByName(call.tool);
       const key = `${call.tool}:${JSON.stringify(call.args)}`;
@@ -375,23 +396,58 @@ export async function runAssistant({ who, message, history, path, signal, emit }
           emit({ type: "status", text: "Проверяю данные…" });
           const prepared = await tool.prepare(parsed.data, who);
           if (typeof prepared === "string") { errors.push(`${tool.name}: ${prepared}`); continue; }
-          proposals.push({ ...prepared, id: randomUUID(), tool: tool.name, fields: await tool.fields(who) });
           seen.add(key);
-          steps.push({ tool: tool.name, label: `Подготовил: ${prepared.title.toLowerCase()}`, ok: true });
-          memo.push(`предложено ${tool.name}: ${prepared.title}${prepared.facts.length ? ` (${prepared.facts.map(f => f.value).join(", ")})` : ""}`);
+          const proposal: Proposal = { ...prepared, id: randomUUID(), tool: tool.name, fields: await tool.fields(who) };
+          const needsHuman = !auto || !!prepared.outward || !!prepared.confirm?.length || autoActions >= MAX_AUTO_ACTIONS;
+          if (needsHuman) {
+            proposals.push(proposal);
+            const step = { tool: tool.name, label: `Ждёт вашего решения: ${prepared.title.toLowerCase()}`, ok: true };
+            steps.push(step);
+            emit({ type: "step", step });
+            memo.push(`предложено ${tool.name}: ${prepared.title}${prepared.facts.length ? ` (${prepared.facts.map(f => f.value).join(", ")})` : ""}`);
+            if (auto) executed.push(`${tool.name}: НЕ выполнено — ждёт подтверждения сотрудника (${[prepared.outward, ...(prepared.confirm ?? [])].filter(Boolean).join("; ") || "лимит действий за ход"})`);
+            continue;
+          }
+          // Автопилот: выполняем сразу тем же путём, что и кнопка
+          emit({ type: "status", text: `${prepared.title}…` });
+          autoActions++;
+          const result = await tool.exec(prepared.values, who);
+          const step = { tool: tool.name, label: result.ok ? result.message : `Не вышло: ${prepared.title.toLowerCase()}`, ok: result.ok };
+          steps.push(step);
+          emit({ type: "step", step });
+          if (!result.ok) {
+            errors.push(`${tool.name}: ${result.message}`);
+            seen.delete(key);
+            continue;
+          }
+          proposals.push({ ...proposal, done: result });
+          if (result.memo) memo.push(result.memo);
+          executed.push(`${tool.name}: ВЫПОЛНЕНО — ${result.message}${result.memo ? ` (${result.memo})` : ""}`);
         }
       } catch (e) {
+        console.error(`[assistant] ${call.tool}:`, e);
         errors.push(`${tool.name}: ${(e as Error).message}`);
       }
     }
 
-    if (errors.length && fixRounds < MAX_FIX_ROUNDS && round < MAX_ROUNDS - 1) {
+    const didWork = executed.some(e => e.includes("ВЫПОЛНЕНО"));
+    if (errors.length && fixRounds < MAX_FIX_ROUNDS && round < rounds - 1) {
       fixRounds++;
       emit({ type: "status", text: "Уточняю…" });
       messages.push({
         role: "user",
-        content: `ПРОВЕРКА НЕ ПРОШЛА:\n${errors.map(e => `— ${e}`).join("\n")}\n${proposals.length || navigate.length ? `Уже принято (не повторяй): ${[...proposals.map(p => p.title), ...navigate.map(n => `открыть ${n.label}`)].join("; ")}.\n` : ""}Исправь: найди нужные id через чтение, поправь формат — или спроси сотрудника, если данных нет.`,
+        content: `${executed.length ? `ИТОГ ДЕЙСТВИЙ:\n${executed.map(e => `— ${e}`).join("\n")}\n\n` : ""}ПРОВЕРКА НЕ ПРОШЛА:\n${errors.map(e => `— ${e}`).join("\n")}\n${proposals.length || navigate.length ? `Уже принято (не повторяй): ${[...proposals.map(p => p.title), ...navigate.map(n => `открыть ${n.label}`)].join("; ")}.\n` : ""}Исправь: найди нужные id через чтение, поправь формат — или спроси сотрудника, если данных нет.`,
       });
+      continue;
+    }
+    // Автопилот сделал шаг — отдаём модели результат: поручение может быть не закончено
+    if (auto && didWork && round < rounds - 1) {
+      emit({ type: "status", text: "Думаю, что дальше…" });
+      messages.push({
+        role: "user",
+        content: `ИТОГ ДЕЙСТВИЙ:\n${executed.map(e => `— ${e}`).join("\n")}\n\nПоручение выполнено целиком? Если нет — следующий шаг в calls (используй id из итога). Если да — "calls": [] и короткий итоговый reply со ссылками.`,
+      });
+      reply = turn.reply;
       continue;
     }
     reply = turn.reply;
@@ -399,17 +455,20 @@ export async function runAssistant({ who, message, history, path, signal, emit }
   }
 
   if (errors.length && !reply) reply = `Не получилось: ${errors.join("; ")}`;
-  if (!reply) reply = proposals.length ? "Подготовил — проверьте и подтвердите." : navigate.length ? "Открываю." : "Готово.";
+  const waiting = proposals.filter(p => !p.done);
+  if (!reply) reply = waiting.length ? "Подготовил — проверьте и подтвердите." : proposals.length ? "Готово." : navigate.length ? "Открываю." : "Готово.";
 
   const top = classification.sections[0]?.key;
   return {
     reply, classification, navigate, proposals, steps,
     memo: [...new Set(memo)].slice(0, 30).join("; "),
-    suggestions: suggestions.length ? suggestions : proposals.length ? [] : (top && SUGGESTIONS[top]) || [],
+    suggestions: suggestions.length ? suggestions : waiting.length ? [] : (top && SUGGESTIONS[top]) || [],
     fast: false,
+    // Продолжение имеет смысл, только если есть что подтверждать
+    next: waiting.length && next ? next : undefined,
   };
 }
 
 /** Короткая сводка для журнала сервера */
 export const logLine = (who: Who, message: string, r: AssistantReply) =>
-  `[assistant] ${who.email} «${message.slice(0, 80)}» → ${r.classification.intent}/${r.classification.sections[0]?.key ?? "-"} ${r.fast ? "fast" : `${r.steps.length} шагов, ${r.proposals.length} предложений`} (${r.classification.source} ${r.classification.ms}мс)`;
+  `[assistant] ${who.email} «${message.slice(0, 80)}» → ${r.classification.intent}/${r.classification.sections[0]?.key ?? "-"} ${r.fast ? "fast" : `${r.steps.length} шагов, сделано ${r.proposals.filter(p => p.done).length}, ждёт ${r.proposals.filter(p => !p.done).length}`} (${r.classification.source} ${r.classification.ms}мс)`;

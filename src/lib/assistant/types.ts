@@ -61,6 +61,11 @@ export interface Prepared {
   warnings: string[];
   /** Действие уходит наружу — резиденту в Telegram */
   outward?: string;
+  /**
+   * Почему это нельзя сделать без человека, даже на автопилоте: возможный дубль,
+   * отказ, выход из клуба, подтверждение оплаты, много людей сразу
+   */
+  confirm?: string[];
   confirmLabel: string;
 }
 
@@ -71,6 +76,8 @@ export interface ExecResult {
   open?: Nav;
   /** Что запомнить ассистенту на следующий ход */
   memo?: string;
+  /** Чем откатить: передаётся обратно в undo того же инструмента */
+  undo?: Record<string, unknown>;
 }
 
 export interface WriteTool<S extends z.ZodType = z.ZodType> extends Base<S> {
@@ -79,6 +86,8 @@ export interface WriteTool<S extends z.ZodType = z.ZodType> extends Base<S> {
   /** Проверка и нормализация. Ошибка — строка: её увидят и модель, и сотрудник */
   prepare: (args: z.infer<S>, who: Who) => Promise<Prepared | string>;
   exec: (values: Record<string, unknown>, who: Who) => Promise<ExecResult>;
+  /** Откат сделанного — по кнопке «Отменить» под выполненным действием */
+  undo?: (data: Record<string, unknown>, who: Who) => Promise<ExecResult>;
 }
 
 export type Tool = ReadTool | NavTool | WriteTool;
@@ -89,6 +98,8 @@ export interface Proposal extends Prepared {
   id: string;
   tool: string;
   fields: Field[];
+  /** Уже выполнено автопилотом — карточка показывает итог и «Отменить» */
+  done?: ExecResult;
 }
 
 export interface Step {
@@ -111,6 +122,11 @@ export interface AssistantReply {
   suggestions: string[];
   /** Ответил классификатор сам, без большой модели */
   fast: boolean;
+  /**
+   * Что осталось сделать после подтверждений сотрудника. Когда он ответит на
+   * все карточки, окно само продолжит работу с этого места
+   */
+  next?: string;
 }
 
 export interface ChatTurn {

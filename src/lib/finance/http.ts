@@ -30,7 +30,10 @@ export async function remoteRequest(url: URL, options: {
         });
         const timer = setTimeout(() => { req.destroy(); reject(new FinanceError("Внешний сервис не ответил за 30 секунд", 504)); }, 30_000);
         req.on("close", () => clearTimeout(timer));
-        req.on("error", () => reject(new FinanceError("Не удалось подключиться к внешнему сервису. Проверьте адрес и TLS-сертификат.", 502)));
+        req.on("error", (error: NodeJS.ErrnoException) => reject(new FinanceError(/CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(error.code ?? "")
+          // Т-Банк и Точка подписаны Russian Trusted Root CA, которого нет в Node.js
+          ? "Сертификат внешнего сервиса не прошел проверку. Для Т-Банка и Точки укажите цепочку Russian Trusted Root CA в TBANK_TLS_CA_PATH или TOCHKA_TLS_CA_PATH."
+          : "Не удалось подключиться к внешнему сервису. Проверьте адрес и TLS-сертификат.", 502)));
         req.end(options.body);
       });
     } catch (e) {

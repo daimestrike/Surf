@@ -8,10 +8,12 @@ process.once("SIGTERM", () => { stopped = true; });
 
 async function main() {
   // Load the same .env files as Next before importing Prisma or connector code.
-  const [{ prisma }, { syncFinance, safeFinanceError }] = await Promise.all([
-    import("../src/lib/prisma"), import("../src/lib/finance/sync"),
+  const [{ prisma }, { syncFinance, safeFinanceError }, { ensureSchema }] = await Promise.all([
+    import("../src/lib/prisma"), import("../src/lib/finance/sync"), import("../src/lib/schema-guard"),
   ]);
   try {
+    // Worker может стартовать раньше панели: таблица остатков должна существовать
+    await ensureSchema();
     do {
       try {
         const results = await syncFinance({ scheduled: worker });

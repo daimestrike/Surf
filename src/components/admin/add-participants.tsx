@@ -205,7 +205,7 @@ export function AddParticipants({
                 key={key}
                 onClick={() => setSource(key)}
                 className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
-                  source === key ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#666] hover:bg-black/[0.07]"
+                  source === key ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#4a4a4f] hover:bg-black/[0.07]"
                 }`}
               >
                 {label}
@@ -219,13 +219,13 @@ export function AddParticipants({
                 key={key}
                 onClick={() => setStatus(key)}
                 className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
-                  status === key ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#666] hover:bg-black/[0.07]"
+                  status === key ? "bg-[#111] text-white" : "bg-black/[0.04] text-[#4a4a4f] hover:bg-black/[0.07]"
                 }`}
               >
                 {label}
               </button>
             ))}
-            <span className="text-[11.5px] text-[#999]">
+            <span className="text-[11.5px] text-[#6e6e73]">
               {status === "paid"
                 ? "Сразу в списке участников"
                 : "Попадёт в «Ожидают подтверждения» — как заявка из бота"}
@@ -233,7 +233,7 @@ export function AddParticipants({
           </div>
 
           {hasSeatLimit(event.maxParticipants) && (
-            <p className={`text-[12px] ${overLimit ? "text-red-600" : "text-[#888]"}`}>
+            <p className={`text-[12px] ${overLimit ? "text-red-600" : "text-[#636366]"}`}>
               Свободно мест: {left} из {event.maxParticipants}
               {source === "club" && adding > 0 ? ` · выбрано ${adding}` : ""}
               {overLimit ? " — мест не хватит, увеличьте лимит в мероприятии" : ""}
@@ -245,23 +245,23 @@ export function AddParticipants({
             <div className="space-y-2.5">
               <div className="grid sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] font-medium text-[#888] block mb-1">Имя *</label>
+                  <label className="text-[11px] font-medium text-[#636366] block mb-1">Имя *</label>
                   <Input value={guest.firstName} onChange={e => setGuest({ ...guest, firstName: e.target.value })} placeholder="Пётр" />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#888] block mb-1">Фамилия</label>
+                  <label className="text-[11px] font-medium text-[#636366] block mb-1">Фамилия</label>
                   <Input value={guest.lastName} onChange={e => setGuest({ ...guest, lastName: e.target.value })} placeholder="Смирнов" />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#888] block mb-1">Телефон</label>
+                  <label className="text-[11px] font-medium text-[#636366] block mb-1">Телефон</label>
                   <Input value={guest.phone} onChange={e => setGuest({ ...guest, phone: e.target.value })} placeholder="+7 900 123-45-67" />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#888] block mb-1">Кто пригласил, примечание</label>
+                  <label className="text-[11px] font-medium text-[#636366] block mb-1">Кто пригласил, примечание</label>
                   <Input value={guest.note} onChange={e => setGuest({ ...guest, note: e.target.value })} placeholder="Гость Ивана Петрова" />
                 </div>
               </div>
-              <p className="text-[11px] text-[#aaa] leading-relaxed">
+              <p className="text-[11px] text-[#86868b] leading-relaxed">
                 Гость занимает место наравне с резидентами, но карточку резидента не получает:
                 клубные рассылки и подбор пар в Квантум Кофе его не касаются. Сообщение в боте ему
                 не уйдёт — его там нет. Если человек уже резидент, панель это заметит по телефону
@@ -281,7 +281,7 @@ export function AddParticipants({
           ) : (
           <>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
             <Input
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -292,9 +292,9 @@ export function AddParticipants({
 
           <div className="max-h-[46vh] overflow-y-auto rounded-[12px] border border-black/[0.07] divide-y divide-black/[0.04]">
             {loading ? (
-              <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#bbb]" /></div>
+              <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#86868b]" /></div>
             ) : list.length === 0 ? (
-              <p className="text-[12px] text-[#bbb] text-center py-10">Никого не нашлось</p>
+              <p className="text-[12px] text-[#86868b] text-center py-10">Никого не нашлось</p>
             ) : (
               list.map(u => {
                 const already = statusByUser.get(u.id);
@@ -316,7 +316,7 @@ export function AddParticipants({
                       <span className="block text-[12.5px] text-[#111] truncate">
                         {u.firstName} {u.lastName ?? ""}
                       </span>
-                      <span className="block text-[11px] text-[#999] truncate">
+                      <span className="block text-[11px] text-[#6e6e73] truncate">
                         {[u.phone, u.username ? `@${u.username}` : null, u.bizField].filter(Boolean).join(" · ") || "контактов нет"}
                       </span>
                     </span>
@@ -339,9 +339,9 @@ export function AddParticipants({
               onChange={e => setNotify(e.target.checked)}
               className="w-4 h-4 rounded accent-[#111]"
             />
-            <span className="text-[12px] text-[#555]">
+            <span className="text-[12px] text-[#3f3f44]">
               Сообщить резидентам в боте
-              <span className="text-[#aaa]"> — снимите, если записываете задним числом</span>
+              <span className="text-[#86868b]"> — снимите, если записываете задним числом</span>
             </span>
           </label>
 

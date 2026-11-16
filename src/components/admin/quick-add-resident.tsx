@@ -36,10 +36,10 @@ type Plan = "" | "custom" | string;
 
 const CHIP = "px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors border";
 const chip = (on: boolean) =>
-  cn(CHIP, on ? "bg-[#111] text-white border-[#111]" : "bg-white/70 text-[#555] border-black/10 hover:bg-white");
+  cn(CHIP, on ? "bg-[#111] text-white border-[#111]" : "bg-white/70 text-[#3f3f44] border-black/10 hover:bg-white");
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <p className="text-[11px] font-medium text-[#888] mb-1">{children}</p>;
+  return <p className="text-[11px] font-medium text-[#636366] mb-1">{children}</p>;
 }
 
 export function QuickAddResident({ onCancel, onCreated }: {
@@ -147,7 +147,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
           onChange={e => setContact(e.target.value)}
           placeholder="+7 900 123-45-67 или @username"
         />
-        <p className={cn("text-[11px] mt-1", parsed.kind === "unknown" ? "text-amber-700" : "text-[#aaa]")}>
+        <p className={cn("text-[11px] mt-1", parsed.kind === "unknown" ? "text-amber-700" : "text-[#86868b]")}>
           {parsed.kind === "phone" && "Телефон — бот узнает резидента, когда тот поделится номером"}
           {parsed.kind === "username" && `Ник @${parsed.value}`}
           {parsed.kind === "unknown" && "Не похоже ни на телефон, ни на ник"}
@@ -162,7 +162,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
             <button key={key} type="button" onClick={() => pickRole(key)} className={chip(role === key)}>{label}</button>
           ))}
         </div>
-        <p className="text-[11px] text-[#aaa] mt-1">{ROLES.find(r => r[0] === role)?.[2]}</p>
+        <p className="text-[11px] text-[#86868b] mt-1">{ROLES.find(r => r[0] === role)?.[2]}</p>
       </div>
 
       {!isStaff && (
@@ -190,7 +190,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
                       className="w-20 h-8 text-[12px]"
                     />
                   )}
-                  <span className="text-[12px] text-[#555]">
+                  <span className="text-[12px] text-[#3f3f44]">
                     {monthsWord(months)} · до <b>{formatUntil(until)}</b>
                   </span>
                   <Input
@@ -201,7 +201,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
                     className="w-32 h-8 text-[12px] ml-auto"
                   />
                 </div>
-                <p className="text-[11px] text-[#aaa]">Срок считается от сегодня. Если оплачено раньше — точную дату поправите в карточке.</p>
+                <p className="text-[11px] text-[#86868b]">Срок считается от сегодня. Если оплачено раньше — точную дату поправите в карточке.</p>
               </div>
             )}
           </div>
@@ -237,7 +237,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
       )}
 
       <div className="flex items-center gap-2 pt-1">
-        <p className="text-[11px] text-[#aaa] flex-1">
+        <p className="text-[11px] text-[#86868b] flex-1">
           Анкету, юрлицо и документы можно дописать потом — карточка откроется сразу после добавления.
         </p>
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>Отмена</Button>

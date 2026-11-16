@@ -137,6 +137,15 @@ export function mergedFields(keep: User, del: User): Prisma.UserUncheckedUpdateI
   for (const key of fill) {
     if (empty(keep[key]) && !empty(del[key])) (data as Record<string, unknown>)[key] = del[key];
   }
+  // Имя: карточку из бота назвал сам Telegram («Маша 🌸»), а менеджер вписал из
+  // списка клуба — его имя точнее
+  const botMade = (src: string) => src.startsWith("bot_");
+  if (botMade(keep.source) && !botMade(del.source) && del.firstName.trim()) {
+    data.firstName = del.firstName;
+    if (del.lastName?.trim()) data.lastName = del.lastName;
+  }
+  if (!keep.isModerator && del.isModerator) data.isModerator = true;
+
   // Ответственный — если он не одна из двух объединяемых карточек
   if (!keep.assigneeId && del.assigneeId && del.assigneeId !== keep.id && del.assigneeId !== del.id) {
     data.assigneeId = del.assigneeId;

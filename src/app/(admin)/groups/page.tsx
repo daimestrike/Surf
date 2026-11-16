@@ -9,6 +9,7 @@ import {
   AlertTriangle, CheckCircle, Hash, Plus, X, Crown, Trash2,
 } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
+import { DuplicatesPanel, type DupGroupView } from "@/components/admin/duplicates-panel";
 
 interface Group {
   id: string; chatId: string; title: string; type: string;
@@ -22,11 +23,6 @@ interface Member {
   resident: { firstName: string; lastName: string | null; status: string } | null;
 }
 
-interface DupGroup {
-  id: string; firstName: string; lastName: string | null;
-  telegramId: string; username: string | null; isDuplicate: boolean;
-}
-
 export default function GroupsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,10 +34,9 @@ export default function GroupsPage() {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [addingMemberId, setAddingMemberId] = useState<string | null>(null);
-  const [duplicates, setDuplicates] = useState<DupGroup[][]>([]);
+  const [duplicates, setDuplicates] = useState<DupGroupView[]>([]);
   /** @username клубного бота — его добавляют в группу. Берём из настроек, а не зашиваем */
   const [clubBot, setClubBot] = useState("");
-  const [mergingKeepId, setMergingKeepId] = useState<string | null>(null);
 
   // Ручное добавление группы
   const [showAddGroup, setShowAddGroup] = useState(false);
@@ -209,41 +204,6 @@ export default function GroupsPage() {
     }
   };
 
-  /**
-   * Объединяет группу дублей в выбранную карточку.
-   * Какую оставить — решает админ: выживает её Telegram ID, и именно по нему
-   * бот дальше узнаёт человека, поэтому выбор нельзя делать за него.
-   */
-  const mergeInto = async (keep: DupGroup, group: DupGroup[]) => {
-    const others = group.filter(u => u.id !== keep.id);
-    if (others.length === 0) return;
-
-    const name = (u: DupGroup) => `${u.firstName} ${u.lastName || ""}`.trim();
-    const tg = (u: DupGroup) => u.telegramId ? `TG ${u.telegramId}` : "без Telegram ID";
-    const ok = confirm(
-      `Останется: ${name(keep)}, ${tg(keep)}\n\n` +
-      `Будет удалено:\n${others.map(u => `• ${name(u)}, ${tg(u)}`).join("\n")}\n\n` +
-      `Вся история удаляемых карточек — диалоги, записи, платежи, задачи, группы, членство, документы — ` +
-      `перейдёт к оставшейся. Пустые поля оставшейся карточки (телефон, ИНН, Telegram ID и др.) дополнятся из удаляемых. Продолжить?`
-    );
-    if (!ok) return;
-
-    setMergingKeepId(keep.id);
-    for (const other of others) {
-      const res = await fetch("/api/users/duplicates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keepId: keep.id, deleteId: other.id }),
-      });
-      if (!res.ok) {
-        alert(`Не удалось объединить с «${name(other)}»\n\n${await reasonOf(res)}`);
-        break;
-      }
-    }
-    setMergingKeepId(null);
-    load();
-  };
-
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -258,11 +218,11 @@ export default function GroupsPage() {
                 { icon: "➕", title: "Добавить группу", body: "Добавьте Telegram-группу вручную указав её ID (начинается с -100...). Бот должен быть участником группы." },
                 { icon: "🔄", title: "Синхронизация", body: "Нажмите «Синхронизировать» чтобы обновить список участников из Telegram в реальном времени." },
                 { icon: "👥", title: "Участники", body: "Нажмите на группу чтобы увидеть всех её участников и их статус в базе резидентов." },
-                { icon: "⚠️", title: "Дубли", body: "Система автоматически находит возможные дубли — участников которые могут быть одним человеком с разными аккаунтами." },
+                { icon: "⚠️", title: "Дубли", body: "Карточки одного человека: обычно одна из таблицы (телефон, оплата), другая — из бота (Telegram). Система предлагает оставить ту, где есть Telegram, затем — с последней активностью и заполненностью; данные второй переходят к ней. «Объединить уверенные» сливает все группы, где совпал @username или телефон." },
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#999] mt-0.5">{groups.length} групп · {duplicates.length} возможных дублей</p>
+          <p className="text-[12px] text-[#6e6e73] mt-0.5">{groups.length} групп · {duplicates.length} возможных дублей</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setShowAddGroup(s => !s)} className="gap-1.5">
@@ -282,19 +242,19 @@ export default function GroupsPage() {
       )}
 
       {/* Инструкция */}
-      <div className="bg-black/[0.03] border border-black/6 rounded-2xl p-4 text-[12px] text-[#666] space-y-1">
+      <div className="bg-black/[0.03] border border-black/6 rounded-2xl p-4 text-[12px] text-[#4a4a4f] space-y-1">
         <p className="font-medium text-[#333] mb-1.5">📱 Как подключить группу:</p>
         {/* grid-flow-col + rows-3 держит порядок 1,2,3 в левой колонке и 4,5,6 в правой,
             а на узком экране пункты идут подряд 1→6 */}
         <div className="grid sm:grid-flow-col sm:grid-rows-3 sm:grid-cols-2 gap-x-6 gap-y-0.5">
-          <p><span className="text-[#bbb] mr-1.5">1.</span>Добавьте <code className="bg-black/6 px-1 rounded">{clubBot ? `@${clubBot}` : "клубного бота"}</code> в группу</p>
-          <p><span className="text-[#bbb] mr-1.5">2.</span>Дайте права администратора</p>
-          <p><span className="text-[#bbb] mr-1.5">3.</span>Нажмите «Добавить группу» → вставьте Chat ID</p>
-          <p><span className="text-[#bbb] mr-1.5">4.</span>Кнопка «Админы» → подтянет администраторов группы</p>
-          <p><span className="text-[#bbb] mr-1.5">5.</span>Кнопка «В клуб» → добавить как резидента</p>
-          <p><span className="text-[#bbb] mr-1.5">6.</span>Chat ID группы: перешлите сообщение из неё боту @userinfobot</p>
+          <p><span className="text-[#86868b] mr-1.5">1.</span>Добавьте <code className="bg-black/6 px-1 rounded">{clubBot ? `@${clubBot}` : "клубного бота"}</code> в группу</p>
+          <p><span className="text-[#86868b] mr-1.5">2.</span>Дайте права администратора</p>
+          <p><span className="text-[#86868b] mr-1.5">3.</span>Нажмите «Добавить группу» → вставьте Chat ID</p>
+          <p><span className="text-[#86868b] mr-1.5">4.</span>Кнопка «Админы» → подтянет администраторов группы</p>
+          <p><span className="text-[#86868b] mr-1.5">5.</span>Кнопка «В клуб» → добавить как резидента</p>
+          <p><span className="text-[#86868b] mr-1.5">6.</span>Chat ID группы: перешлите сообщение из неё боту @userinfobot</p>
         </div>
-        <p className="text-[11px] text-[#999] pt-1">
+        <p className="text-[11px] text-[#6e6e73] pt-1">
           Остальные участники добавляются сами, когда пишут в группу — полный список Telegram ботам не отдаёт.
         </p>
       </div>
@@ -305,7 +265,7 @@ export default function GroupsPage() {
           <div className="flex items-center justify-between mb-3">
             <p className="font-semibold text-[13px] text-[#111]">Добавить группу вручную</p>
             <button onClick={() => setShowAddGroup(false)} className="w-6 h-6 flex items-center justify-center rounded-full bg-black/5 hover:bg-black/10">
-              <X className="h-3 w-3 text-[#666]" />
+              <X className="h-3 w-3 text-[#4a4a4f]" />
             </button>
           </div>
           <form onSubmit={addGroupManually} className="flex gap-2">
@@ -327,7 +287,7 @@ export default function GroupsPage() {
               {addGroupResult}
             </p>
           )}
-          <p className="text-[11px] text-[#bbb] mt-2">
+          <p className="text-[11px] text-[#86868b] mt-2">
             Как узнать Chat ID: напишите <code className="bg-black/5 px-1 rounded">@userinfobot</code> в Telegram, перешлите туда любое сообщение из группы.
             Или напишите <code className="bg-black/5 px-1 rounded">/start</code> боту в группе и скопируйте ID из адресной строки.
           </p>
@@ -340,9 +300,9 @@ export default function GroupsPage() {
           <div className="w-6 h-6 rounded-full border-2 border-[#111] border-t-transparent animate-spin" />
         </div>
       ) : groups.length === 0 ? (
-        <div className="surface p-10 text-center text-[#ccc] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+        <div className="surface p-10 text-center text-[#a1a1a6] shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
           <Hash className="h-8 w-8 mx-auto mb-2" />
-          <p className="text-[13px] text-[#999]">Нет подключённых групп</p>
+          <p className="text-[13px] text-[#6e6e73]">Нет подключённых групп</p>
           <p className="text-[11px] mt-1">Добавьте бота в группу или введите Chat ID вручную</p>
         </div>
       ) : (
@@ -352,7 +312,7 @@ export default function GroupsPage() {
               {/* Group header */}
               <div className="flex items-center gap-3 px-4 py-3.5">
                 <div className="w-9 h-9 rounded-xl bg-black/6 flex items-center justify-center shrink-0">
-                  <Hash className="h-4 w-4 text-[#888]" />
+                  <Hash className="h-4 w-4 text-[#636366]" />
                 </div>
                 <div className="flex-1 min-w-0 cursor-pointer" onClick={() => loadMembers(g)}>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -362,7 +322,7 @@ export default function GroupsPage() {
                     </Badge>
                     <Badge variant="secondary">{g.type}</Badge>
                   </div>
-                  <p className="text-[11px] text-[#999] mt-0.5">
+                  <p className="text-[11px] text-[#6e6e73] mt-0.5">
                     ID: <code className="bg-black/5 px-1 rounded text-[10px]">{g.chatId}</code>
                     {" · "}👥 {g.memberCount} в базе · ✅ {g.linkedCount} резидентов
                   </p>
@@ -387,7 +347,7 @@ export default function GroupsPage() {
                       : <Trash2 className="h-3.5 w-3.5 text-red-400" />}
                   </button>
                   <button onClick={() => loadMembers(g)}>
-                    <ChevronDown className={`h-4 w-4 text-[#ccc] transition-transform duration-200 ${selectedGroup?.chatId === g.chatId ? "rotate-180" : ""}`} />
+                    <ChevronDown className={`h-4 w-4 text-[#a1a1a6] transition-transform duration-200 ${selectedGroup?.chatId === g.chatId ? "rotate-180" : ""}`} />
                   </button>
                 </div>
               </div>
@@ -405,8 +365,8 @@ export default function GroupsPage() {
                     </div>
                   ) : members.length === 0 ? (
                     <div className="px-4 py-6 text-center">
-                      <p className="text-[12px] text-[#999] mb-1">Пока никого нет</p>
-                      <p className="text-[11px] text-[#bbb] mb-2 max-w-md mx-auto">
+                      <p className="text-[12px] text-[#6e6e73] mb-1">Пока никого нет</p>
+                      <p className="text-[11px] text-[#86868b] mb-2 max-w-md mx-auto">
                         Telegram не отдаёт ботам полный список участников. Кнопка ниже подтянет администраторов,
                         остальные появятся сами, как только напишут в группу.
                       </p>
@@ -418,15 +378,15 @@ export default function GroupsPage() {
                   ) : (
                     <>
                       <div className="px-4 py-2 bg-black/[0.02] flex items-center justify-between border-b border-black/[0.04]">
-                        <p className="text-[11px] text-[#888]">
+                        <p className="text-[11px] text-[#636366]">
                           {members.length} участников · {members.filter(m => m.userId).length} привязаны к клубу
                         </p>
-                        <p className="text-[10px] text-[#bbb]">Кнопка «В клуб» добавляет как резидента</p>
+                        <p className="text-[10px] text-[#86868b]">Кнопка «В клуб» добавляет как резидента</p>
                       </div>
                       <div className="divide-y divide-black/[0.04] max-h-96 overflow-y-auto">
                         {members.map(m => (
                           <div key={m.telegramId} className="flex items-center gap-3 px-4 py-2.5 hover:bg-black/[0.015]">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${m.userId ? "bg-emerald-100 text-emerald-700" : "bg-black/6 text-[#666]"}`}>
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${m.userId ? "bg-emerald-100 text-emerald-700" : "bg-black/6 text-[#4a4a4f]"}`}>
                               {m.firstName[0]}
                             </div>
                             <div className="flex-1 min-w-0">
@@ -438,7 +398,7 @@ export default function GroupsPage() {
                                   <Crown className="h-3 w-3 text-amber-500 shrink-0" />
                                 )}
                               </div>
-                              <p className="text-[10.5px] text-[#999]">
+                              <p className="text-[10.5px] text-[#6e6e73]">
                                 {m.username ? `@${m.username} · ` : ""}
                                 TG: {m.telegramId}
                               </p>
@@ -474,52 +434,8 @@ export default function GroupsPage() {
         </div>
       )}
 
-      {/* Дубли */}
-      {duplicates.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-            <p className="font-semibold text-[13px] text-[#111]">
-              Возможные дубли ({duplicates.length} групп)
-            </p>
-          </div>
-          <div className="space-y-2">
-            {duplicates.map((group, i) => (
-              <div key={i} className="bg-amber-50/70 border border-amber-100 rounded-2xl p-4">
-                <p className="text-[11px] text-amber-700 font-medium mb-2">
-                  Похожие записи: {group[0].firstName} {group[0].lastName} — выберите, какую карточку оставить
-                </p>
-                <div className="space-y-1.5">
-                  {group.map((u) => (
-                    <div key={u.id} className="flex items-center gap-3 bg-white/80 rounded-xl px-3 py-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-[12px] font-medium text-[#111]">{u.firstName} {u.lastName}</p>
-                          {u.isDuplicate && <Badge variant="warning">дубль</Badge>}
-                        </div>
-                        <p className="text-[10.5px] text-[#999]">
-                          TG: {u.telegramId}{u.username ? ` · @${u.username}` : ""}
-                        </p>
-                      </div>
-                      {/* Выбор оставляемой карточки за админом: её Telegram ID останется рабочим */}
-                      <button
-                        onClick={() => mergeInto(u, group)}
-                        disabled={!!mergingKeepId}
-                        title={`Оставить эту карточку (TG ${u.telegramId}), остальные удалить с переносом истории`}
-                        className="shrink-0 text-[11px] text-[#111] border border-black/15 hover:bg-black/[0.04] px-2.5 py-1.5 rounded-xl font-medium transition-colors disabled:opacity-50"
-                      >
-                        {mergingKeepId === u.id
-                          ? <div className="w-3 h-3 rounded-full border border-[#111] border-t-transparent animate-spin" />
-                          : "Оставить эту"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Дубли: какую карточку оставить, система предлагает сама */}
+      <DuplicatesPanel groups={duplicates} onChanged={load} />
     </div>
   );
 }

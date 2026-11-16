@@ -22,10 +22,10 @@ export type Audience = (typeof AUDIENCES)[number]["key"];
 
 /** Статус опроса — подпись и цвет для списка и страницы опроса */
 export const SURVEY_STATUS: Record<string, { label: string; tone: string }> = {
-  draft: { label: "Черновик", tone: "bg-black/[0.05] text-[#6e6e73]" },
+  draft: { label: "Черновик", tone: "bg-black/[0.05] text-[#545458]" },
   sending: { label: "Отправляется", tone: "bg-blue-50 text-blue-700" },
   active: { label: "Идёт приём ответов", tone: "bg-emerald-50 text-emerald-700" },
-  closed: { label: "Завершён", tone: "bg-black/[0.05] text-[#8e8e93]" },
+  closed: { label: "Завершён", tone: "bg-black/[0.05] text-[#6e6e73]" },
 };
 
 export interface QuestionView {

@@ -35,6 +35,9 @@ import { POST as assignRoute } from "@/app/api/pipeline/assign/route";
 import { POST as knowledgeRoute } from "@/app/api/knowledge/route";
 import { POST as broadcastRoute } from "@/app/api/broadcasts/route";
 import { POST as replyRoute } from "@/app/api/dialogs/reply/route";
+import { DELETE as deleteGuestRoute } from "@/app/api/events/[id]/guests/[guestId]/route";
+import { DELETE as deleteCommentRoute } from "@/app/api/tasks/[id]/comments/[commentId]/route";
+import { DELETE as deleteUserRoute } from "@/app/api/users/[id]/route";
 
 // ── Вызов API раздела изнутри ────────────────────────────────────────────────
 
@@ -55,6 +58,16 @@ async function callRoute(handler: unknown, method: string, path: string, body?: 
 }
 
 const fail = (error: string): ExecResult => ({ ok: false, message: error });
+
+/** Откатить можно только свежее: через полчаса сделанное уже могли подхватить люди */
+const UNDO_WINDOW_MS = 30 * 60_000;
+const fresh = (d: Date) => Date.now() - d.getTime() < UNDO_WINDOW_MS;
+
+/** Вернуть прежние значения тех полей, что меняли */
+const restoreOf = (v: Record<string, unknown>, body: Record<string, unknown>) => {
+  const orig = (v._orig ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(body).map(k => [k, orig[k] ?? ""]));
+};
 
 // ── Общие проверки и подписи ─────────────────────────────────────────────────
 
@@ -207,7 +220,17 @@ const createTask = write({
     });
     if (!r.ok) return fail(r.error);
     const id = String(r.data?.id);
-    return { ok: true, message: `Задача «${v.title}» создана`, open: { href: `/tasks?task=${id}`, label: "Открыть задачу" }, memo: `создана task:${id} «${v.title}»` };
+    return { ok: true, message: `Задача «${v.title}» создана`, open: { href: `/tasks?task=${id}`, label: "Открыть задачу" }, memo: `создана task:${id} «${v.title}»`, undo: { id } };
+  },
+  // Свою свежую задачу убираем целиком, пока её никто не обсуждал. API удаления
+  // задач открыт только супер-админу, а отменить своё должен уметь каждый
+  async undo({ id }, who) {
+    const t = await prisma.task.findUnique({ where: { id: String(id) }, include: { _count: { select: { comments: true, files: true } } } });
+    if (!t) return fail("Задачи уже нет");
+    if (t.createdById !== who.id || !fresh(t.createdAt)) return fail("Отменить можно только свою задачу в первые полчаса — дальше удаляется в «Задачах»");
+    if (t._count.comments || t._count.files) return fail("В задаче уже есть комментарии или файлы — удалите её в «Задачах», если она не нужна");
+    await prisma.task.delete({ where: { id: t.id } });
+    return { ok: true, message: `Задача «${t.title}» отменена`, memo: `отменена task:${t.id}` };
   },
 });
 
@@ -258,7 +281,14 @@ const updateTask = write({
     const id = String(v.id);
     const r = await callRoute(patchTaskRoute, "PATCH", `/api/tasks/${id}`, body, { id });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: body.done === true ? `Задача «${v.title}» выполнена` : `Задача «${v.title}» обновлена`, open: { href: `/tasks?task=${id}`, label: "Открыть задачу" }, memo: `изменена task:${id}` };
+    return { ok: true, message: body.done === true ? `Задача «${v.title}» выполнена` : `Задача «${v.title}» обновлена`, open: { href: `/tasks?task=${id}`, label: "Открыть задачу" }, memo: `изменена task:${id}`, undo: { id, restore: restoreOf(v, body) } };
+  },
+  async undo({ id, restore }) {
+    const body = { ...(restore as Record<string, unknown>) };
+    if ("dueAt" in body) body.dueAt = body.dueAt || null;
+    if ("assigneeId" in body) body.assigneeId = body.assigneeId || null;
+    const r = await callRoute(patchTaskRoute, "PATCH", `/api/tasks/${id}`, body, { id: String(id) });
+    return r.ok ? { ok: true, message: "Задача возвращена как была", memo: `откат task:${id}` } : fail(r.error);
   },
 });
 
@@ -279,7 +309,12 @@ const commentTask = write({
     form.set("body", String(v.text ?? ""));
     const r = await callRoute(commentTaskRoute, "POST", `/api/tasks/${id}/comments`, undefined, { id }, form);
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: "Комментарий добавлен", open: { href: `/tasks?task=${id}`, label: "Открыть задачу" } };
+    return { ok: true, message: "Комментарий добавлен", open: { href: `/tasks?task=${id}`, label: "Открыть задачу" }, undo: { id, commentId: String(r.data?.id ?? "") } };
+  },
+  async undo({ id, commentId }) {
+    if (!commentId) return fail("Не знаю, какой комментарий убрать");
+    const r = await callRoute(deleteCommentRoute, "DELETE", `/api/tasks/${id}/comments/${commentId}`, undefined, { id: String(id), commentId: String(commentId) });
+    return r.ok ? { ok: true, message: "Комментарий убран" } : fail(r.error);
   },
 });
 
@@ -324,16 +359,25 @@ const createEvent = write({
     const known = await prisma.eventCategory.findUnique({ where: { name: a.category } });
     if (!known) warnings.push(`Категории «${a.category}» ещё нет — она будет создана`);
     const showInBot = a.showInBot ?? true;
-    if (showInBot) warnings.push("Мероприятие сразу появится у резидентов в боте");
     return {
       title: "Новое мероприятие", facts: [], warnings, confirmLabel: "Создать мероприятие",
+      outward: showInBot ? "Мероприятие сразу появится у резидентов в боте" : undefined,
       values: { title: a.title, category: a.category, date: toInput(date), location: a.location ?? "", price: a.isFree ? 0 : a.price ?? 0, isFree: a.isFree ?? false, maxParticipants: a.maxParticipants ?? 0, showInBot, description: a.description ?? "" },
     };
   },
   async exec(v) {
     const r = await callRoute(createEventRoute, "POST", "/api/events", { ...v, description: String(v.description ?? ""), location: str(v.location) || null });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: `Мероприятие «${v.title}» создано`, open: { href: "/events", label: "Открыть мероприятия" }, memo: `создано event:${r.data?.id} «${v.title}»` };
+    return { ok: true, message: `Мероприятие «${v.title}» создано`, open: { href: "/events", label: "Открыть мероприятия" }, memo: `создано event:${r.data?.id} «${v.title}»`, undo: { id: String(r.data?.id) } };
+  },
+  // Пока на мероприятие никто не записан, его можно убрать бесследно
+  async undo({ id }) {
+    const e = await prisma.event.findUnique({ where: { id: String(id) }, include: { _count: { select: { registrations: true, guests: true, photos: true, notes: true } } } });
+    if (!e) return fail("Мероприятия уже нет");
+    const c = e._count;
+    if (c.registrations || c.guests || c.photos || c.notes || !fresh(e.createdAt)) return fail("На мероприятие уже записывались или прошло больше получаса — уберите его в архив в «Мероприятиях»");
+    await prisma.event.delete({ where: { id: e.id } });
+    return { ok: true, message: `Мероприятие «${e.title}» отменено`, memo: `отменено event:${e.id}` };
   },
 });
 
@@ -363,10 +407,13 @@ const updateEvent = write({
     const changes = Object.keys(diff({ ...values, _orig: orig }));
     if (!changes.length) return "Ничего не меняется — значения уже такие";
     const warnings: string[] = [];
+    const confirm: string[] = [];
     const regs = await prisma.eventRegistration.count({ where: { eventId: e.id } });
-    if (changes.includes("date") && regs) warnings.push(`Записано ${regs} — о переносе бот сам не сообщит, предупредите рассылкой`);
-    if (values.isFree && !orig.isFree) warnings.push("Ссылка и реквизиты оплаты будут убраны");
-    return { title: "Изменить мероприятие", facts: [{ label: "Мероприятие", value: `${e.title}, ${when(e.date)}` }], warnings, confirmLabel: "Сохранить", values: { ...values, id: e.id, _orig: orig } };
+    if (changes.includes("date") && regs) confirm.push(`Записано ${regs} — о переносе бот сам не сообщит, предупредите рассылкой`);
+    if (values.isFree && !orig.isFree) confirm.push("Ссылка и реквизиты оплаты будут убраны");
+    if (changes.includes("isActive") && !values.isActive) confirm.push("Мероприятие уйдёт в архив и пропадёт из бота");
+    const outward = changes.includes("showInBot") && values.showInBot ? "Мероприятие появится у резидентов в боте" : undefined;
+    return { title: "Изменить мероприятие", facts: [{ label: "Мероприятие", value: `${e.title}, ${when(e.date)}` }], warnings, confirm, outward, confirmLabel: "Сохранить", values: { ...values, id: e.id, _orig: orig } };
   },
   async exec(v) {
     const body = diff(v);
@@ -374,7 +421,11 @@ const updateEvent = write({
     const id = String(v.id);
     const r = await callRoute(patchEventRoute, "PATCH", `/api/events/${id}`, body, { id });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: `Мероприятие «${v.title}» обновлено`, open: { href: "/events", label: "Открыть мероприятия" }, memo: `изменено event:${id}` };
+    return { ok: true, message: `Мероприятие «${v.title}» обновлено`, open: { href: "/events", label: "Открыть мероприятия" }, memo: `изменено event:${id}`, undo: { id, restore: restoreOf(v, body) } };
+  },
+  async undo({ id, restore }) {
+    const r = await callRoute(patchEventRoute, "PATCH", `/api/events/${id}`, restore, { id: String(id) });
+    return r.ok ? { ok: true, message: "Мероприятие возвращено как было", memo: `откат event:${id}` } : fail(r.error);
   },
 });
 
@@ -402,12 +453,13 @@ const registerResidents = write({
     if (e.maxParticipants && status === "paid" && taken + users.length - already.length > e.maxParticipants) warnings.push(`Мест ${e.maxParticipants}, занято ${taken} — может не хватить`);
     if (e.date.getTime() < Date.now()) warnings.push("Мероприятие уже прошло");
     const notify = a.notify ?? true;
+    const confirm = users.length > 5 ? [`Сразу ${users.length} человек — проверьте список`] : [];
     const noTg = users.filter(u => !u.telegramId);
     if (notify && noTg.length) warnings.push(`Без Telegram, сообщение не получат: ${noTg.map(name).join(", ")}`);
     return {
       title: "Запись на мероприятие",
       facts: [{ label: "Мероприятие", value: `${e.title}, ${when(e.date)}` }, { label: users.length > 1 ? `Резиденты (${users.length})` : "Резидент", value: users.map(name).join(", ") }],
-      warnings, confirmLabel: users.length > 1 ? `Записать ${users.length}` : "Записать",
+      warnings, confirm, confirmLabel: users.length > 1 ? `Записать ${users.length}` : "Записать",
       outward: notify ? "Бот напишет резидентам, что они записаны" : undefined,
       values: { eventId: e.id, userIds: users.map(u => u.id), status, notify },
     };
@@ -450,7 +502,11 @@ const addGuest = write({
     const id = String(v.eventId);
     const r = await callRoute(guestRoute, "POST", `/api/events/${id}/guests`, v, { id });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: `Гость ${name({ firstName: String(v.firstName), lastName: str(v.lastName) })} записан`, open: { href: "/events", label: "Открыть мероприятия" } };
+    return { ok: true, message: `Гость ${name({ firstName: String(v.firstName), lastName: str(v.lastName) })} записан`, open: { href: "/events", label: "Открыть мероприятия" }, undo: { eventId: id, guestId: String(r.data?.id ?? "") } };
+  },
+  async undo({ eventId, guestId }) {
+    const r = await callRoute(deleteGuestRoute, "DELETE", `/api/events/${eventId}/guests/${guestId}`, undefined, { id: String(eventId), guestId: String(guestId) });
+    return r.ok ? { ok: true, message: "Гость снят с мероприятия" } : fail(r.error);
   },
 });
 
@@ -488,11 +544,12 @@ const createResident = write({
     const dup = await duplicateOf(a.phone, a.username);
     if (dup) return dup;
     const warnings: string[] = [];
+    const confirm: string[] = [];
     const namesake = await prisma.user.findFirst({ where: { firstName: a.firstName, lastName: a.lastName || null, isDuplicate: false } });
-    if (namesake) warnings.push(`Уже есть ${name(namesake)} (user:${namesake.id}) — проверьте, не тот же ли человек`);
+    if (namesake) confirm.push(`Уже есть ${name(namesake)} (user:${namesake.id}) — проверьте, не тот же ли человек`);
     if (!a.phone && !a.username) warnings.push("Без телефона и ника карточку будет трудно найти — после создания отправьте человеку ссылку-приглашение");
     return {
-      title: a.isStaff ? "Новый сотрудник" : "Новый резидент", facts: [], warnings, confirmLabel: "Создать карточку",
+      title: a.isStaff ? "Новый сотрудник" : "Новый резидент", facts: [], warnings, confirm, confirmLabel: "Создать карточку",
       values: { firstName: a.firstName, lastName: a.lastName ?? "", phone: a.phone ?? "", username: a.username ?? "", bizField: a.bizField ?? "", about: a.about ?? "", notes: a.notes ?? "", newcomer: a.newcomer ?? false, isStaff: a.isStaff ?? false },
     };
   },
@@ -501,7 +558,17 @@ const createResident = write({
     if (!r.ok) return fail(r.error);
     const id = String(r.data?.id);
     const who = name({ firstName: String(v.firstName), lastName: str(v.lastName) });
-    return { ok: true, message: `Карточка «${who}» создана${r.data?.warning ? ` (${r.data.warning})` : ""}`, open: { card: { kind: "user", id }, label: "Открыть карточку" }, memo: `создан user:${id} ${who}` };
+    return { ok: true, message: `Карточка «${who}» создана${r.data?.warning ? ` (${r.data.warning})` : ""}`, open: { card: { kind: "user", id }, label: "Открыть карточку" }, memo: `создан user:${id} ${who}`, undo: { id } };
+  },
+  // Удаление резидента — право супер-админа, и API само откажет, если у
+  // карточки уже есть история: записи, платежи, диалоги
+  async undo({ id }, who) {
+    if (!who.superAdmin) return fail("Убрать карточку может только супер-админ — заблокируйте её, если она лишняя");
+    const u = await prisma.user.findUnique({ where: { id: String(id) }, select: { createdAt: true } });
+    if (!u) return fail("Карточки уже нет");
+    if (!fresh(u.createdAt)) return fail("Прошло больше получаса — удаляется в карточке резидента");
+    const r = await callRoute(deleteUserRoute, "DELETE", `/api/users/${id}`, undefined, { id: String(id) });
+    return r.ok ? { ok: true, message: "Карточка убрана", memo: `отменён user:${id}` } : fail(r.error);
   },
 });
 
@@ -530,7 +597,11 @@ const updateResident = write({
     const id = String(v.id);
     const r = await callRoute(patchUserRoute, "PATCH", `/api/users/${id}`, body, { id });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: "Карточка обновлена", open: { card: { kind: "user", id }, label: "Открыть карточку" }, memo: `изменён user:${id}` };
+    return { ok: true, message: "Карточка обновлена", open: { card: { kind: "user", id }, label: "Открыть карточку" }, memo: `изменён user:${id}`, undo: { id, restore: restoreOf(v, body) } };
+  },
+  async undo({ id, restore }) {
+    const r = await callRoute(patchUserRoute, "PATCH", `/api/users/${id}`, restore, { id: String(id) });
+    return r.ok ? { ok: true, message: "Карточка возвращена как была", memo: `откат user:${id}` } : fail(r.error);
   },
 });
 
@@ -571,13 +642,15 @@ const moveStage = write({
     const cols = await loadColumns();
     const live = cols.find(c => c.key === col.key);
     const warnings: string[] = [];
-    if (a.kind === "lead" && a.to === "onboarding") warnings.push("Это подтверждение оплаты: заявка станет резидентом, начислится членство по тарифу, заведутся задачи внедрения");
-    if (a.to === "left") warnings.push("Резидент потеряет доступ к боту и выйдет из групп");
+    const confirm: string[] = [];
+    if (a.kind === "lead" && a.to === "onboarding") confirm.push("Это подтверждение оплаты: заявка станет резидентом, начислится членство по тарифу, заведутся задачи внедрения");
+    if (a.to === "left") confirm.push("Резидент потеряет доступ к боту и выйдет из групп");
+    if (a.to === "rejected") confirm.push("Отказ — заявка уйдёт из работы");
     const show = ["to", "note", ...(a.to === "rejected" || a.to === "left" ? ["reason"] : []), ...(a.to === "meeting" ? ["meetingAt"] : []), ...(a.to === "left" ? ["leftAt"] : [])];
     return {
       title: "Перевод по воронке",
       facts: [{ label: a.kind === "user" ? "Резидент" : "Заявка", value: name(row) }, { label: "Сейчас", value: COLUMNS.find(c => c.key === from)?.label ?? from }],
-      warnings, confirmLabel: `Перевести в «${live?.label ?? col.label}»`,
+      warnings, confirm, confirmLabel: `Перевести в «${live?.label ?? col.label}»`,
       outward: live?.notifyResident ? "Бот напишет человеку о новой стадии" : undefined,
       values: { kind: a.kind, id: a.id, to: a.to, reason: a.reason ?? "", note: a.note ?? "", meetingAt: toInput(meeting), leftAt: a.leftAt ?? "", _show: show },
     };
@@ -608,12 +681,20 @@ const assignPerson = write({
       : await prisma.lead.findUnique({ where: { id: a.id }, select: { firstName: true, lastName: true } });
     if (!row) return a.kind === "user" ? "Резидент не найден" : "Заявка не найдена";
     if (a.assigneeId && !(await prisma.user.findFirst({ where: { id: a.assigneeId, isStaff: true } }))) return "Сотрудник не найден — возьмите id из list_staff";
-    return { title: "Передать сотруднику", facts: [{ label: a.kind === "user" ? "Резидент" : "Заявка", value: name(row) }], warnings: [], confirmLabel: "Передать", values: { kind: a.kind, id: a.id, assigneeId: a.assigneeId ?? "" } };
+    const before = a.kind === "user"
+      ? (await prisma.user.findUnique({ where: { id: a.id }, select: { assigneeId: true } }))?.assigneeId
+      : (await prisma.lead.findUnique({ where: { id: a.id }, select: { assigneeId: true } }))?.assigneeId;
+    if ((before ?? "") === (a.assigneeId ?? "")) return "Этот сотрудник уже ответственный";
+    return { title: "Передать сотруднику", facts: [{ label: a.kind === "user" ? "Резидент" : "Заявка", value: name(row) }], warnings: [], confirmLabel: "Передать", values: { kind: a.kind, id: a.id, assigneeId: a.assigneeId ?? "", _before: before ?? "" } };
   },
   async exec(v) {
     const r = await callRoute(assignRoute, "POST", "/api/pipeline/assign", { kind: v.kind, id: v.id, assigneeId: v.assigneeId || null });
     if (!r.ok) return fail(r.error);
-    return { ok: true, message: "Ответственный назначен", open: { card: { kind: v.kind as "lead" | "user", id: String(v.id) }, label: "Открыть карточку" } };
+    return { ok: true, message: "Ответственный назначен", open: { card: { kind: v.kind as "lead" | "user", id: String(v.id) }, label: "Открыть карточку" }, undo: { kind: v.kind, id: v.id, assigneeId: v._before ?? "" } };
+  },
+  async undo({ kind, id, assigneeId }) {
+    const r = await callRoute(assignRoute, "POST", "/api/pipeline/assign", { kind, id, assigneeId: assigneeId || null });
+    return r.ok ? { ok: true, message: "Ответственный возвращён прежний" } : fail(r.error);
   },
 });
 
@@ -633,7 +714,7 @@ const createArticle = write({
   async prepare(a) {
     const cat = await prisma.knowledgeCategory.findUnique({ where: { id: a.categoryId } });
     if (!cat) return "Раздел базы знаний не найден — возьмите id из list_options knowledge_categories";
-    return { title: "Статья в базу знаний", facts: [], warnings: ["Статья сразу станет видна резидентам в боте"], confirmLabel: "Добавить статью", values: { categoryId: cat.id, title: a.title, content: a.content, linkUrl: a.linkUrl ?? "" } };
+    return { title: "Статья в базу знаний", facts: [], warnings: [], outward: "Статья сразу станет видна резидентам в боте", confirmLabel: "Добавить статью", values: { categoryId: cat.id, title: a.title, content: a.content, linkUrl: a.linkUrl ?? "" } };
   },
   async exec(v) {
     const r = await callRoute(knowledgeRoute, "POST", "/api/knowledge", { type: "article", ...v, linkUrl: str(v.linkUrl) || null });

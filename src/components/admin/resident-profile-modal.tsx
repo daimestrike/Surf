@@ -30,7 +30,7 @@ interface ResidentProfile {
 
 function Detail({ label, value }: { label: string; value: string | null | undefined }) {
   return <div className="min-w-0">
-    <dt className="text-[11px] text-[#8E8E93]">{label}</dt>
+    <dt className="text-[11px] text-[#6e6e73]">{label}</dt>
     <dd className="mt-1 text-[13px] text-[#222] whitespace-pre-wrap break-words">{value || "Не указано"}</dd>
   </div>;
 }
@@ -57,19 +57,19 @@ export function ResidentProfileModal({ userId, onClose }: { userId: string; onCl
     {error ? <div role="alert" className="py-8 text-center">
       <p className="text-sm text-red-600">{error}</p>
       <button type="button" className="mt-3 text-sm text-[#007AFF] hover:underline" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Попробовать снова</button>
-    </div> : !profile ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-[#8E8E93]">
+    </div> : !profile ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-[#6e6e73]">
       <Loader2 className="h-4 w-4 animate-spin" />Загрузка профиля…
     </div> : <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-xl font-semibold text-[#111]">{profile.firstName} {profile.lastName}</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#8E8E93]">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#6e6e73]">
             <span>{({ active: "Активен", inactive: "Неактивен", blocked: "Заблокирован" } as Record<string, string>)[profile.status] || profile.status}</span>
             {profile.isStaff && <span>Сотрудник клуба</span>}
             <MembershipBadge paidUntil={profile.paidUntil} />
           </div>
         </div>
-        <Link href={`/users/${profile.id}?from=/dialogs`} className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-xs text-[#555] hover:bg-black/5">
+        <Link href={`/users/${profile.id}?from=/dialogs`} className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-xs text-[#3f3f44] hover:bg-black/5">
           Полная карточка<ExternalLink className="h-3.5 w-3.5" />
         </Link>
       </div>
@@ -92,9 +92,9 @@ export function ResidentProfileModal({ userId, onClose }: { userId: string; onCl
         {profile.registrations.length ? <ul className="space-y-2">
           {profile.registrations.slice(0, 5).map(reg => <li key={reg.id} className="flex flex-wrap justify-between gap-2 text-xs">
             <span>{reg.event.title} · {formatDateShort(reg.event.date)}</span>
-            <span className="text-[#8E8E93]">{({ paid: "Подтверждено", pending: "Ожидает подтверждения", rejected: "Отклонено" } as Record<string, string>)[reg.status] || reg.status}</span>
+            <span className="text-[#6e6e73]">{({ paid: "Подтверждено", pending: "Ожидает подтверждения", rejected: "Отклонено" } as Record<string, string>)[reg.status] || reg.status}</span>
           </li>)}
-        </ul> : <p className="text-xs text-[#8E8E93]">Записей пока нет</p>}
+        </ul> : <p className="text-xs text-[#6e6e73]">Записей пока нет</p>}
       </section>
     </div>}
   </Modal>;

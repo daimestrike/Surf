@@ -21,7 +21,17 @@ export interface InboxItem {
   href?: string;
   /** Для сортировки: меньше — выше */
   weight: number;
+  /**
+   * Однотипные строки, которые на дашборде схлопываются в одну: 36 раз
+   * «Просрочено на 14 дней — …» подряд прятали чек и встречу, ради которых
+   * менеджер и открывает список
+   */
+  group?: InboxGroup;
+  /** Имя — для короткого перечня в схлопнутой строке */
+  person?: string;
 }
+
+export type InboxGroup = "expired" | "expiring" | "stale" | "waiting";
 
 const name = (u: { firstName: string; lastName: string | null }) => `${u.firstName} ${u.lastName ?? ""}`.trim();
 const mskDay = (d: Date) => { const p = mskParts(d); return Math.floor(Date.UTC(p.year, p.month, p.day) / 86_400_000); };
@@ -80,11 +90,11 @@ export async function buildInbox(now = new Date()): Promise<InboxItem[]> {
       continue;
     }
     if (["awaiting_payment", "awaiting_proof"].includes(l.status) && idle >= 5) {
-      items.push({ key: `wait:${l.id}`, tone: "info", title: `Ждём оплату ${daysWord(idle)} — ${who}`, sub: "Напомните человеку или переведите в отказ", card, weight: 45 });
+      items.push({ key: `wait:${l.id}`, tone: "info", title: `Ждём оплату ${daysWord(idle)} — ${who}`, sub: "Напомните человеку или переведите в отказ", card, weight: 45, group: "waiting", person: who });
       continue;
     }
     if (["new", "contacted", "approved"].includes(l.status) && since <= staleAfter) {
-      items.push({ key: `stale:${l.id}`, tone: "info", title: `Без движения ${daysWord(idle)} — ${who}`, sub: l.assigneeId ? "Заявка стоит на месте" : "Ответственный не назначен", card, weight: l.assigneeId ? 50 : 35 });
+      items.push({ key: `stale:${l.id}`, tone: "info", title: `Без движения ${daysWord(idle)} — ${who}`, sub: l.assigneeId ? "Заявка стоит на месте" : "Ответственный не назначен", card, weight: l.assigneeId ? 50 : 35, group: "stale", person: who });
     }
   }
 
@@ -112,6 +122,8 @@ export async function buildInbox(now = new Date()): Promise<InboxItem[]> {
       sub: `до ${formatUntil(u.paidUntil!)}${u.tariff ? ` · ${u.tariff.title}` : ""}`,
       card: { kind: "user", id: u.id },
       weight: left < 0 ? 11 : left <= 3 ? 22 : 42,
+      group: left < 0 ? "expired" : "expiring",
+      person: name(u),
     });
   }
 

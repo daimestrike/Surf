@@ -250,7 +250,9 @@ export function Assistant() {
         onClick={() => setOpen(true)}
         title="Квантум ИИ (⌘J)"
         aria-label="Открыть Квантум ИИ"
-        className="fixed bottom-5 right-5 z-[60] h-12 w-12 rounded-full bg-[#111] text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] flex items-center justify-center hover:bg-[#222] active:scale-95 transition-all"
+        // На телефоне кнопка живёт в верхней панели: внизу она закрывала поле ввода и
+        // «Отправить». z ниже модалок и карточек, чтобы не лезть поверх их шапок
+        className="fixed top-2 right-14 z-[45] h-8 w-8 rounded-lg lg:top-auto lg:bottom-5 lg:right-5 lg:z-[60] lg:h-12 lg:w-12 lg:rounded-full bg-[#111] text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] flex items-center justify-center hover:bg-[#222] active:scale-95 transition-all"
       >
         <AssistantLogo />
       </button>

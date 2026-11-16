@@ -90,6 +90,19 @@ test("Запись, места и обновление AI-инструкций",
     assert.equal(await prisma.eventRegistration.count({ where: { eventId: "full" } }), 0);
     assert.ok(userTexts().some(s => s.includes("Мест не хватит")));
   });
+  await t.test("одно слово с названием мероприятия — не записываем, а спрашиваем кнопкой", async () => {
+    await event("session"); responseAction = "register_event"; responseEvent = "session"; calls.length = 0;
+    await bot.handleUpdate(textUpdate("сессия"));
+    assert.equal(await prisma.eventRegistration.count({ where: { eventId: "session" } }), 0);
+    const ask = calls.find(c => c.method === "sendMessage" && String(c.payload.text).includes("Записать вас на «session»"));
+    assert.ok(ask, userTexts().join(" | "));
+    assert.match(JSON.stringify(ask!.payload.reply_markup), /evreg:session/);
+    assert.match(capturedPrompt, /О чём: Тест/);
+    // Согласие на вопрос бота — уже просьба: записываем
+    calls.length = 0;
+    await bot.handleUpdate(textUpdate("Да"));
+    assert.equal((await prisma.eventRegistration.findUnique({ where: { userId_eventId: { userId: "u0", eventId: "session" } } }))?.status, "paid");
+  });
   await t.test("два соединения не могут занять одно последнее место", async () => {
     await event("race", true, 1);
     const results = await Promise.allSettled([registerForEvent("u1", "race"), registerForEvent("u2", "race", other)]);

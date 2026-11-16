@@ -41,6 +41,34 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (isNaN(date.getTime())) return NextResponse.json({ error: "Некорректная дата" }, { status: 400 });
   }
 
+  // Статус: отмена или перенос. Перенос — это новая дата, старую храним для
+  // отчёта. Отменённое прячем из бота, чтобы на него больше не записывались
+  const current = await prisma.event.findUnique({ where: { id }, select: { date: true, status: true, postponedFrom: true } });
+  if (!current) return NextResponse.json({ error: "Мероприятие не найдено" }, { status: 404 });
+  const statusData: { status?: string; postponedFrom?: Date | null; statusNote?: string; showInBot?: boolean } = {};
+  if (body.status !== undefined) {
+    const status = String(body.status);
+    if (!["active", "cancelled", "postponed"].includes(status)) return NextResponse.json({ error: "Неизвестный статус" }, { status: 400 });
+    statusData.status = status;
+    if (status === "postponed") {
+      const moved = date && date.getTime() !== current.date.getTime();
+      // Перенесли ещё раз — «откуда» остаётся самой первой датой
+      const from = current.postponedFrom ?? (moved ? current.date : null);
+      if (!from) return NextResponse.json({ error: "Для переноса поменяйте дату на новую" }, { status: 400 });
+      statusData.postponedFrom = from;
+    } else {
+      statusData.postponedFrom = null;
+    }
+    if (status === "cancelled" && current.status !== "cancelled") statusData.showInBot = false;
+  }
+  if (body.statusNote !== undefined) statusData.statusNote = String(body.statusNote ?? "").trim().slice(0, 500);
+  let walkIns: number | undefined;
+  if (body.walkIns !== undefined) {
+    const n = Number(body.walkIns);
+    if (!Number.isInteger(n) || n < 0 || n > 10_000) return NextResponse.json({ error: "Число пришедших без записи — целое, от 0" }, { status: 400 });
+    walkIns = n;
+  }
+
   let max: number | undefined;
   if (body.maxParticipants !== undefined) {
     const parsed = parseSeats(body.maxParticipants);
@@ -89,6 +117,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       isThisMonth: body.isThisMonth,
       showInBot: body.showInBot,
       isActive: body.isActive,
+      walkIns,
+      ...statusData,
     },
     include: { category: true },
   });

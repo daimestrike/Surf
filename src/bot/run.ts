@@ -15,6 +15,7 @@ import { verifyBotToken } from "@/lib/bot-token";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
 import { prisma } from "@/lib/prisma";
 import { ensureSchema } from "@/lib/schema-guard";
+import { syncCatcherSheet } from "@/lib/catcher-sheet";
 import { makeInviteCode } from "@/lib/invite";
 import { loadBotConfigs, register, all, get, primary, settingsFingerprint, type RunningBot } from "./registry";
 
@@ -120,6 +121,10 @@ interface QueueItem {
   parseMode: string;
   /** Картинка: внешняя ссылка или файл у нас на диске */
   photo?: { url?: string; path?: string };
+  /** Несколько картинок — уходят альбомом, текст подписью к первой */
+  photos?: Array<{ url?: string; path?: string }>;
+  /** Альбом уже доставлен — при повторе шлём только текст, без дубля картинок */
+  albumSent?: boolean;
   videoNoteId?: string;
   videoSent?: boolean;
   /** Документ с диска: договор, счёт. Уходит с текстом как подписью */
@@ -165,11 +170,23 @@ async function drainQueue() {
         await sendVideoNote(entry.bot.telegram, entry.cfg.id, msg.chatId, msg.videoNoteId);
         msg.videoSent = true;
         if (msg.text) await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+      } else if (msg.photos && msg.photos.length > 1) {
+        const shortCaption = msg.text.length <= 1024;
+        if (!msg.albumSent) {
+          await entry.bot.telegram.sendMediaGroup(msg.chatId, msg.photos.map((p, i) => ({
+            type: "photo" as const,
+            media: p.url ? p.url : { source: p.path! },
+            ...(i === 0 && shortCaption && msg.text ? { caption: msg.text, parse_mode: msg.parseMode as never } : {}),
+          })));
+          msg.albumSent = true;
+        }
+        // Подпись к альбому тоже ограничена 1024 символами — длинный текст следом
+        if (!shortCaption) await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
       } else if (source) {
         // Подпись под фото Telegram ограничивает 1024 символами — длинный
         // анонс отправляем отдельным сообщением, чтобы он не обрезался
         if (msg.text.length <= 1024) {
-          await entry.bot.telegram.sendPhoto(msg.chatId, source, { caption: msg.text, parse_mode: msg.parseMode as never });
+          await entry.bot.telegram.sendPhoto(msg.chatId, source, msg.text ? { caption: msg.text, parse_mode: msg.parseMode as never } : {});
         } else {
           await entry.bot.telegram.sendPhoto(msg.chatId, source);
           await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
@@ -283,13 +300,14 @@ function startBridge() {
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       try {
-        const { botId, chatId, text, parseMode, photo, videoNoteId, document, replyMarkup } = JSON.parse(body);
+        const { botId, chatId, text, parseMode, photo, photos, videoNoteId, document, replyMarkup } = JSON.parse(body);
         sendQueue.push({
           botId: String(botId ?? ""),
           chatId: String(chatId),
           text,
           parseMode: parseMode || "HTML",
           photo,
+          photos: Array.isArray(photos) ? photos.filter((p: { url?: unknown; path?: unknown }) => typeof p?.url === "string" || typeof p?.path === "string").slice(0, 10) : undefined,
           document: document && typeof document.path === "string" ? document : undefined,
           videoNoteId: typeof videoNoteId === "string" ? videoNoteId : undefined,
           replyMarkup: replyMarkup && Array.isArray(replyMarkup.inline_keyboard) ? replyMarkup : undefined,
@@ -351,6 +369,9 @@ function startScheduler() {
   cron.schedule("*/10 9-21 * * *", job("шаги резидентам", sendResidentTasks), { timezone: "Europe/Moscow" });
   // Утро: закрыть выдохшееся внедрение, раздать задачи сотрудникам
   cron.schedule("0 9 * * *", job("внедрение завершено", finishOnboarding), { timezone: "Europe/Moscow" });
+  // Google Таблица ловца: этап и ответственный меняются в воронке — подтягиваем.
+  // Без подключённого Google ничего не делает
+  cron.schedule("*/5 * * * *", job("таблица ловца", async () => { const r = await syncCatcherSheet(); return r.added + r.updated; }), { timezone: "Europe/Moscow" });
   cron.schedule("5 9 * * *", job("дайджест задач", sendTaskDigest), { timezone: "Europe/Moscow" });
   // Напоминания резидентам об оплате — вместе со сводкой менеджеру, если включены
   cron.schedule("10 10 * * *", job("напоминания об оплате", sendPaymentReminders), { timezone: "Europe/Moscow" });

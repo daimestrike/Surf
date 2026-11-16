@@ -199,7 +199,7 @@ export default function MediaPage() {
               ]}
             />
           </div>
-          <p className="text-[#6e6e73] text-[13px] mt-0.5">
+          <p className="text-[#545458] text-[13px] mt-0.5">
             {photos.length} альбомов · {visibleCount} в боте
           </p>
         </div>
@@ -221,10 +221,10 @@ export default function MediaPage() {
       */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
           <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Мероприятие, дата или «яндекс»" className="pl-8 pr-8" aria-label="Поиск по альбомам" />
           {q && (
-            <button onClick={() => setQ("")} aria-label="Очистить поиск" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#bbb] hover:text-[#555]">
+            <button onClick={() => setQ("")} aria-label="Очистить поиск" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#3f3f44]">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
@@ -236,13 +236,13 @@ export default function MediaPage() {
             ["hidden", "Скрыто", BotOff, photos.length - visibleCount],
           ] as const).map(([key, label, Icon, n]) => (
             <button key={key} onClick={() => setInBot(key)}
-              className={cn("h-8 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", inBot === key ? "bg-[#111] text-white" : "text-[#6e6e73] hover:text-[#111]")}>
-              {Icon && <Icon className={cn("h-3.5 w-3.5", inBot !== key && (key === "shown" ? "text-emerald-600" : "text-[#aeaeb2]"))} />}
-              {label} <span className={cn("tabular-nums", inBot === key ? "text-white/60" : "text-[#aeaeb2]")}>{n}</span>
+              className={cn("h-8 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] transition-colors", inBot === key ? "bg-[#111] text-white" : "text-[#545458] hover:text-[#111]")}>
+              {Icon && <Icon className={cn("h-3.5 w-3.5", inBot !== key && (key === "shown" ? "text-emerald-600" : "text-[#86868b]"))} />}
+              {label} <span className={cn("tabular-nums", inBot === key ? "text-white/60" : "text-[#86868b]")}>{n}</span>
             </button>
           ))}
         </div>
-        {(q || inBot !== "all") && <span className="text-[12px] text-[#8e8e93]">найдено {shown.length}</span>}
+        {(q || inBot !== "all") && <span className="text-[12px] text-[#6e6e73]">найдено {shown.length}</span>}
       </div>
 
       {/* Add form */}
@@ -254,14 +254,14 @@ export default function MediaPage() {
                 Добавить фотоотчёт
               </h2>
               <button onClick={() => setShowForm(false)} className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 transition-colors">
-                <X className="h-3.5 w-3.5 text-[#6e6e73]" />
+                <X className="h-3.5 w-3.5 text-[#545458]" />
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label htmlFor="photo-event" className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Мероприятие *</label>
+                <label htmlFor="photo-event" className="text-[12px] font-medium text-[#545458] mb-1.5 block">Мероприятие *</label>
                 <div className="relative mb-2">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#bbb]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
                   <Input
                     value={eventQuery}
                     onChange={e => setEventQuery(e.target.value)}
@@ -273,7 +273,7 @@ export default function MediaPage() {
                     className="pl-8 pr-8"
                   />
                   {eventQuery && (
-                    <button type="button" onClick={() => setEventQuery("")} aria-label="Очистить поиск мероприятий" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#bbb] hover:text-[#555]">
+                    <button type="button" onClick={() => setEventQuery("")} aria-label="Очистить поиск мероприятий" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#3f3f44]">
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
@@ -292,7 +292,7 @@ export default function MediaPage() {
                     </option>
                   ))}
                 </select>
-                <p id="photo-event-search-status" role="status" className="text-[11px] text-[#8e8e93] mt-1.5">
+                <p id="photo-event-search-status" role="status" className="text-[11px] text-[#6e6e73] mt-1.5">
                   {eventQuery.trim()
                     ? matchingEvents.length > 0
                       ? `Найдено мероприятий: ${matchingEvents.length}`
@@ -301,7 +301,7 @@ export default function MediaPage() {
                 </p>
               </div>
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Ссылка на альбом *</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Ссылка на альбом *</label>
                 <Input
                   type="url"
                   value={form.albumUrl}
@@ -309,13 +309,13 @@ export default function MediaPage() {
                   placeholder="https://drive.google.com/..."
                   required
                 />
-                <p className="text-[11px] text-[#aeaeb2] mt-1">
+                <p className="text-[11px] text-[#86868b] mt-1">
                   Нужен полный адрес с http:// или https:// — в боте он станет кнопкой «Открыть альбом».
                   Telegram file ID не подойдёт.
                 </p>
               </div>
               <div>
-                <label className="text-[12px] font-medium text-[#6e6e73] mb-1.5 block">Обложка</label>
+                <label className="text-[12px] font-medium text-[#545458] mb-1.5 block">Обложка</label>
                 <ImageField
                   value={form.coverUrl}
                   onChange={(url) => setForm({ ...form, coverUrl: url })}
@@ -379,7 +379,7 @@ export default function MediaPage() {
                     <button
                       type="button"
                       onClick={() => openCoverEdit(photo)}
-                      className="absolute bottom-2 left-2 text-[10.5px] font-medium text-[#6e6e73] bg-white/85 hover:bg-white rounded-md px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="absolute bottom-2 left-2 text-[10.5px] font-medium text-[#545458] bg-white/85 hover:bg-white rounded-md px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       Добавить обложку
                     </button>
@@ -388,7 +388,7 @@ export default function MediaPage() {
 
                 <CardContent className="p-3.5">
                   <p className="font-medium text-[13px] text-[#1d1d1f] truncate">{photo.event.title}</p>
-                  <p className="text-[11px] text-[#6e6e73] mt-0.5 mb-3">{formatDate(photo.event.date)}</p>
+                  <p className="text-[11px] text-[#545458] mt-0.5 mb-3">{formatDate(photo.event.date)}</p>
 
                   {/* Controls */}
                   <div className="flex items-center justify-between gap-2">
@@ -399,7 +399,7 @@ export default function MediaPage() {
                       className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[9px] text-[11px] font-medium transition-all duration-200 flex-1 justify-center ${
                         photo.showInBot
                           ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                          : "bg-black/5 text-[#6e6e73] hover:bg-black/10"
+                          : "bg-black/5 text-[#545458] hover:bg-black/10"
                       } ${isToggling ? "opacity-50" : ""}`}
                     >
                       {isToggling ? (
@@ -449,13 +449,13 @@ export default function MediaPage() {
           )}
 
           {shown.length === 0 && (
-            <div className="sm:col-span-2 lg:col-span-3 flex flex-col items-center py-16 text-[#aeaeb2]">
+            <div className="sm:col-span-2 lg:col-span-3 flex flex-col items-center py-16 text-[#86868b]">
               <div className="w-14 h-14 rounded-full bg-black/4 flex items-center justify-center mb-3">
                 {photos.length ? <Search className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}
               </div>
               <p className="text-[14px]">{photos.length ? "Ничего не нашлось" : "Нет фотоотчётов"}</p>
               {photos.length > 0 && (
-                <button onClick={() => { setQ(""); setInBot("all"); }} className="mt-2 text-[12px] text-[#888] hover:text-[#111] underline underline-offset-4">Сбросить поиск</button>
+                <button onClick={() => { setQ(""); setInBot("all"); }} className="mt-2 text-[12px] text-[#636366] hover:text-[#111] underline underline-offset-4">Сбросить поиск</button>
               )}
             </div>
           )}

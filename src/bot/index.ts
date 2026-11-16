@@ -4,6 +4,7 @@ import { Telegraf } from "telegraf";
 import { Agent } from "https";
 import { registerClub } from "./club";
 import { registerSales } from "./sales";
+import { registerCatcher } from "./catcher";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
 import type { BotConfig, BotRuntime } from "./types";
 
@@ -41,6 +42,8 @@ export function createBot(cfg: BotConfig): Telegraf {
     return next();
   });
 
+  // Ловец — первым: он только смотрит и всегда передаёт сообщение дальше
+  if (cfg.modules.includes("catcher")) registerCatcher(rt);
   if (cfg.modules.includes("club")) registerClub(rt);
   if (cfg.modules.includes("sales")) registerSales(rt);
 

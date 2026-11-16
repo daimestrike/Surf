@@ -70,14 +70,14 @@ export function EventReminderExclusions({ enabled }: { enabled: boolean }) {
     <div className={`pl-8 space-y-2 ${enabled ? "" : "opacity-50"}`}>
       <div className="flex items-center gap-2 flex-wrap">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="h-3.5 w-3.5 text-[#aeaeb2] absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-3.5 w-3.5 text-[#86868b] absolute left-2.5 top-1/2 -translate-y-1/2" />
           <Input
             value={q} onChange={e => setQ(e.target.value)}
             placeholder="Найти резидента: имя, @ник, телефон, сфера"
             className="h-8 pl-8 pr-7 text-[12.5px]"
           />
           {q && (
-            <button type="button" onClick={() => setQ("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-[#aeaeb2] hover:text-[#111]">
+            <button type="button" onClick={() => setQ("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#111]">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
@@ -85,31 +85,31 @@ export function EventReminderExclusions({ enabled }: { enabled: boolean }) {
         <button
           type="button"
           onClick={() => setOnlyOff(v => !v)}
-          className={`text-[11.5px] rounded-full px-2.5 py-1 border transition-colors ${onlyOff ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#6e6e73] hover:bg-black/[0.04]"}`}
+          className={`text-[11.5px] rounded-full px-2.5 py-1 border transition-colors ${onlyOff ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#545458] hover:bg-black/[0.04]"}`}
         >
           Выключено: {offCount}
         </button>
       </div>
 
-      {!rows && !error && <p className="text-[11.5px] text-[#aeaeb2]">Загрузка…</p>}
+      {!rows && !error && <p className="text-[11.5px] text-[#86868b]">Загрузка…</p>}
       {error && <p className="text-[11.5px] text-red-600">{error}</p>}
 
       {rows && (
         <div className="max-h-[320px] overflow-y-auto rounded-xl border border-black/[0.07] divide-y divide-black/[0.05]">
           {visible.length === 0 && (
-            <p className="px-3 py-3 text-[11.5px] text-[#aeaeb2]">{onlyOff ? "Никому не выключено" : "Никого не нашли"}</p>
+            <p className="px-3 py-3 text-[11.5px] text-[#86868b]">{onlyOff ? "Никому не выключено" : "Никого не нашли"}</p>
           )}
           {visible.map(r => (
             <div key={r.id} className={`flex items-center justify-between gap-3 px-3 py-2 ${r.eventRemindersOff ? "bg-amber-50/60" : ""}`}>
               <div className="min-w-0">
                 <p className="text-[12.5px] text-[#111] truncate">
                   {residentName(r)}
-                  {r.username && <span className="text-[#8e8e93]"> @{r.username}</span>}
+                  {r.username && <span className="text-[#6e6e73]"> @{r.username}</span>}
                 </p>
-                {r.bizField && <p className="text-[11px] text-[#8e8e93] truncate">{r.bizField}</p>}
+                {r.bizField && <p className="text-[11px] text-[#6e6e73] truncate">{r.bizField}</p>}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[11px] text-[#8e8e93] hidden sm:block">{r.eventRemindersOff ? "не напоминать" : "напоминать"}</span>
+                <span className="text-[11px] text-[#6e6e73] hidden sm:block">{r.eventRemindersOff ? "не напоминать" : "напоминать"}</span>
                 <Switch
                   checked={!r.eventRemindersOff}
                   disabled={busyId === r.id}
@@ -121,7 +121,7 @@ export function EventReminderExclusions({ enabled }: { enabled: boolean }) {
           ))}
         </div>
       )}
-      <p className="text-[11px] text-[#aeaeb2]">Выключатель у конкретного человека действует независимо от общего: включите общий обратно — его настройка сохранится.</p>
+      <p className="text-[11px] text-[#86868b]">Выключатель у конкретного человека действует независимо от общего: включите общий обратно — его настройка сохранится.</p>
     </div>
   );
 }

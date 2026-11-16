@@ -1,5 +1,7 @@
 import { sendVideoToTelegram } from "./tg-send";
 import { prisma } from "./prisma";
+import { photoSource } from "./uploads";
+import { parseImages } from "./broadcast-images";
 import { mskParts, mskToUtc, num } from "./msk";
 
 export { parseMskInput } from "./msk";
@@ -40,13 +42,21 @@ type SendOutcome = {
  * Мост отвечает только после реальной отправки в Telegram, поэтому ok здесь
  * означает доставку, а не постановку в очередь.
  */
-async function sendTelegramMessage(telegramId: string, text: string, botId = "", videoNoteId?: string | null): Promise<SendOutcome> {
+async function sendTelegramMessage(telegramId: string, text: string, botId = "", videoNoteId?: string | null, images: string[] = []): Promise<SendOutcome> {
   if (videoNoteId) return sendVideoToTelegram(telegramId, videoNoteId, text, botId);
+  // Картинки мост берёт с диска или по ссылке. Пропавший файл не повод
+  // молча слать один текст: такую рассылку честно считаем неотправленной
+  const sources = images.map(photoSource);
+  if (sources.some(s => !s)) return { ok: false, error: "Картинка рассылки не найдена — загрузите её заново" };
+  const photos = sources.map(s => ("url" in s! ? { url: s!.url } : { path: s!.source }));
   try {
     const res = await fetch(`${BRIDGE_URL}/send`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botId, chatId: telegramId, text, parseMode: "HTML" }),
+      body: JSON.stringify({
+        botId, chatId: telegramId, text, parseMode: "HTML",
+        ...(photos.length === 1 ? { photo: photos[0] } : photos.length > 1 ? { photos } : {}),
+      }),
       signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) return { ok: false, error: `мост вернул HTTP ${res.status}`, bridgeDown: res.status >= 500 };
@@ -175,6 +185,8 @@ export async function executeBroadcast(
       },
     });
 
+  const images = parseImages(broadcast.images);
+
   try {
     if (broadcast.recipientType === "group" && !broadcast.groupChatId) {
       failed = 1;
@@ -187,7 +199,7 @@ export async function executeBroadcast(
       errors.push("Процесс бота недоступен — рассылка отложена");
       await log("—", null, "Процесс бота недоступен, отправка отложена");
     } else if (broadcast.recipientType === "group") {
-      const result = await sendTelegramMessage(broadcast.groupChatId, broadcast.message, broadcast.botId, broadcast.videoNoteId);
+      const result = await sendTelegramMessage(broadcast.groupChatId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
       await log(broadcast.groupChatId, "Группа", result.ok ? undefined : result.error);
       if (result.ok) sent = 1;
       else { failed = 1; errors.push(result.error || "Ошибка отправки в группу"); }
@@ -203,11 +215,11 @@ export async function executeBroadcast(
           await prisma.broadcast.update({ where: { id: broadcastId }, data: { lastRunAt: new Date() } });
         }
 
-        let result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId);
+        let result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
 
         // Бот отвалился посреди рассылки — ждём и пробуем этого же получателя ещё раз
         if (!result.ok && result.bridgeDown && await waitForBridge()) {
-          result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId);
+          result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
         }
 
         if (!result.ok && result.bridgeDown) {
@@ -300,7 +312,7 @@ export async function fireTrigger(
       const chatId = toGroup ? b.groupChatId : target.telegramId;
       if (!chatId) continue;
 
-      const result = await sendTelegramMessage(chatId, b.message, b.botId, b.videoNoteId);
+      const result = await sendTelegramMessage(chatId, b.message, b.botId, b.videoNoteId, parseImages(b.images));
 
       await prisma.broadcastLog.create({
         data: {

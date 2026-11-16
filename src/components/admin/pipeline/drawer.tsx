@@ -10,6 +10,7 @@ import { DateTimePicker } from "@/components/ui/datetime-picker";
 import { ProofView } from "@/components/ui/proof-view";
 import { CompanyCheckPanel } from "@/components/admin/company-check";
 import { BusinessSources } from "@/components/admin/business-sources";
+import { CrmExport } from "@/components/admin/crm-export";
 import { ResidentGroups } from "@/components/admin/resident-groups";
 import { DocRow, DocumentsArchive } from "@/components/admin/documents";
 import { UserForm, userFormValues } from "@/components/admin/user-form";
@@ -20,6 +21,7 @@ import { fullCardHref } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 import { toMskInputValue } from "@/lib/msk";
 import { type Board, type BoardCard, type Column, fmtDateTime, fmtDate, reasonOf, useNow } from "./types";
+import { realTelegramId } from "@/lib/app-lead";
 
 const LEGAL = [
   { key: "ip", label: "ИП" }, { key: "ooo", label: "ООО" }, { key: "self_employed", label: "Самозанятый" }, { key: "none", label: "Физлицо" },
@@ -31,6 +33,7 @@ interface Log { id: string; from: string; to: string; adminName: string; note: s
 interface LeadDetail {
   id: string; firstName: string; lastName: string | null; username: string | null; phone: string | null; telegramId: string;
   status: string; notes: string; role: string | null; city: string | null; request: string | null; source: string | null;
+  chatTitle?: string | null; chatMessage?: string | null; chatLink?: string | null; catchReason?: string | null;
   tariffId: string | null; tariff: { id: string; title: string; price: number; months: number } | null;
   assignee: { id: string; name: string } | null; targetGroup: { id: string; name: string } | null;
   meetingAt: string | null; meetingNote: string;
@@ -89,7 +92,7 @@ export function Drawer({
       <aside className="fixed right-0 top-0 bottom-0 z-50 w-full sm:w-[460px] bg-white/95 backdrop-blur-xl shadow-[-8px_0_40px_rgba(0,0,0,0.12)] flex flex-col">
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-black/[0.06] shrink-0">
           <div className="min-w-0">
-            <p className="text-[10.5px] uppercase tracking-wide text-[#999]">{card.kind === "lead" ? "Заявка" : "Резидент"}</p>
+            <p className="text-[10.5px] uppercase tracking-wide text-[#6e6e73]">{card.kind === "lead" ? "Заявка" : "Резидент"}</p>
             <h2 className="font-heading font-semibold text-[16px] text-[#111] truncate">{card.name}</h2>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -102,17 +105,17 @@ export function Drawer({
                   <Pencil className="h-3 w-3" />Изменить
                 </button>
                 <Link href={fullCardHref(card.id)} title="Полная карточка: история, членство, мероприятия"
-                  className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 text-[#6e6e73]">
+                  className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10 text-[#545458]">
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
               </>
             )}
             <button onClick={() => onDelete(card)} title={card.kind === "lead" ? "Удалить заявку" : "Удалить или убрать с доски"}
-              className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-red-50 text-[#8e8e93] hover:text-red-600">
+              className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-red-50 text-[#6e6e73] hover:text-red-600">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
             <button onClick={onClose} title="Закрыть" className="w-7 h-7 flex items-center justify-center rounded-full bg-black/6 hover:bg-black/10">
-              <X className="h-3.5 w-3.5 text-[#6e6e73]" />
+              <X className="h-3.5 w-3.5 text-[#545458]" />
             </button>
           </div>
         </div>
@@ -157,9 +160,9 @@ export function Drawer({
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <div className="space-y-1">
-      <p className="text-[10.5px] text-[#999]">{label}</p>
+      <p className="text-[10.5px] text-[#6e6e73]">{label}</p>
       {children}
-      {hint && <p className="text-[10.5px] text-[#bbb]">{hint}</p>}
+      {hint && <p className="text-[10.5px] text-[#86868b]">{hint}</p>}
     </div>
   );
 }
@@ -168,7 +171,7 @@ function Block({ title, children, right }: { title: string; children: React.Reac
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#888]">{title}</h3>
+        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#636366]">{title}</h3>
         {right}
       </div>
       {children}
@@ -178,10 +181,10 @@ function Block({ title, children, right }: { title: string; children: React.Reac
 
 function Contacts({ phone, username, telegramId }: { phone: string | null; username: string | null; telegramId: string | null }) {
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#555]">
-      {phone && <span className="flex items-center gap-1"><Phone className="h-3 w-3 text-[#bbb]" />{phone}</span>}
-      {username && <a href={`https://t.me/${username}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline"><AtSign className="h-3 w-3 text-[#bbb]" />{username}</a>}
-      {!phone && !username && telegramId && <span className="text-[#bbb]">только Telegram ID {telegramId}</span>}
+    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#3f3f44]">
+      {phone && <span className="flex items-center gap-1"><Phone className="h-3 w-3 text-[#86868b]" />{phone}</span>}
+      {username && <a href={`https://t.me/${username}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline"><AtSign className="h-3 w-3 text-[#86868b]" />{username}</a>}
+      {!phone && !username && telegramId && <span className="text-[#86868b]">только Telegram ID {telegramId}</span>}
     </div>
   );
 }
@@ -237,7 +240,7 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
     await load(); onChanged();
   };
 
-  if (!lead) return <p className="text-[12px] text-[#bbb]">Загрузка…</p>;
+  if (!lead) return <p className="text-[12px] text-[#86868b]">Загрузка…</p>;
   const v = <K extends keyof LeadDetail>(k: K): LeadDetail[K] => (draft[k] !== undefined ? draft[k] : lead[k]) as LeadDetail[K];
   const dirty = Object.keys(draft).length > 0;
 
@@ -258,12 +261,31 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
       <Block title="Контакты">
         <Contacts phone={lead.phone} username={lead.username} telegramId={lead.telegramId} />
         <div className="flex flex-wrap gap-1.5 text-[11px]">
-          {lead.tariff && <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[#666]">{lead.tariff.title} · {lead.tariff.price.toLocaleString("ru-RU")} ₽</span>}
-          {lead.role && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#888]">{lead.role === "owner" ? "владелец" : "топ-менеджер"}</span>}
-          {lead.source && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#888]">из: {lead.source}</span>}
+          {lead.tariff && <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[#4a4a4f]">{lead.tariff.title} · {lead.tariff.price.toLocaleString("ru-RU")} ₽</span>}
+          {lead.role && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#636366]">{lead.role === "owner" ? "владелец" : "топ-менеджер"}</span>}
+          {lead.source && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#636366]">из: {lead.source}</span>}
         </div>
         {superAdmin && <Link href="/sales" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><ExternalLink className="h-3 w-3" />В продажах: тарифы и чек</Link>}
       </Block>
+
+      {/* Пойман ловцом в чате: что человек написал и где — с этого менеджер начинает разговор */}
+      {lead.chatTitle && (
+        <Block title={`Из чата «${lead.chatTitle}»`}>
+          <p className="text-[11px] text-[#6e6e73]">
+            {lead.catchReason === "join_request" ? "Запрос на вступление в группу"
+              : lead.catchReason === "mention" ? "Обратился к боту в чате"
+              : "ИИ увидел интерес к клубу"}
+          </p>
+          {lead.chatMessage && (
+            <blockquote className="rounded-lg bg-black/[0.03] border-l-2 border-black/15 px-3 py-2 text-[12.5px] text-[#333] whitespace-pre-wrap">{lead.chatMessage}</blockquote>
+          )}
+          {lead.chatLink && (
+            <a href={lead.chatLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline">
+              <ExternalLink className="h-3 w-3" />Открыть сообщение в Telegram
+            </a>
+          )}
+        </Block>
+      )}
 
       <Block title="План">
         <div className="grid grid-cols-2 gap-3">
@@ -330,8 +352,10 @@ function LeadBody({ id, card, board, onChanged, onMove }: { id: string; card: Bo
       {/* Договор и счёт выше — шаги воронки. Всё остальное — реквизиты,
           сканы, допсоглашения — в архив; при входе в клуб он переедет к резиденту */}
       <Block title="Прочие документы">
-        <DocumentsArchive target={{ leadId: id }} hasTelegram={!!lead.telegramId} />
+        <DocumentsArchive target={{ leadId: id }} hasTelegram={!!realTelegramId(lead.telegramId)} />
       </Block>
+
+      <CrmExport leadId={id} />
 
       <Tasks tasks={lead.tasks} leadId={id} onChanged={async () => { await load(); onChanged(); }} admins={board.admins} />
 
@@ -350,7 +374,7 @@ function Verdict({ value, onChange }: { value: string; onChange: (v: string) => 
     <div className="flex gap-1">
       {opts.map(o => (
         <button key={o.k} type="button" onClick={() => onChange(o.k)}
-          className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium transition-all", value === o.k ? o.c + " ring-1 ring-current" : "bg-black/[0.04] text-[#999]")}>
+          className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium transition-all", value === o.k ? o.c + " ring-1 ring-current" : "bg-black/[0.04] text-[#6e6e73]")}>
           {o.l}
         </button>
       ))}
@@ -380,7 +404,7 @@ function UserBody({ id, card, board, onChanged, onMove, editing, onEditDone }: {
   }, [id, card]);
 
   const now = useNow();
-  if (!user) return <p className="text-[12px] text-[#bbb]">Загрузка…</p>;
+  if (!user) return <p className="text-[12px] text-[#86868b]">Загрузка…</p>;
   const onboardingLeft = user.onboardingUntil ? Math.ceil((new Date(user.onboardingUntil).getTime() - now) / 86_400_000) : null;
   const done = user.tasks.filter(t => t.kind === "onboarding" && t.doneAt).length;
   const total = user.tasks.filter(t => t.kind === "onboarding").length;
@@ -406,18 +430,18 @@ function UserBody({ id, card, board, onChanged, onMove, editing, onEditDone }: {
       <Block title="Контакты">
         <Contacts phone={user.phone} username={user.username} telegramId={user.telegramId} />
         <div className="flex flex-wrap gap-1.5 text-[11px]">
-          {user.tariff && <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[#666]">{user.tariff.title}</span>}
-          <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#888]">{user.paidUntil ? `оплачено до ${fmtDate(user.paidUntil)}` : "срок не заведён"}</span>
+          {user.tariff && <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[#4a4a4f]">{user.tariff.title}</span>}
+          <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[#636366]">{user.paidUntil ? `оплачено до ${fmtDate(user.paidUntil)}` : "срок не заведён"}</span>
           {!user.telegramId && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">не заходил в бота</span>}
         </div>
-        {user.bizField && <p className="text-[12px] text-[#555]"><span className="text-[#999]">Направление: </span>{user.bizField}</p>}
+        {user.bizField && <p className="text-[12px] text-[#3f3f44]"><span className="text-[#6e6e73]">Направление: </span>{user.bizField}</p>}
         {user.dialog && <Link href="/dialogs" className="inline-flex items-center gap-1 text-[11.5px] text-[#111] hover:underline"><MessageSquare className="h-3 w-3" />Открыть диалог</Link>}
       </Block>
 
       <Block title="Группы">
         <ResidentGroups userId={id} groups={board.groups} selected={user.currentGroups} onChanged={async () => { await load(); await onChanged(); }} compact />
         {user.memberships.filter(m => m.to).length > 0 && (
-          <p className="text-[10.5px] text-[#aaa]">
+          <p className="text-[10.5px] text-[#86868b]">
             Раньше: {user.memberships.filter(m => m.to).map(m => `${m.group.name} (до ${fmtDate(m.to)})`).join(", ")}
           </p>
         )}
@@ -429,24 +453,24 @@ function UserBody({ id, card, board, onChanged, onMove, editing, onEditDone }: {
             <div className="flex-1 h-1.5 rounded-full bg-black/[0.06] overflow-hidden">
               <div className="h-full bg-teal-500 transition-all" style={{ width: total ? `${(done / total) * 100}%` : "0%" }} />
             </div>
-            <span className="text-[11px] text-[#777] shrink-0">{done}/{total} · {onboardingLeft !== null && onboardingLeft > 0 ? `ещё ${onboardingLeft} дн.` : "срок вышел"}</span>
+            <span className="text-[11px] text-[#545458] shrink-0">{done}/{total} · {onboardingLeft !== null && onboardingLeft > 0 ? `ещё ${onboardingLeft} дн.` : "срок вышел"}</span>
           </div>
         </Block>
       )}
 
       {user.stage === "left" && (
-        <div className="rounded-[10px] bg-black/[0.04] px-3 py-2 text-[12px] text-[#555]">
+        <div className="rounded-[10px] bg-black/[0.04] px-3 py-2 text-[12px] text-[#3f3f44]">
           Вышел {fmtDate(user.leftAt)}{user.leftReason ? ` — ${user.leftReason}` : ""}{user.leftNote ? `. ${user.leftNote}` : ""}
         </div>
       )}
 
       <Block title="Юрлицо">
         <BusinessSources key={`${user.legalName}:${user.inn}`} name={user.legalName} inn={user.inn} />
-        <p className="text-[12px] text-[#555]">
-          {user.legalType ? LEGAL.find(l => l.key === user.legalType)?.label : <span className="text-[#bbb]">тип не указан</span>}
+        <p className="text-[12px] text-[#3f3f44]">
+          {user.legalType ? LEGAL.find(l => l.key === user.legalType)?.label : <span className="text-[#86868b]">тип не указан</span>}
           {user.legalName && ` · ${user.legalName}`}{user.inn && ` · ИНН ${user.inn}`}
         </p>
-        {user.requisites && <pre className="text-[11px] text-[#666] whitespace-pre-wrap font-mono bg-black/[0.03] rounded-[8px] px-2.5 py-1.5">{user.requisites}</pre>}
+        {user.requisites && <pre className="text-[11px] text-[#4a4a4f] whitespace-pre-wrap font-mono bg-black/[0.03] rounded-[8px] px-2.5 py-1.5">{user.requisites}</pre>}
         <CompanyCheckPanel key={user.companyCheckedAt ?? "none"} target={{ userId: user.id }} inn={user.inn} legalType={user.legalType} legalName={user.legalName} innInput
           initial={parseCompanyCheck(user.companyCheck)} checkedAt={user.companyCheckedAt} onChecked={() => load()} />
       </Block>
@@ -493,7 +517,7 @@ function Tasks({ tasks, userId, leadId, onChanged, admins }: { tasks: Task[]; us
           <Button size="sm" onClick={add} className="h-8">OK</Button>
         </div>
       )}
-      {tasks.length === 0 && !adding && <p className="text-[12px] text-[#bbb]">Задач нет</p>}
+      {tasks.length === 0 && !adding && <p className="text-[12px] text-[#86868b]">Задач нет</p>}
       <ul className="space-y-1">
         {[...open, ...closed].map(t => {
           const overdue = t.dueAt && !t.doneAt && new Date(t.dueAt).getTime() < now;
@@ -503,8 +527,8 @@ function Tasks({ tasks, userId, leadId, onChanged, admins }: { tasks: Task[]; us
                 {t.doneAt && <Check className="h-3 w-3" />}
               </button>
               <div className="min-w-0 flex-1">
-                <p className={cn("leading-tight", t.doneAt ? "line-through text-[#bbb]" : "text-[#333]")}>{t.title}</p>
-                <p className={cn("text-[10.5px]", overdue ? "text-red-600" : "text-[#aaa]")}>
+                <p className={cn("leading-tight", t.doneAt ? "line-through text-[#86868b]" : "text-[#333]")}>{t.title}</p>
+                <p className={cn("text-[10.5px]", overdue ? "text-red-600" : "text-[#86868b]")}>
                   {t.forWhom === "resident" ? (t.sentAt ? `бот написал ${fmtDate(t.sentAt)}` : "бот напишет резиденту") : t.assignee?.name ?? (admins.length ? "не назначена" : "")}
                   {t.dueAt && ` · ${fmtDate(t.dueAt)}`}
                 </p>
@@ -566,7 +590,7 @@ function History({ logs, onChanged }: { logs: Log[]; onChanged?: () => void | Pr
           <li key={l.id} className="rounded-[10px] border border-black/[0.08] bg-white/70 p-2 space-y-1.5">
             <div className="flex items-center gap-1.5">
               <Input type="date" value={when} onChange={e => setWhen(e.target.value)} className="h-7 w-[150px] text-[12px]" />
-              <span className="text-[11.5px] text-[#888] truncate">
+              <span className="text-[11.5px] text-[#636366] truncate">
                 {l.from !== l.to ? `${stageName(l.from)} → ${stageName(l.to)}` : "запись"}
               </span>
             </div>
@@ -577,19 +601,19 @@ function History({ logs, onChanged }: { logs: Log[]; onChanged?: () => void | Pr
             </div>
           </li>
         ) : (
-          <li key={l.id} className="group text-[11.5px] text-[#555] flex gap-2 items-start">
-            <span className="text-[#bbb] shrink-0 w-[92px]">{fmtDateTime(l.createdAt)}</span>
+          <li key={l.id} className="group text-[11.5px] text-[#3f3f44] flex gap-2 items-start">
+            <span className="text-[#86868b] shrink-0 w-[92px]">{fmtDateTime(l.createdAt)}</span>
             <span className="min-w-0 flex-1">
               {l.from !== l.to ? <>{stageName(l.from)} → <b className="font-medium text-[#111]">{stageName(l.to)}</b></> : null}
-              {l.note && <span className="text-[#888]">{l.from !== l.to ? " · " : ""}{l.note}</span>}
-              {l.adminName && <span className="text-[#bbb]"> — {l.adminName}</span>}
+              {l.note && <span className="text-[#636366]">{l.from !== l.to ? " · " : ""}{l.note}</span>}
+              {l.adminName && <span className="text-[#86868b]"> — {l.adminName}</span>}
             </span>
             {onChanged && (
               <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                 <button onClick={() => open(l)} title="Изменить дату или примечание"
-                  className="w-5 h-5 rounded flex items-center justify-center text-[#ccc] hover:text-[#111] hover:bg-black/[0.05]"><Pencil className="h-3 w-3" /></button>
+                  className="w-5 h-5 rounded flex items-center justify-center text-[#a1a1a6] hover:text-[#111] hover:bg-black/[0.05]"><Pencil className="h-3 w-3" /></button>
                 <button onClick={() => remove(l)} disabled={busy} title="Удалить запись"
-                  className="w-5 h-5 rounded flex items-center justify-center text-[#ccc] hover:text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-3 w-3" /></button>
+                  className="w-5 h-5 rounded flex items-center justify-center text-[#a1a1a6] hover:text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-3 w-3" /></button>
               </span>
             )}
           </li>

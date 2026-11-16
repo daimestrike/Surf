@@ -49,7 +49,7 @@ export function PipelineCard({
           <span onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
             <Menu trigger={
               <button type="button" aria-label="Действия с карточкой" title="Действия"
-                className="w-5 h-5 rounded-md flex items-center justify-center text-[#999] hover:bg-black/[0.06] hover:text-[#111] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100">
+                className="w-5 h-5 rounded-md flex items-center justify-center text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#111] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100">
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </button>
             }>
@@ -73,10 +73,10 @@ export function PipelineCard({
 
       <StageFacts card={card} now={now} />
 
-      <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#aaa]">
+      <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#86868b]">
         <span className="flex items-center gap-1"><Clock className="h-2.5 w-2.5" />{ago(card.stageChangedAt)}</span>
         {card.tasks && card.tasks.open > 0 && (
-          <span className={cn("flex items-center gap-1", overdue ? "text-red-600" : "text-[#888]")}>
+          <span className={cn("flex items-center gap-1", overdue ? "text-red-600" : "text-[#636366]")}>
             <ListChecks className="h-3 w-3" />{card.tasks.open}
           </span>
         )}
@@ -87,14 +87,14 @@ export function PipelineCard({
 
 function Chip({ children, icon, muted }: { children: React.ReactNode; icon?: React.ReactNode; muted?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] max-w-full truncate", muted ? "bg-black/[0.03] text-[#999]" : "bg-black/[0.05] text-[#666]")}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] max-w-full truncate", muted ? "bg-black/[0.03] text-[#6e6e73]" : "bg-black/[0.05] text-[#4a4a4f]")}>
       {icon}{children}
     </span>
   );
 }
 
 function StageFacts({ card, now }: { card: BoardCard; now: number }) {
-  const line = (icon: React.ReactNode, text: string, tone = "text-[#777]") => (
+  const line = (icon: React.ReactNode, text: string, tone = "text-[#545458]") => (
     <p className={cn("mt-1.5 flex items-center gap-1 text-[11px]", tone)}>{icon}<span className="truncate">{text}</span></p>
   );
 
@@ -102,7 +102,7 @@ function StageFacts({ card, now }: { card: BoardCard; now: number }) {
     switch (card.column) {
       case "meeting":
         return card.meetingAt
-          ? line(<Calendar className="h-3 w-3" />, fmtDateTime(card.meetingAt), new Date(card.meetingAt).getTime() < now ? "text-[#999]" : "text-violet-700")
+          ? line(<Calendar className="h-3 w-3" />, fmtDateTime(card.meetingAt), new Date(card.meetingAt).getTime() < now ? "text-[#6e6e73]" : "text-violet-700")
           : line(<Calendar className="h-3 w-3" />, "дата не назначена", "text-amber-700");
       case "verification":
         if (card.verified === "ok") return line(<ShieldCheck className="h-3 w-3" />, "проверен: ок", "text-emerald-700");
@@ -110,15 +110,15 @@ function StageFacts({ card, now }: { card: BoardCard; now: number }) {
         return line(<ShieldAlert className="h-3 w-3" />, "ждёт проверки", "text-amber-700");
       case "contract": {
         const parts = [card.contractSentAt ? "договор ✓" : "договор —", card.invoiceSentAt ? "счёт ✓" : "счёт —"];
-        return line(<FileText className="h-3 w-3" />, parts.join(" · "), card.contractSentAt && card.invoiceSentAt ? "text-emerald-700" : "text-[#777]");
+        return line(<FileText className="h-3 w-3" />, parts.join(" · "), card.contractSentAt && card.invoiceSentAt ? "text-emerald-700" : "text-[#545458]");
       }
       case "payment":
         if (card.stage === "proof_sent") return line(<FileText className="h-3 w-3" />, "чек прислан — проверить", "text-violet-700");
         return line(<Clock className="h-3 w-3" />, card.invoiceSentAt ? `счёт ушёл ${fmtDate(card.invoiceSentAt)}` : "ждём оплату");
       case "rejected":
-        return card.rejectReason ? line(<span />, card.rejectReason, "text-[#999]") : null;
+        return card.rejectReason ? line(<span />, card.rejectReason, "text-[#6e6e73]") : null;
       default:
-        return card.request ? line(<span />, requestLabel(card.request), "text-[#999]") : null;
+        return card.request ? line(<span />, requestLabel(card.request), "text-[#6e6e73]") : null;
     }
   }
 
@@ -133,9 +133,9 @@ function StageFacts({ card, now }: { card: BoardCard; now: number }) {
       return line(<Clock className="h-3 w-3" />, d < 0 ? `просрочено ${Math.abs(d)} дн.` : d === 0 ? "истекает сегодня" : `истекает через ${d} дн.`, "text-red-600");
     }
     case "active":
-      return card.paidUntil ? line(<Clock className="h-3 w-3" />, `до ${fmtDate(card.paidUntil)}`) : line(<Clock className="h-3 w-3" />, "срок не заведён", "text-[#bbb]");
+      return card.paidUntil ? line(<Clock className="h-3 w-3" />, `до ${fmtDate(card.paidUntil)}`) : line(<Clock className="h-3 w-3" />, "срок не заведён", "text-[#86868b]");
     case "left":
-      return card.leftReason ? line(<span />, card.leftReason, "text-[#999]") : null;
+      return card.leftReason ? line(<span />, card.leftReason, "text-[#6e6e73]") : null;
   }
   return null;
 }

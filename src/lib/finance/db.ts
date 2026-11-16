@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { FinanceError } from "./domain";
+import { FINANCE_PROVIDERS } from "./config";
 
 export async function ensureConnections() {
-  for (const id of ["alfa", "onec"]) await prisma.financeConnection.upsert({ where: { id }, create: { id }, update: {} });
+  for (const id of FINANCE_PROVIDERS) await prisma.financeConnection.upsert({ where: { id }, create: { id }, update: {} });
 }
 
 /** A write before reads serializes SQLite read/modify/write across processes. */

@@ -6,8 +6,8 @@ import { EXPIRING_SOON_DAYS } from "@/lib/membership";
 import { buildInbox } from "@/lib/inbox";
 import { taskScope } from "@/lib/tasks";
 import { listStaff } from "@/lib/staff";
-import { mskParts } from "@/lib/msk";
 import { isPaying } from "@/lib/resident-state";
+import { mineWhere, visibleWhere } from "@/lib/task-board";
 
 export async function GET() {
   const sectionDenied = await denyUnlessSection("dashboard");
@@ -19,7 +19,7 @@ export async function GET() {
   // Всё, что считаем «сейчас», — это будущие мероприятия и записи на них.
   // Раньше карточки показывали итог за всю историю клуба, а число мероприятий
   // вообще бралось как длина списка из четырёх штук.
-  const upcoming = { isActive: true, date: { gte: now } };
+  const upcoming = { isActive: true, status: { not: "cancelled" }, date: { gte: now } };
 
   // Членство, которое кончается на горизонте двух недель, — и то, что уже
   // кончилось. Это единственный список на дашборде, который прямо про деньги:
@@ -115,18 +115,33 @@ export async function GET() {
   // Воронка в цифрах: где сейчас люди и что произошло за неделю.
   // Раньше про заявки на дашборде была одна плитка «чеки» — и та почти всегда 0
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
-  const [leadsByStatus, paidWeek, rejectedWeek, newWeek, onboarding, scope, staff, openTasks] = await Promise.all([
+  const scope = await taskScope(session);
+  const weekAhead = new Date(now.getTime() + 7 * 86_400_000);
+  const [leadsByStatus, paidWeek, rejectedWeek, newWeek, onboarding, staff, openTasks, expiredCount] = await Promise.all([
     prisma.lead.groupBy({ by: ["status"], _count: { _all: true }, where: { status: { notIn: ["paid", "rejected"] } } }),
     prisma.stageLog.count({ where: { to: "paid", createdAt: { gte: weekAgo } } }),
     prisma.stageLog.count({ where: { to: "rejected", createdAt: { gte: weekAgo } } }),
     prisma.lead.count({ where: { createdAt: { gte: weekAgo } } }),
     prisma.user.count({ where: { status: "active", stage: "onboarding" } }),
-    taskScope(session),
     listStaff(),
-    prisma.task.findMany({
-      where: { forWhom: "manager", doneAt: null },
-      select: { assigneeId: true, dueAt: true },
-    }),
+    // Задачи сотрудников: просроченные, на неделю вперёд и без срока. Свои —
+    // всем; «все» — супер-админу, как в разделе «Задачи»
+    scope.all || scope.staff
+      ? prisma.task.findMany({
+          where: {
+            forWhom: "manager", doneAt: null,
+            AND: [visibleWhere(scope), scope.all ? {} : mineWhere(session, scope), { OR: [{ dueAt: null }, { dueAt: { lte: weekAhead } }] }],
+          },
+          orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+          take: 40,
+          select: {
+            id: true, title: true, dueAt: true, priority: true, assigneeId: true, createdById: true,
+            user: { select: { id: true, firstName: true, lastName: true } },
+            lead: { select: { id: true, firstName: true, lastName: true } },
+          },
+        })
+      : Promise.resolve([]),
+    prisma.user.count({ where: { status: "active", isStaff: false, stage: { not: "left" }, paidUntil: { not: null, lt: now } } }),
   ]);
 
   const stageCount = (...st: string[]) => leadsByStatus.filter(r => st.includes(r.status)).reduce((n, r) => n + r._count._all, 0);
@@ -138,22 +153,15 @@ export async function GET() {
     paidWeek, rejectedWeek, onboarding,
   };
 
-  // Задачи по сотрудникам. Ассистент видит только строку про себя —
-  // ту же выборку, что и в разделе «Задачи»
-  const p = mskParts(now);
-  const todayIdx = Math.floor(Date.UTC(p.year, p.month, p.day) / 86_400_000);
-  const isOverdue = (d: Date | null) => {
-    if (!d) return false;
-    const q = mskParts(d);
-    return Math.floor(Date.UTC(q.year, q.month, q.day) / 86_400_000) < todayIdx;
-  };
-  const rows = [...staff.map(s => ({ id: s.id, name: s.name })), { id: null as string | null, name: "Общие" }]
-    .map(r => {
-      const mine = openTasks.filter(t => t.assigneeId === r.id);
-      return { id: r.id, name: r.name, open: mine.length, overdue: mine.filter(t => isOverdue(t.dueAt)).length };
-    })
-    .filter(r => r.open > 0 || r.id !== null);
-  const tasksByStaff = scope.all ? rows : rows.filter(r => r.id === scope.staff?.id);
+  const staffName = new Map(staff.map(st => [st.id, st.name]));
+  const tasks = openTasks.map(t => ({
+    id: t.id, title: t.title, dueAt: t.dueAt, priority: t.priority,
+    assignee: t.assigneeId ? staffName.get(t.assigneeId) ?? "" : "",
+    mine: t.createdById === session.id || (!!scope.staff && t.assigneeId === scope.staff.id),
+    about: t.user ? { kind: "user" as const, id: t.user.id, name: `${t.user.firstName} ${t.user.lastName ?? ""}`.trim() }
+      : t.lead ? { kind: "lead" as const, id: t.lead.id, name: `${t.lead.firstName} ${t.lead.lastName ?? ""}`.trim() }
+      : null,
+  }));
 
   const [admin, inbox] = await Promise.all([
     prisma.admin.findUnique({ where: { id: session.id }, select: { name: true } }),
@@ -178,9 +186,14 @@ export async function GET() {
     membershipDue: allowed("users") ? membershipDue : [],
     membershipDueCount: allowed("users") ? membershipDueCount : 0,
     adminName: admin?.name ?? "",
-    inbox: inbox.filter(i => canAccessPath(i.href ?? (i.card?.kind === "lead" ? "/pipeline" : i.card?.kind === "user" ? "/users" : undefined), session.sections, session.role === "super_admin")),
+    // Задачи — в своём блоке с галочкой «готово»: во входящих они бы повторялись.
+    // Остальное — только из разделов, открытых сотруднику
+    inbox: inbox.filter(i => !i.key.startsWith("task:")
+      && canAccessPath(i.href ?? (i.card?.kind === "lead" ? "/pipeline" : i.card?.kind === "user" ? "/users" : undefined), session.sections, session.role === "super_admin")),
     pipeline: allowed("pipeline") ? pipeline : {},
-    tasksByStaff: allowed("tasks") ? tasksByStaff : [],
+    tasks: allowed("tasks") ? tasks : [],
+    expiredCount: allowed("users") ? expiredCount : 0,
+    staff: scope.all ? staff.map(st => ({ id: st.id, name: st.name })) : [],
     /** Ассистент без привязки — подсказать, а не показывать пустую таблицу */
     taskScope: { all: scope.all, linked: Boolean(scope.staff) },
   });

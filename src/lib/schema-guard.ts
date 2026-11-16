@@ -25,6 +25,24 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "Task", column: "priority", ddl: `ALTER TABLE "Task" ADD COLUMN "priority" TEXT NOT NULL DEFAULT 'normal'` },
   { table: "Task", column: "createdById", ddl: `ALTER TABLE "Task" ADD COLUMN "createdById" TEXT NOT NULL DEFAULT ''` },
   { table: "Task", column: "doneBy", ddl: `ALTER TABLE "Task" ADD COLUMN "doneBy" TEXT NOT NULL DEFAULT ''` },
+  // Мероприятия: перенос, отмена и гости без записи
+  { table: "Event", column: "status", ddl: `ALTER TABLE "Event" ADD COLUMN "status" TEXT NOT NULL DEFAULT 'active'` },
+  { table: "Event", column: "postponedFrom", ddl: `ALTER TABLE "Event" ADD COLUMN "postponedFrom" DATETIME` },
+  { table: "Event", column: "statusNote", ddl: `ALTER TABLE "Event" ADD COLUMN "statusNote" TEXT NOT NULL DEFAULT ''` },
+  { table: "Event", column: "walkIns", ddl: `ALTER TABLE "Event" ADD COLUMN "walkIns" INTEGER NOT NULL DEFAULT 0` },
+  // Рассылки: несколько картинок альбомом
+  { table: "Broadcast", column: "images", ddl: `ALTER TABLE "Broadcast" ADD COLUMN "images" TEXT NOT NULL DEFAULT '[]'` },
+  // Аналитика: секрет ссылки для Google Таблиц
+  { table: "BotSettings", column: "sheetsExportToken", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "sheetsExportToken" TEXT NOT NULL DEFAULT ''` },
+  // Ловец: своя Google Таблица заявок
+  { table: "BotSettings", column: "googleEmail", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "googleEmail" TEXT NOT NULL DEFAULT ''` },
+  { table: "BotSettings", column: "googleTokenCipher", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "googleTokenCipher" TEXT NOT NULL DEFAULT ''` },
+  { table: "BotSettings", column: "catcherSheetId", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetId" TEXT NOT NULL DEFAULT ''` },
+  { table: "BotSettings", column: "catcherSheetUrl", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetUrl" TEXT NOT NULL DEFAULT ''` },
+  { table: "BotSettings", column: "catcherSheetSyncedAt", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetSyncedAt" DATETIME` },
+  { table: "BotSettings", column: "catcherSheetError", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetError" TEXT NOT NULL DEFAULT ''` },
+  { table: "BotSettings", column: "catcherSheetLockUntil", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "catcherSheetLockUntil" DATETIME` },
+  { table: "Lead", column: "sheetHash", ddl: `ALTER TABLE "Lead" ADD COLUMN "sheetHash" TEXT` },
 ];
 
 /**
@@ -143,6 +161,109 @@ const TABLES: Array<{ table: string; ddl: string[] }> = [
     CONSTRAINT "TaskMember_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "Task" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "TaskMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 )`, `CREATE INDEX IF NOT EXISTS "TaskMember_userId_idx" ON "TaskMember"("userId")`] },
+  // Остатки банков: отдельная таблица, финансовые таблицы finance:migrate не меняем
+  { table: "BankBalance", ddl: [`CREATE TABLE IF NOT EXISTS "BankBalance" (
+    "provider" TEXT NOT NULL PRIMARY KEY,
+    "accountNumber" TEXT NOT NULL,
+    "balanceMinor" BIGINT NOT NULL,
+    "currency" TEXT NOT NULL DEFAULT 'RUB',
+    "fetchedAt" DATETIME NOT NULL,
+    "updatedAt" DATETIME NOT NULL
+)`] },
+  // Внешние CRM: снимок воронок и переданные заявки
+  { table: "CrmConnection", ddl: [`CREATE TABLE IF NOT EXISTS "CrmConnection" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "summary" TEXT,
+    "summaryAt" DATETIME,
+    "lastError" TEXT,
+    "lastErrorAt" DATETIME,
+    "updatedAt" DATETIME NOT NULL
+)`] },
+  // Мобильное приложение: сессии и коды входа
+  { table: "AppSession", ddl: [`CREATE TABLE IF NOT EXISTS "AppSession" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "refreshHash" TEXT NOT NULL,
+    "deviceName" TEXT NOT NULL DEFAULT '',
+    "platform" TEXT NOT NULL DEFAULT 'android',
+    "appVersion" TEXT NOT NULL DEFAULT '',
+    "pushToken" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastSeenAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" DATETIME NOT NULL,
+    "revokedAt" DATETIME
+)`, `CREATE UNIQUE INDEX IF NOT EXISTS "AppSession_refreshHash_key" ON "AppSession"("refreshHash")`,
+    `CREATE INDEX IF NOT EXISTS "AppSession_userId_idx" ON "AppSession"("userId")`] },
+  { table: "OtpCode", ddl: [`CREATE TABLE IF NOT EXISTS "OtpCode" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "phoneDigits" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "expiresAt" DATETIME NOT NULL,
+    "usedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`, `CREATE INDEX IF NOT EXISTS "OtpCode_phoneDigits_idx" ON "OtpCode"("phoneDigits")`] },
+  // Визитки резидентов и знакомства в приложении
+  { table: "MemberCard", ddl: [`CREATE TABLE IF NOT EXISTS "MemberCard" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "company" TEXT NOT NULL DEFAULT '',
+    "position" TEXT NOT NULL DEFAULT '',
+    "city" TEXT NOT NULL DEFAULT '',
+    "canHelp" TEXT NOT NULL DEFAULT '',
+    "website" TEXT NOT NULL DEFAULT '',
+    "avatar" TEXT,
+    "showPhone" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`, `CREATE UNIQUE INDEX IF NOT EXISTS "MemberCard_userId_key" ON "MemberCard"("userId")`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "MemberCard_code_key" ON "MemberCard"("code")`] },
+  { table: "MemberContact", ddl: [`CREATE TABLE IF NOT EXISTS "MemberContact" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "ownerId" TEXT NOT NULL,
+    "contactId" TEXT NOT NULL,
+    "source" TEXT NOT NULL DEFAULT 'qr',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`, `CREATE INDEX IF NOT EXISTS "MemberContact_ownerId_idx" ON "MemberContact"("ownerId")`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "MemberContact_ownerId_contactId_key" ON "MemberContact"("ownerId", "contactId")`] },
+  { table: "CrmLink", ddl: [`CREATE TABLE IF NOT EXISTS "CrmLink" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "leadId" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "externalId" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "createdBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CrmLink_leadId_fkey" FOREIGN KEY ("leadId") REFERENCES "Lead" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`, `CREATE UNIQUE INDEX IF NOT EXISTS "CrmLink_leadId_provider_key" ON "CrmLink"("leadId", "provider")`] },
+  // Финансы: расходы клуба и разборы ИИ
+  { table: "Expense", ddl: [`CREATE TABLE IF NOT EXISTS "Expense" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "title" TEXT NOT NULL,
+    "category" TEXT NOT NULL DEFAULT 'other',
+    "amount" INTEGER NOT NULL,
+    "repeat" TEXT NOT NULL DEFAULT 'once',
+    "startDate" DATETIME NOT NULL,
+    "endDate" DATETIME,
+    "person" TEXT NOT NULL DEFAULT '',
+    "note" TEXT NOT NULL DEFAULT '',
+    "createdBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`, `CREATE INDEX IF NOT EXISTS "Expense_startDate_idx" ON "Expense"("startDate")`] },
+  { table: "FinanceAdvice", ddl: [`CREATE TABLE IF NOT EXISTS "FinanceAdvice" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "question" TEXT NOT NULL DEFAULT '',
+    "periodFrom" TEXT NOT NULL,
+    "periodTo" TEXT NOT NULL,
+    "answer" TEXT NOT NULL DEFAULT '',
+    "error" TEXT NOT NULL DEFAULT '',
+    "adminName" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`, `CREATE INDEX IF NOT EXISTS "FinanceAdvice_createdAt_idx" ON "FinanceAdvice"("createdAt")`] },
 ];
 
 let done: Promise<void> | null = null;

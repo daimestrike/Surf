@@ -34,13 +34,13 @@ export function ProofView({
   const src = `/api/${source}/${reg.id}/proof`;
 
   if (!reg.hasProof) {
-    return compact ? null : <div className="mt-2 text-[12px] text-[#aeaeb2]">Чек не прикреплён</div>;
+    return compact ? null : <div className="mt-2 text-[12px] text-[#86868b]">Чек не прикреплён</div>;
   }
 
   const downloadLink = (
     <a
       href={`${src}?download=1`}
-      className="flex items-center gap-1 text-[11px] text-[#6e6e73] hover:text-[#111] transition-colors"
+      className="flex items-center gap-1 text-[11px] text-[#545458] hover:text-[#111] transition-colors"
     >
       <Download className="h-3 w-3" />Скачать
     </a>
@@ -94,7 +94,7 @@ export function ProofView({
             href={src}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] text-[#6e6e73] hover:text-[#111] transition-colors"
+            className="text-[11px] text-[#545458] hover:text-[#111] transition-colors"
           >
             Открыть
           </a>

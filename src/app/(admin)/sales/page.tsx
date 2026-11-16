@@ -36,7 +36,7 @@ function Card({ children }: { children: React.ReactNode }) {
 
 function InfoBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-black/[0.03] border border-black/[0.06] rounded-xl px-4 py-3 text-[12px] text-[#666] leading-relaxed">
+    <div className="bg-black/[0.03] border border-black/[0.06] rounded-xl px-4 py-3 text-[12px] text-[#4a4a4f] leading-relaxed">
       {children}
     </div>
   );
@@ -138,7 +138,7 @@ export default function SalesPage() {
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#999] mt-0.5">
+          <p className="text-[12px] text-[#6e6e73] mt-0.5">
             Заявки и оплаты — на доске <Link href="/pipeline" className="text-[#111] underline underline-offset-2">Воронка</Link>
           </p>
         </div>
@@ -167,7 +167,7 @@ export default function SalesPage() {
               </InfoBox>
 
               {tariffs.length === 0 && !addingTariff && (
-                <p className="text-[12.5px] text-[#999] text-center py-4">
+                <p className="text-[12.5px] text-[#6e6e73] text-center py-4">
                   Тарифов пока нет. Без них бот продаж скажет, что условия обновляются.
                 </p>
               )}
@@ -182,10 +182,10 @@ export default function SalesPage() {
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`text-[13px] font-medium ${t.isActive ? "text-[#111]" : "text-[#999]"}`}>
+                        <span className={`text-[13px] font-medium ${t.isActive ? "text-[#111]" : "text-[#6e6e73]"}`}>
                           {t.title}
                         </span>
-                        <span className="text-[12px] text-[#666]">
+                        <span className="text-[12px] text-[#4a4a4f]">
                           {t.price.toLocaleString("ru-RU")} ₽{t.period ? ` ${t.period}` : ""}
                         </span>
                         {t.months > 0 && (
@@ -194,19 +194,19 @@ export default function SalesPage() {
                           </span>
                         )}
                         {t._count?.leads ? (
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.04] text-[#888]">
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.04] text-[#636366]">
                             заявок: {t._count.leads}
                           </span>
                         ) : null}
                       </div>
                       {t.description && (
-                        <p className="text-[11.5px] text-[#999] mt-0.5 line-clamp-2">{t.description}</p>
+                        <p className="text-[11.5px] text-[#6e6e73] mt-0.5 line-clamp-2">{t.description}</p>
                       )}
                     </div>
 
                     <button
                       onClick={() => editTariff(t)}
-                      className="text-[11.5px] text-[#888] hover:text-[#111] shrink-0 px-2 py-1"
+                      className="text-[11.5px] text-[#636366] hover:text-[#111] shrink-0 px-2 py-1"
                     >
                       Изменить
                     </button>
@@ -214,7 +214,7 @@ export default function SalesPage() {
                       onClick={() => toggleTariff(t)}
                       title={t.isActive ? "Скрыть от бота" : "Показать в боте"}
                       className={`p-1.5 rounded-lg shrink-0 transition-colors ${
-                        t.isActive ? "text-emerald-600 hover:bg-emerald-50" : "text-[#bbb] hover:bg-black/5"
+                        t.isActive ? "text-emerald-600 hover:bg-emerald-50" : "text-[#86868b] hover:bg-black/5"
                       }`}
                     >
                       {t.isActive ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
@@ -222,7 +222,7 @@ export default function SalesPage() {
                     <button
                       onClick={() => removeTariff(t)}
                       title="Удалить"
-                      className="p-1.5 rounded-lg text-[#ccc] hover:text-red-600 hover:bg-red-50 shrink-0 transition-colors"
+                      className="p-1.5 rounded-lg text-[#a1a1a6] hover:text-red-600 hover:bg-red-50 shrink-0 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -234,7 +234,7 @@ export default function SalesPage() {
                 <div className="space-y-3 rounded-xl border border-black/10 bg-white/70 p-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div className="sm:col-span-2 space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Название</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Название</label>
                       <Input
                         value={tariffForm.title}
                         onChange={e => setTariffForm(f => ({ ...f, title: e.target.value }))}
@@ -242,7 +242,7 @@ export default function SalesPage() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Цена, ₽</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Цена, ₽</label>
                       <Input
                         value={tariffForm.price}
                         onChange={e => setTariffForm(f => ({ ...f, price: e.target.value.replace(/\D/g, "") }))}
@@ -254,7 +254,7 @@ export default function SalesPage() {
 
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Подпись к цене</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Подпись к цене</label>
                       <Input
                         value={tariffForm.period}
                         onChange={e => setTariffForm(f => ({ ...f, period: e.target.value }))}
@@ -265,21 +265,21 @@ export default function SalesPage() {
                         Месяцы нужны, чтобы подтверждение оплаты само двигало
                         срок членства резидента */}
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Продлевает членство, мес.</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Продлевает членство, мес.</label>
                       <Input
                         value={tariffForm.months}
                         onChange={e => setTariffForm(f => ({ ...f, months: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
                         placeholder="12"
                         className="font-mono"
                       />
-                      <p className="text-[11px] text-[#aaa]">
+                      <p className="text-[11px] text-[#86868b]">
                         0 или пусто — разовая покупка: срок членства она не двигает.
                       </p>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#888] block">Описание</label>
+                    <label className="text-[11px] font-medium text-[#636366] block">Описание</label>
                     <Textarea
                       value={tariffForm.description}
                       onChange={e => setTariffForm(f => ({ ...f, description: e.target.value }))}
@@ -290,7 +290,7 @@ export default function SalesPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-[#888] block">Реквизиты текстом</label>
+                    <label className="text-[11px] font-medium text-[#636366] block">Реквизиты текстом</label>
                     <Textarea
                       value={tariffForm.paymentInfo}
                       onChange={e => setTariffForm(f => ({ ...f, paymentInfo: e.target.value }))}
@@ -302,7 +302,7 @@ export default function SalesPage() {
 
                   <div className="space-y-2.5">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Ссылка на оплату</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Ссылка на оплату</label>
                       <Input
                         value={tariffForm.paymentLink}
                         onChange={e => setTariffForm(f => ({ ...f, paymentLink: e.target.value }))}
@@ -312,7 +312,7 @@ export default function SalesPage() {
                     {/* Раньше сюда можно было вписать только адрес чужой картинки.
                         Теперь QR грузится файлом — как обложка мероприятия */}
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-[#888] block">Картинка с QR или реквизитами</label>
+                      <label className="text-[11px] font-medium text-[#636366] block">Картинка с QR или реквизитами</label>
                       <ImageField
                         value={tariffForm.paymentImage}
                         onChange={v => setTariffForm(f => ({ ...f, paymentImage: v }))}

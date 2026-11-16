@@ -18,7 +18,9 @@ interface Message {
 }
 interface Dialog {
   id: string; userId: string; status: string; updatedAt: string;
-  user: { firstName: string; lastName: string | null; username: string | null; telegramId: string };
+  user: { firstName: string; lastName: string | null; username: string | null; telegramId: string | null };
+  /** У резидента есть приложение клуба — ответ увидит и там */
+  inApp?: boolean;
   messages: Message[];            // в списке — только последнее сообщение
   _count?: { messages: number };
   truncated?: boolean;
@@ -284,7 +286,7 @@ export default function DialogsPage() {
               ]}
             />
           </div>
-          <p className="text-[12px] text-[#999] mt-0.5">
+          <p className="text-[12px] text-[#6e6e73] mt-0.5">
             {needsCount > 0 && <span className="text-[#FF3B30] font-medium">{needsCount} ждут ответа · </span>}
             {dialogs.length} всего
           </p>
@@ -328,7 +330,7 @@ export default function DialogsPage() {
           `}>
             <div className="flex-1 overflow-y-auto divide-y divide-[#F2F2F7]">
               {filtered.length === 0 && (
-                <p className="text-[12px] text-[#C7C7CC] text-center py-12">Нет диалогов</p>
+                <p className="text-[12px] text-[#a1a1a6] text-center py-12">Нет диалогов</p>
               )}
               {filtered.map(d => {
                 const isSelected = selected?.id === d.id;
@@ -352,10 +354,10 @@ export default function DialogsPage() {
                         <span className="font-semibold text-[14px] text-[#111] truncate">
                           {d.user.firstName} {d.user.lastName}
                         </span>
-                        <span className="text-[11px] text-[#8E8E93] shrink-0 ml-2">{time}</span>
+                        <span className="text-[11px] text-[#6e6e73] shrink-0 ml-2">{time}</span>
                       </div>
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[12px] text-[#8E8E93] truncate flex-1">
+                        <span className="text-[12px] text-[#6e6e73] truncate flex-1">
                           {lastMsg ? htmlToPlain(lastMsg.text) : "Нет сообщений"}
                         </span>
                         {d.status === "needs_manager" && (
@@ -363,7 +365,7 @@ export default function DialogsPage() {
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-[#C7C7CC] shrink-0 sm:hidden" />
+                    <ChevronRight className="h-3.5 w-3.5 text-[#a1a1a6] shrink-0 sm:hidden" />
                   </button>
                 );
               })}
@@ -402,8 +404,9 @@ export default function DialogsPage() {
                       <p className="font-semibold text-[15px] text-[#111] leading-tight">
                         {selected.user.firstName} {selected.user.lastName}
                       </p>
-                      <p className="text-[11px] text-[#8E8E93]">
-                        {selected.user.username ? `@${selected.user.username}` : `ID ${selected.user.telegramId}`}
+                      <p className="text-[11px] text-[#6e6e73]">
+                        {selected.user.username ? `@${selected.user.username}` : selected.user.telegramId ? `ID ${selected.user.telegramId}` : "Без Telegram"}
+                        {selected.inApp && " · 📱 в приложении"}
                       </p>
                       <span className="inline-flex items-center text-[10px] text-[#007AFF]">Профиль резидента<ChevronRight className="h-3 w-3" /></span>
                     </div>
@@ -419,7 +422,7 @@ export default function DialogsPage() {
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
                           selected.status === "bot"
                             ? "bg-[#111] text-white hover:bg-[#333]"
-                            : "bg-[#F2F2F7] text-[#8E8E93] hover:bg-[#E5E5EA]"
+                            : "bg-[#F2F2F7] text-[#6e6e73] hover:bg-[#E5E5EA]"
                         }`}
                       >
                         <Sparkles className="h-3 w-3" />
@@ -442,14 +445,14 @@ export default function DialogsPage() {
                     {selected.status !== "closed" ? (
                       <button
                         onClick={() => updateStatus(selected.id, "closed")}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#555] hover:bg-[#E5E5EA] transition-colors"
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#3f3f44] hover:bg-[#E5E5EA] transition-colors"
                       >
                         <CheckCircle className="h-3 w-3" />Закрыть
                       </button>
                     ) : (
                       <button
                         onClick={() => updateStatus(selected.id, "bot")}
-                        className="px-2.5 py-1.5 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#555] hover:bg-[#E5E5EA] transition-colors"
+                        className="px-2.5 py-1.5 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#3f3f44] hover:bg-[#E5E5EA] transition-colors"
                       >
                         Открыть
                       </button>
@@ -460,10 +463,10 @@ export default function DialogsPage() {
                 {/* Messages */}
                 <div ref={scrollBoxRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-1" style={{ background: "#F9F9FB" }}>
                   {selected.messages.length === 0 && (
-                    <p className="text-[12px] text-[#C7C7CC] text-center py-12">Нет сообщений</p>
+                    <p className="text-[12px] text-[#a1a1a6] text-center py-12">Нет сообщений</p>
                   )}
                   {selected.truncated && (
-                    <p className="text-[11px] text-[#8E8E93] text-center pb-2">
+                    <p className="text-[11px] text-[#6e6e73] text-center pb-2">
                       Показаны последние {selected.messages.length} из {selected._count?.messages} сообщений
                     </p>
                   )}
@@ -488,7 +491,7 @@ export default function DialogsPage() {
                       {newDay && (
                         <div className="flex items-center gap-3 pt-5 pb-1 first:pt-1" aria-hidden={false}>
                           <span className="h-px flex-1 bg-[#E5E5EA]" />
-                          <span className="text-[11px] font-semibold tracking-wide text-[#8E8E93] uppercase">
+                          <span className="text-[11px] font-semibold tracking-wide text-[#6e6e73] uppercase">
                             {dayLabel(day)}
                           </span>
                           <span className="h-px flex-1 bg-[#E5E5EA]" />
@@ -499,7 +502,7 @@ export default function DialogsPage() {
                         {!isUser && (
                           <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isBot ? "bg-[#E9E9EB]" : "bg-[#007AFF]"} ${sameGroup ? "opacity-0" : ""}`}>
                             {isBot
-                              ? <Bot className="h-3.5 w-3.5 text-[#8E8E93]" />
+                              ? <Bot className="h-3.5 w-3.5 text-[#6e6e73]" />
                               : <Shield className="h-3 w-3 text-white" />}
                           </div>
                         )}
@@ -507,7 +510,7 @@ export default function DialogsPage() {
                         <div className={`flex flex-col ${isUser ? "items-end" : "items-start"} max-w-[75%]`}>
                           {/* Sender label — only first in group */}
                           {!sameGroup && !isUser && (
-                            <span className="text-[10px] text-[#8E8E93] mb-1 ml-1">
+                            <span className="text-[10px] text-[#6e6e73] mb-1 ml-1">
                               {isBot ? "AI Бот" : "Менеджер"}
                             </span>
                           )}
@@ -549,7 +552,7 @@ export default function DialogsPage() {
                           </div>
 
                           {/* Time */}
-                          <span className="text-[10px] text-[#8E8E93] mt-0.5 mx-1">{time}</span>
+                          <span className="text-[10px] text-[#6e6e73] mt-0.5 mx-1">{time}</span>
                         </div>
 
                         {isUser && (
@@ -577,12 +580,12 @@ export default function DialogsPage() {
                       {videoNoteId && <div className="mb-2 flex items-center gap-2 rounded-xl bg-[#F2F2F7] p-2">
                         <video key={videoNoteId} src={`/api/video-notes/${videoNoteId}`} controls playsInline preload="metadata" aria-label="Прикреплённый кружок" className="h-16 w-16 rounded-full object-cover bg-black shrink-0" />
                         <button type="button" disabled={sending} onClick={() => setVideoMenuOpen(true)} className="text-xs text-[#007AFF]">Кружок прикреплён · изменить</button>
-                        <button type="button" disabled={sending} onClick={() => setVideoNoteId("")} aria-label="Убрать кружок" className="ml-auto rounded-full p-1.5 hover:bg-black/5"><X className="h-4 w-4 text-[#8E8E93]" /></button>
+                        <button type="button" disabled={sending} onClick={() => setVideoNoteId("")} aria-label="Убрать кружок" className="ml-auto rounded-full p-1.5 hover:bg-black/5"><X className="h-4 w-4 text-[#6e6e73]" /></button>
                       </div>}
                       <RichText value={reply} onChange={setReply} placeholder="Сообщение" compact />
                     </div>
                     <button type="button" disabled={sending} onClick={() => setVideoMenuOpen(true)} aria-label="Выбрать видеокружок" aria-haspopup="dialog" aria-expanded={videoMenuOpen}
-                      title="Прикрепить кружок" className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 disabled:opacity-30 ${videoNoteId ? "bg-[#E5F0FF] text-[#007AFF]" : "bg-[#F2F2F7] text-[#6e6e73] hover:bg-[#E9E9EB]"}`}>
+                      title="Прикрепить кружок" className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 disabled:opacity-30 ${videoNoteId ? "bg-[#E5F0FF] text-[#007AFF]" : "bg-[#F2F2F7] text-[#545458] hover:bg-[#E9E9EB]"}`}>
                       <Video className="h-4 w-4" />
                     </button>
                     <button
@@ -598,12 +601,12 @@ export default function DialogsPage() {
                 )}
               </div>
             ) : (
-              <div className="flex-1 hidden sm:flex items-center justify-center text-[#C7C7CC]">
+              <div className="flex-1 hidden sm:flex items-center justify-center text-[#a1a1a6]">
                 <div className="text-center">
                   <div className="w-16 h-16 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
-                    <Bot className="h-8 w-8 text-[#8E8E93]" />
+                    <Bot className="h-8 w-8 text-[#6e6e73]" />
                   </div>
-                  <p className="text-[14px] font-medium text-[#8E8E93]">Выберите диалог</p>
+                  <p className="text-[14px] font-medium text-[#6e6e73]">Выберите диалог</p>
                 </div>
               </div>
             )}

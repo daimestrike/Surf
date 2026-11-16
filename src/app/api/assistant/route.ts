@@ -26,13 +26,15 @@ export async function POST(req: NextRequest) {
     .slice(-12)
     .map((t: ChatTurn) => ({ role: t.role, content: t.content.slice(0, 3000), memo: typeof t.memo === "string" ? t.memo.slice(0, 2000) : undefined }));
   const path = typeof b.path === "string" && b.path.startsWith("/") ? b.path.slice(0, 500) : "/dashboard";
+  // Автопилот включён по умолчанию; выключается переключателем в окне
+  const auto = b.auto !== false;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (obj: unknown) => { try { controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n")); } catch { /* клиент ушёл */ } };
       try {
-        const result = await runAssistant({ who, message, history, path, signal: req.signal, emit: (e: AssistantEvent) => send(e) });
+        const result = await runAssistant({ who, message, history, path, auto, signal: req.signal, emit: (e: AssistantEvent) => send(e) });
         console.log(logLine(who, message, result));
         send({ type: "done", result });
       } catch (e) {

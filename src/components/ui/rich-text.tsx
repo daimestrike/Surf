@@ -146,12 +146,12 @@ export function RichText({ value, onChange, placeholder, rows = 6, compact = fal
             title={title}
             // onMouseDown, а не onClick: иначе выделение в редакторе теряется до нажатия
             onMouseDown={e => { e.preventDefault(); runTool(cmd); }}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-[#555] hover:bg-black/8 hover:text-[#111] transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-[#3f3f44] hover:bg-black/8 hover:text-[#111] transition-colors"
           >
             <Icon className="h-3.5 w-3.5" />
           </button>
         ))}
-        {!compact && <span className="ml-auto text-[10px] text-[#bbb] pr-1">{plainLength} симв.</span>}
+        {!compact && <span className="ml-auto text-[10px] text-[#86868b] pr-1">{plainLength} симв.</span>}
       </div>
 
       <div className="relative">
@@ -179,14 +179,14 @@ export function RichText({ value, onChange, placeholder, rows = 6, compact = fal
           className={`w-full ${compact ? "rounded-xl border" : "rounded-b-xl border"} border-black/10 bg-white/80 px-3 py-2.5 text-[14px] text-[#111] leading-relaxed focus:outline-none focus:ring-2 focus:ring-black/10 overflow-y-auto whitespace-pre-wrap break-words`}
         />
         {empty && placeholder && (
-          <p className="absolute left-3 top-2.5 text-[14px] text-[#bbb] pointer-events-none whitespace-pre-wrap">
+          <p className="absolute left-3 top-2.5 text-[14px] text-[#86868b] pointer-events-none whitespace-pre-wrap">
             {placeholder}
           </p>
         )}
       </div>
 
       {!compact && (
-        <p className="text-[10px] text-[#bbb] pt-0.5">
+        <p className="text-[10px] text-[#86868b] pt-0.5">
           Выделите текст и нажмите кнопку · Ctrl+B жирный · Ctrl+I курсив · Ctrl+U подчёркнутый
         </p>
       )}
@@ -197,10 +197,10 @@ export function RichText({ value, onChange, placeholder, rows = 6, compact = fal
             <div className="flex items-center justify-between">
               <p className="font-semibold text-[14px] text-[#111]">Ссылка</p>
               <button type="button" onClick={() => setLinkOpen(false)} className="w-6 h-6 flex items-center justify-center rounded-full bg-black/5 hover:bg-black/10">
-                <X className="h-3.5 w-3.5 text-[#666]" />
+                <X className="h-3.5 w-3.5 text-[#4a4a4f]" />
               </button>
             </div>
-            <p className="text-[11px] text-[#888]">Выделенный текст станет ссылкой</p>
+            <p className="text-[11px] text-[#636366]">Выделенный текст станет ссылкой</p>
             <input
               autoFocus
               value={linkUrl}
@@ -210,7 +210,7 @@ export function RichText({ value, onChange, placeholder, rows = 6, compact = fal
               className="w-full rounded-xl border border-black/10 px-3 py-2 text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-black/10"
             />
             <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setLinkOpen(false)} className="px-3 py-1.5 rounded-xl text-[12px] text-[#555] hover:bg-black/5">Отмена</button>
+              <button type="button" onClick={() => setLinkOpen(false)} className="px-3 py-1.5 rounded-xl text-[12px] text-[#3f3f44] hover:bg-black/5">Отмена</button>
               <button type="button" onClick={applyLink} className="px-3 py-1.5 rounded-xl text-[12px] bg-[#111] text-white hover:bg-[#333]">Вставить</button>
             </div>
           </div>

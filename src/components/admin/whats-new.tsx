@@ -70,17 +70,19 @@ export function WhatsNew() {
         <div className="flex items-center gap-2 border-b border-black/[0.06] px-5 py-3.5">
           <Sparkles className="h-4 w-4 text-amber-500" />
           <p className="text-[13px] font-semibold text-[#111]">Что нового в панели</p>
-          <span className="text-[12px] text-[#aeaeb2] tabular-nums">{i + 1} из {slides.length}</span>
-          <button onClick={close} aria-label="Закрыть" className="ml-auto h-8 w-8 rounded-full bg-black/[0.05] flex items-center justify-center hover:bg-black/[0.1]"><X className="h-4 w-4 text-[#555]" /></button>
+          <span className="text-[12px] text-[#86868b] tabular-nums">{i + 1} из {slides.length}</span>
+          <button onClick={close} aria-label="Закрыть" className="ml-auto h-8 w-8 rounded-full bg-black/[0.05] flex items-center justify-center hover:bg-black/[0.1]"><X className="h-4 w-4 text-[#3f3f44]" /></button>
         </div>
 
-        <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-          {/* Скриншот — как это выглядит сейчас */}
-          <div className="bg-[#f2f2f4] p-3 sm:p-4 flex items-start justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img key={s.image} src={s.image} alt={s.title} className="w-full rounded-xl border border-black/[0.06] shadow-sm" />
-          </div>
-          <div className="p-5 sm:p-6 space-y-4">
+        <div className={cn("grid min-h-0 flex-1 overflow-y-auto", s.image && "md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]")}>
+          {/* Скриншот — как это выглядит сейчас. Без него слайд — только текст */}
+          {s.image && (
+            <div className="bg-[#f2f2f4] p-3 sm:p-4 flex items-start justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img key={s.image} src={s.image} alt={s.title} className="w-full rounded-xl border border-black/[0.06] shadow-sm" />
+            </div>
+          )}
+          <div className={cn("p-5 sm:p-6 space-y-4", !s.image && "mx-auto w-full max-w-2xl sm:py-8")}>
             <h2 className="font-heading text-[22px] font-bold leading-tight tracking-[-0.02em] text-[#111]">{s.title}</h2>
             <div className="rounded-2xl bg-amber-50/70 px-4 py-3">
               <p className="text-[10.5px] uppercase tracking-wide font-semibold text-amber-700 mb-1">Зачем</p>

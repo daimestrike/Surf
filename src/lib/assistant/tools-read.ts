@@ -15,6 +15,8 @@ import { COLUMNS, leadColumn, userColumn, stageLabel } from "@/lib/pipeline";
 import { membershipLabel } from "@/lib/membership";
 import { formatMsk, mskParts, mskToUtc } from "@/lib/msk";
 import { pageByKey } from "./pages";
+import { parsePeriod } from "@/lib/attendance-report";
+import { attendanceWithChange } from "@/lib/attendance-data";
 import { read, type ReadTool, type Who } from "./types";
 
 const name = (u: { firstName: string; lastName?: string | null }) => `${u.firstName} ${u.lastName ?? ""}`.trim();
@@ -378,4 +380,36 @@ const numbers = read({
   },
 });
 
-export const READ_TOOLS = [search, getPerson, today, listTasks, getTask, listEvents, getEvent, staff, options, pipeline, expiring, dialogs, numbers] as unknown as ReadTool[];
+const attendance = read({
+  name: "attendance_report", sections: ["analytics", "events", "dashboard"],
+  about: "Посещаемость мероприятий за любой период до года (месяц, квартал, весь 2026): посещения резидентов и гостей, без записи, охват клуба, неактивные, средние, конверсия, топ-5 резидентов, форматы, отмены и переносы, изменение к прошлому периоду",
+  args: `{ "from": "2026-01-01", "to": "2026-11-30" }`,
+  schema: z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+  deny: (who: Who) => (who.superAdmin || who.analytics ? null : "Аналитику видят супер-админ и те, кому он её открыл"),
+  async run({ from, to }) {
+    const period = parsePeriod(from, to);
+    if ("error" in period) return { error: period.error };
+    const r = await attendanceWithChange(period);
+    // Таблицу по мероприятиям ужимаем: на год их сотни, а ассистенту нужны итоги
+    return {
+      period: `${r.from} — ${r.to}`,
+      held: r.held, notMarked: r.held - r.marked, upcoming: r.upcoming,
+      residentVisits: r.residentVisits, guestVisits: r.guestVisits, walkIns: r.walkIns, totalVisits: r.totalVisits,
+      avgResidentsPerEvent: r.avgResidents, avgAllPerEvent: r.avgAll, conversionPct: r.conversion,
+      uniqueResidents: r.uniqueResidents, residentsInClub: r.residentsTotal, coveragePct: r.coverage,
+      inactiveResidents: r.inactive, inactiveSample: r.inactiveList.slice(0, 15).map(x => x.name),
+      avgVisitsPerActiveResident: r.avgActivity,
+      top5: r.topResidents.map(t => `${t.name} — ${t.visits}`),
+      mostVisited: r.mostVisited ? `${r.mostVisited.title} (${r.mostVisited.date.slice(0, 10)}) — ${r.mostVisited.total}` : null,
+      formats: r.formats.map(f => `${f.name}: ${f.visits} посещений, ${f.events} мер., ~${f.avg}`),
+      cancelled: r.cancelled.map(c => `${c.title} ${c.date.slice(0, 10)}${c.note ? ` — ${c.note}` : ""}`),
+      postponed: r.postponed.map(p => `${p.title}: ${p.from?.slice(0, 10) ?? "?"} → ${p.to.slice(0, 10)}`),
+      previousPeriod: r.previous ? `${r.previous.from} — ${r.previous.to}` : null,
+      visitsChangePct: r.visitsChange, coverageChangePp: r.coverageChange,
+      byEvent: r.rows.slice(0, 40).map(x => `${x.date.slice(0, 10)} ${x.title}: резиденты ${x.residentsCame}/${x.residentsRegistered}, гости ${x.guestsCame}/${x.guestsRegistered}, без записи ${x.walkIns}${x.marked ? "" : " (не отмечено)"}`),
+      more: `${pageByKey("analytics")?.href ?? "/analytics"}?tab=events`,
+    };
+  },
+});
+
+export const READ_TOOLS = [search, getPerson, today, listTasks, getTask, listEvents, getEvent, staff, options, pipeline, expiring, dialogs, numbers, attendance] as unknown as ReadTool[];

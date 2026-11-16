@@ -1,6 +1,7 @@
 import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { usesApp } from "@/lib/mobile/presence";
 
 /** Сколько последних сообщений показываем в переписке */
 const MESSAGE_LIMIT = 300;
@@ -30,5 +31,6 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     // В БД брали последние N с конца — возвращаем в хронологическом порядке
     messages: dialog.messages.reverse(),
     truncated: dialog._count.messages > MESSAGE_LIMIT,
+    inApp: await usesApp(dialog.userId),
   });
 }
