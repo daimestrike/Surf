@@ -4,6 +4,7 @@ import { moveLead } from "../lib/pipeline";
 import { formatUntil } from "../lib/membership";
 import { getManagerChatId } from "../lib/notify-manager";
 import type { BotRuntime, ManagerKeyboard } from "./types";
+import { staffByTelegram } from "./staff";
 
 /**
  * «Принять в клуб» прямо из уведомления о заявке.
@@ -30,17 +31,6 @@ export const leadDecisionKeyboard = (leadId: string): ManagerKeyboard => ({
 
 const priceLabel = (t: { price: number; period: string }) =>
   `${t.price.toLocaleString("ru-RU")} ₽${t.period ? " " + t.period : ""}`;
-
-/** Кто нажал: имя сотрудника из панели, если его Telegram привязан к карточке сотрудника */
-async function deciderName(telegramId: string): Promise<string> {
-  const staff = await prisma.user.findUnique({ where: { telegramId }, select: { id: true, firstName: true, lastName: true } });
-  if (staff) {
-    const admin = await prisma.admin.findUnique({ where: { staffUserId: staff.id }, select: { name: true } });
-    const name = admin?.name || `${staff.firstName} ${staff.lastName ?? ""}`.trim();
-    return `${name} (Telegram)`;
-  }
-  return "Менеджер (Telegram)";
-}
 
 /** Дописать итог к уведомлению и убрать кнопки — иначе заявка выглядит нерешённой */
 async function finish(ctx: Context, note: string) {
@@ -105,7 +95,7 @@ export function registerLeadDecisions(rt: BotRuntime) {
     if (!noPayment && !tariff) { await answer(ctx, "Тариф не выбран — примите без оплаты или в панели"); return; }
 
     const res = await moveLead(leadId, "paid", {
-      adminName: await deciderName(from),
+      adminName: (await staffByTelegram(from)).name,
       noPayment,
       note: noPayment ? "Принят без оплаты из Telegram" : "Принят из Telegram",
     });
