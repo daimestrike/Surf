@@ -2,7 +2,8 @@ import { sendVideoNote } from "../lib/video-notes";
 import cron from "node-cron";
 import http from "http";
 import { runScheduledBroadcasts, recoverStuckBroadcasts } from "@/lib/broadcast-engine";
-import { buildMembershipDigest } from "@/lib/membership-digest";
+import { buildMembershipDigestWithActions } from "@/lib/membership-digest";
+import { renewalKeyboard } from "./renewals";
 import {
   finishOnboarding, sendResidentTasks, sendTaskDigest, sendPaymentReminders,
   sendGroupMeetingReminders, sendMeetingReminders, sendEventReminders,
@@ -348,9 +349,10 @@ function startScheduler() {
       try {
         const club = primary();
         if (!club) return;
-        const text = await buildMembershipDigest();
-        if (!text) return; // продлевать некого — не будим менеджера пустой сводкой
-        await notifyManager(club.bot, club.cfg, text);
+        const digest = await buildMembershipDigestWithActions();
+        if (!digest) return; // продлевать некого — не будим менеджера пустой сводкой
+        // Под сводкой — «🔔 напомнить» и «✅ продлено» по каждому, кого реально продлевают
+        await notifyManager(club.bot, club.cfg, digest.text, undefined, renewalKeyboard(digest.actions));
       } catch (e) {
         console.error("Membership digest error:", (e as Error).message);
       }

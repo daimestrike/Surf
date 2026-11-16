@@ -8,6 +8,7 @@ import { photoSource } from "../lib/uploads";
 import {
   loadScreens, loadPeople, parseButtons, optionsFor, ROLES, CITIES, REQUESTS, labelOf,
 } from "../lib/presale-content";
+import { leadDecisionKeyboard } from "./lead-decisions";
 import type { BotRuntime } from "./types";
 
 /**
@@ -430,8 +431,8 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
     if (l.city) parts.push(`Город: ${esc(labelOf(CITIES, l.city))}`);
     if (l.request) parts.push(`Запрос: <b>${esc(labelOf(REQUESTS, l.request))}</b>`);
     if (l.source) parts.push(`Источник: <code>${esc(l.source)}</code>`);
-    parts.push(``, `Заявка в панели, раздел «Продажи».`);
-    await notifyManager(parts.join("\n"));
+    parts.push(``, `Принять можно кнопкой ниже или в панели, раздел «Продажи».`);
+    await notifyManager(parts.join("\n"), undefined, leadDecisionKeyboard(l.id));
   }
 
   return { start, notifyInvite, handlePhone };

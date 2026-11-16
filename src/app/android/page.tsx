@@ -14,6 +14,9 @@ const montserrat = Montserrat({ subsets: ["latin", "cyrillic"], weight: ["500", 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  // Превью ссылки в мессенджере берёт иконку по полному адресу — без базы
+  // Next подставлял localhost
+  metadataBase: new URL(process.env.MOBILE_PUBLIC_URL || process.env.PUBLIC_URL || "https://surf.bau4you.co"),
   title: "Приложение клуба «Квантум» для Android",
   description: "Мероприятия, знакомства и визитка резидента — в приложении бизнес-клуба «Квантум».",
   robots: { index: false, follow: false },

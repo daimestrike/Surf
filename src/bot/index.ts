@@ -5,8 +5,10 @@ import { Agent } from "https";
 import { registerClub } from "./club";
 import { registerSales } from "./sales";
 import { registerCatcher } from "./catcher";
+import { registerRenewals } from "./renewals";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
-import type { BotConfig, BotRuntime } from "./types";
+import type { BotConfig, BotRuntime, ManagerKeyboard } from "./types";
+import { fitTelegramHtml, splitTelegramHtml } from "../lib/tg-html";
 
 /**
  * Сборка бота из его настроек.
@@ -58,6 +60,9 @@ export function createBot(cfg: BotConfig): Telegraf {
 
   // Ловец — первым: он только смотрит и всегда передаёт сообщение дальше
   if (cfg.modules.includes("catcher")) registerCatcher(rt);
+  // Кнопки продлений под утренней сводкой — раньше проверки доступа клуба:
+  // нажимает менеджер, и его нажатие не должно уйти в сценарий «незнакомца»
+  if (cfg.modules.includes("club")) registerRenewals(rt);
   if (cfg.modules.includes("club")) registerClub(rt);
   if (cfg.modules.includes("sales")) registerSales(rt);
 
@@ -74,7 +79,7 @@ export async function notifyManager(
   cfg: BotConfig,
   text: string,
   file?: { fileId: string; kind: "photo" | "document"; caption?: string },
-  keyboard?: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }
+  keyboard?: ManagerKeyboard
 ): Promise<boolean> {
   const chatId = await getManagerChatId(cfg.id);
   if (!chatId) {
@@ -84,12 +89,27 @@ export async function notifyManager(
     return false;
   }
 
+  // Длинное Telegram не примет совсем — «message is too long», и менеджер не
+  // получал, например, утреннюю сводку о продлениях. Делим по строкам на
+  // несколько сообщений; если честно разрезать нельзя — обрезаем с пометкой
+  const split = splitTelegramHtml(text);
+  const fit = split ? null : fitTelegramHtml(text, "полностью — в панели");
+  const parts = split ?? [fit!.text];
+  const html = !fit || fit.html;
+  let sentParts = 0;
+
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      await bot.telegram.sendMessage(chatId, text, {
-        parse_mode: "HTML",
-        ...(keyboard ? { reply_markup: keyboard } : {}),
-      });
+      // При повторе не дублируем уже ушедшие части
+      for (let i = sentParts; i < parts.length; i++) {
+        const last = i === parts.length - 1;
+        await bot.telegram.sendMessage(chatId, parts[i], {
+          ...(html ? { parse_mode: "HTML" as const } : {}),
+          // Кнопки — под последней частью: там итог, к которому они относятся
+          ...(keyboard && last ? { reply_markup: keyboard } : {}),
+        });
+        sentParts = i + 1;
+      }
       if (file) {
         const opts = file.caption ? { caption: file.caption } : {};
         if (file.kind === "photo") await bot.telegram.sendPhoto(chatId, file.fileId, opts);

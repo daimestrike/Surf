@@ -54,7 +54,9 @@ export function QuickActions({ expiredCount }: { expiredCount: number }) {
   ];
 
   return (
-    <div className="surface p-2.5 flex flex-col md:flex-row gap-2">
+    // relative z-20: у .surface есть backdrop-filter — каждая карточка свой слой,
+    // и без этого выдача поиска уходила под карточки ниже («Входящие», «Задачи»)
+    <div className="surface relative z-20 p-2.5 flex flex-col md:flex-row gap-2">
       <div className="relative flex-1 min-w-0">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
         <input
