@@ -10,7 +10,7 @@ import { isHttpUrl } from "./user-input";
  */
 
 /** Виды хранимых файлов — каждому свой подкаталог */
-export type UploadKind = "payments" | "proofs" | "dialogs" | "video-notes" | "documents" | "tasks" | "avatars";
+export type UploadKind = "payments" | "proofs" | "dialogs" | "video-notes" | "documents" | "tasks" | "avatars" | "app";
 
 /** Договоры и счета: PDF, DOCX, картинки */
 export const ALLOWED_DOCUMENT_TYPES: Record<string, string> = {

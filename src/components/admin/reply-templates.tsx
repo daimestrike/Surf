@@ -12,7 +12,7 @@ import { fillTemplate, TEMPLATE_VARS, DEFAULT_TEMPLATES, type TemplateContext } 
 import { cn } from "@/lib/utils";
 
 export interface ReplyTemplate { id: string; title: string; text: string; uses: number }
-type Ctx = Pick<TemplateContext, "manager" | "nextEvent">;
+type Ctx = Pick<TemplateContext, "manager" | "nextEvent" | "appUrl">;
 
 /** Шаблоны и подстановки — общие для диалогов и поздравлений */
 export function useReplyTemplates() {

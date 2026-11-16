@@ -11,6 +11,7 @@ import { SectionContent } from "@/components/admin/section-content";
 import { Assistant } from "@/components/admin/assistant/assistant";
 import { FeedbackHost } from "@/components/ui/feedback";
 import { CommandPalette } from "@/components/admin/command-palette";
+import { AppShare } from "@/components/admin/app-share";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -34,6 +35,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                   <Assistant />
                   {/* Поиск Ctrl+K — тоже внутри: резидента и заявку открывает боковой карточкой */}
                   <CommandPalette />
+                  <AppShare />
                 </CardProvider>
               </main>
             </div>

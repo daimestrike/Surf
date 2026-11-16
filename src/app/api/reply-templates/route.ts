@@ -4,9 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
 import { DEFAULT_TEMPLATES } from "@/lib/reply-templates";
 import { formatMsk } from "@/lib/msk";
+import { publicBase } from "@/lib/mobile/card";
+import { ANDROID_PAGE } from "@/lib/android-app";
 
 /** Шаблоны и то, что в них подставляется: имя менеджера и ближайшее мероприятие */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const denied = await denyUnlessSection("dialogs");
   if (denied) return denied;
   const session = (await getSession())!;
@@ -26,6 +28,7 @@ export async function GET() {
       // Первое слово: «Ангелина», а не «Ангелина Смолянова» — так пишут в чате
       manager: (admin?.name ?? "").trim().split(/\s+/)[0] || "",
       nextEvent: next ? `«${next.title}» ${when}` : "",
+      appUrl: `${publicBase(req)}${ANDROID_PAGE}`,
     },
   });
 }

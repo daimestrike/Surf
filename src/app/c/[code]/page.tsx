@@ -82,6 +82,9 @@ export default async function CardPage({ params }: Props) {
         <p className="mt-4 text-center text-xs text-white/40">
           В приложении клуба визитку можно сохранить в знакомые — там же появятся контакты.
         </p>
+        <a href="/android" className="mt-2 block text-center text-xs text-white/60 underline underline-offset-2">
+          Нет приложения? Скачать для Android
+        </a>
       </div>
     </main>
   );

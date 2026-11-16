@@ -109,13 +109,16 @@ test("шаблоны ответов: готовый набор, контекст
   const list = await import("../src/app/api/reply-templates/route");
   const one = await import("../src/app/api/reply-templates/[id]/route");
   const added = await (await invoke(request("/api/reply-templates", eventsOnlyToken, "POST", { defaults: true }), list.POST)).json();
-  assert.equal(added.added, 6);
+  assert.equal(added.added, 7);
   // Повторно не дублирует
   assert.equal((await (await invoke(request("/api/reply-templates", eventsOnlyToken, "POST", { defaults: true }), list.POST)).json()).added, 0);
 
   let data = await (await invoke(request("/api/reply-templates", rootToken), list.GET)).json();
   assert.equal(data.context.manager, "Ангелина");
   assert.match(data.context.nextEvent, /^«Иванов день — завтрак» \d+ \S+ в \d\d:\d\d$/);
+  assert.match(data.context.appUrl, /^https?:\/\/[^/]+\/android$/);
+  const app = data.templates.find((t: { title: string }) => t.title === "Приложение клуба");
+  assert.match(fillTemplate(app.text, { firstName: "Ирина", appUrl: data.context.appUrl }), /^Ирина, у клуба есть приложение[\s\S]*Скачать: https?:\/\/\S+\/android/);
 
   const thanks = data.templates.find((t: { title: string }) => t.title === "Спасибо");
   await invoke(request(`/api/reply-templates/${thanks.id}`, rootToken, "PATCH", { used: true }), r => one.PATCH(r, { params: Promise.resolve({ id: thanks.id }) }));

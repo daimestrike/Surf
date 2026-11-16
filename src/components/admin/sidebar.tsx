@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug, Search } from "lucide-react";
-import { openSearch, searchShortcut } from "@/components/admin/search-events";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug, Search, Smartphone } from "lucide-react";
+import { openSearch, searchShortcut, openAppShare } from "@/components/admin/search-events";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
@@ -287,6 +287,18 @@ export function Sidebar() {
         >
           <Sparkles className="h-[17px] w-[17px] flex-shrink-0" />
           {!collapsed && <span className="text-[13px] font-medium">Что нового</span>}
+        </button>
+        {/* Ссылка и файл приложения — отправить резиденту */}
+        <button
+          onClick={openAppShare}
+          title={collapsed ? "Приложение для Android" : undefined}
+          className={cn(
+            "flex items-center rounded-[10px] w-full text-[#636366] hover:bg-black/[0.06] hover:text-[#111] transition-all duration-150",
+            collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 gap-2.5 px-2.5"
+          )}
+        >
+          <Smartphone className="h-[17px] w-[17px] flex-shrink-0" />
+          {!collapsed && <span className="text-[13px] font-medium">Приложение</span>}
         </button>
         <ThemePicker collapsed={collapsed} />
         <button
