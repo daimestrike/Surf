@@ -28,12 +28,14 @@ export async function buildMembershipDigest(now: Date = new Date()): Promise<str
   });
   if (users.length === 0) return null;
 
+  // Сводка уходит с разметкой HTML: имя «<Компания>» иначе ломало бы всё сообщение
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const line = (u: (typeof users)[number]) => {
-    const name = `${u.firstName} ${u.lastName ?? ""}`.trim();
-    const contact = u.phone ?? (u.username ? `@${u.username}` : "");
+    const name = esc(`${u.firstName} ${u.lastName ?? ""}`.trim());
+    const contact = esc(u.phone ?? (u.username ? `@${u.username}` : ""));
     const left = daysLeft(u.paidUntil!, now);
     const when = left < 0 ? `просрочено на ${days(left)}` : left === 0 ? "сегодня" : left === 1 ? "завтра" : `через ${days(left)}`;
-    return `— ${name}${contact ? ` · ${contact}` : ""}\n   до ${formatUntil(u.paidUntil!)} · ${when}${u.tariff ? ` · ${u.tariff.title}` : ""}`;
+    return `— ${name}${contact ? ` · ${contact}` : ""}\n   до ${formatUntil(u.paidUntil!)} · ${when}${u.tariff ? ` · ${esc(u.tariff.title)}` : ""}`;
   };
 
   const expired = users.filter((u) => daysLeft(u.paidUntil!, now) < 0);

@@ -147,6 +147,8 @@ export interface MoveOptions {
   meetingAt?: Date | null;
   /** Для left — когда человек вышел на самом деле. Можно задним числом; нет — сегодня */
   leftAt?: Date;
+  /** Для paid — принять в клуб без оплаты: срок членства и платёж не записываем */
+  noPayment?: boolean;
 }
 
 export interface MoveResult {
@@ -308,7 +310,7 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
       });
 
   let membershipUntil: Date | null = null;
-  const paidMonths = lead.tariff?.months ?? 0;
+  const paidMonths = opts.noPayment ? 0 : lead.tariff?.months ?? 0;
   if (paidMonths > 0) {
     const until = extendedUntil(user.paidUntil, paidMonths);
     await prisma.user.update({ where: { id: user.id }, data: { paidUntil: until, tariffId: lead.tariffId } });
@@ -344,7 +346,7 @@ export async function admitLead(lead: LeadWithTariff, opts: MoveOptions): Promis
   } else {
     const r = await sendToTelegram(
       lead.telegramId,
-      `🎉 <b>Оплата подтверждена!</b>\n\n` +
+      (opts.noPayment ? `🎉 <b>Вы приняты в клуб!</b>\n\n` : `🎉 <b>Оплата подтверждена!</b>\n\n`) +
       `Добро пожаловать в «Квантум», ${esc(lead.firstName)}.\n\n` +
       (membershipUntil ? `Членство активно до <b>${formatUntil(membershipUntil)}</b>.\n\n` : "") +
       `Вход в клуб — здесь: https://t.me/${club.username}\nНажмите «Старт», и бот сразу вас узнает.`,

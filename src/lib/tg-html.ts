@@ -125,6 +125,55 @@ export function htmlToPlain(input: string): string {
     .trim();
 }
 
+/** Лимит Telegram на текст сообщения — 4096 символов, берём с запасом */
+export const TG_TEXT_LIMIT = 4000;
+
+/**
+ * Длинное HTML-сообщение — в то, что Telegram примет. Резать HTML посередине
+ * нельзя (оборванный тег — «can't parse entities»), поэтому длинное уходит
+ * простым текстом, обрезанным с пометкой. Короткое — как есть.
+ */
+export function fitTelegramHtml(html: string, note = "сообщение обрезано"): { text: string; html: boolean } {
+  if (html.length <= TG_TEXT_LIMIT) return { text: html, html: true };
+  const plain = htmlToPlain(html);
+  const tail = `\n\n… (${note})`;
+  return { text: plain.length <= TG_TEXT_LIMIT ? plain : plain.slice(0, TG_TEXT_LIMIT - tail.length).trimEnd() + tail, html: false };
+}
+
+/** Все теги Telegram-HTML в куске закрыты — его можно отправить отдельным сообщением */
+function balanced(chunk: string): boolean {
+  const stack: string[] = [];
+  for (const m of chunk.matchAll(/<\s*(\/?)\s*([a-z-]+)[^>]*>/gi)) {
+    const [, close, tag] = m;
+    const name = tag.toLowerCase();
+    if (name === "br") continue;
+    if (!close) stack.push(name);
+    else if (stack.pop() !== name) return false;
+  }
+  return stack.length === 0;
+}
+
+/**
+ * Длинное HTML-сообщение — несколькими сообщениями по границам строк, чтобы
+ * ничего не потерять (сводка о продлениях со списком в полсотни человек).
+ * null — разрезать честно нельзя (тег тянется через строки или одна строка
+ * сама длиннее лимита); тогда остаётся fitTelegramHtml.
+ */
+export function splitTelegramHtml(html: string, limit = TG_TEXT_LIMIT): string[] | null {
+  if (html.length <= limit) return [html];
+  const chunks: string[] = [];
+  let current = "";
+  for (const line of html.split("\n")) {
+    if (line.length > limit) return null;
+    const next = current ? `${current}\n${line}` : line;
+    if (next.length > limit) { chunks.push(current); current = line; }
+    else current = next;
+  }
+  if (current) chunks.push(current);
+  const parts = chunks.map(c => c.trim()).filter(Boolean);
+  return parts.every(balanced) ? parts : null;
+}
+
 /** Есть ли в сообщении хоть что-то, кроме разметки и пробелов */
 export function isEmptyHtml(input: string): boolean {
   return htmlToPlain(input).replace(/\s+/g, "") === "";

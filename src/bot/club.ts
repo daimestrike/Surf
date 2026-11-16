@@ -379,7 +379,7 @@ export function registerClub(rt: BotRuntime) {
    * Саму заявку закрывает общая с панелью функция: разъехавшиеся копии этой
    * логики стоили бы человеку либо второй карточки, либо входа в клуб.
    */
-  bot.action(/^jr:(ok|no):(.+)$/, async (ctx) => {
+  bot.action(/^jr:(ok|no|skip):(.+)$/, async (ctx) => {
     const decision = ctx.match[1];
     const requestId = ctx.match[2];
 
@@ -401,6 +401,15 @@ export function registerClub(rt: BotRuntime) {
     if (request.status !== "new") {
       try { await ctx.answerCbQuery(request.status === "approved" ? "Уже впустили" : "Уже отклонили"); } catch { /* не беда */ }
       await finish(ctx, request.status === "approved" ? "✅ Впустили" : "✖️ Отклонили");
+      return;
+    }
+
+    // «Не сейчас» про человека из чата: заявку убираем, а не отклоняем — если
+    // он потом сам напишет боту, заявка придёт заново, как от любого другого
+    if (decision === "skip") {
+      await prisma.joinRequest.delete({ where: { id: requestId } }).catch(() => {});
+      try { await ctx.answerCbQuery("Оставили как есть"); } catch { /* не беда */ }
+      await finish(ctx, "Не принимаем — остаётся участником чата");
       return;
     }
 
@@ -455,6 +464,12 @@ export function registerClub(rt: BotRuntime) {
         await upsertGroupMember(chatId, msg.forward_from);
       }
     }
+
+    // Служебное событие лички — человек заблокировал бота или снова открыл его.
+    // Это не сообщение: отвечать на него нельзя (после блокировки Telegram
+    // вернёт 403), а приветствие незнакомцу отправляло менеджеру «заявку на
+    // доступ» от человека, который бота только что заблокировал
+    if (isPrivate(ctx) && ctx.updateType === "my_chat_member") return next();
 
     if (isPrivate(ctx)) {
       const telegramId = String(ctx.from.id);
@@ -563,8 +578,37 @@ export function registerClub(rt: BotRuntime) {
     for (const member of ctx.message.new_chat_members) {
       if (member.is_bot) continue;
       await upsertGroupMember(chatId, member);
+      await notifyChatNewcomer(member, "title" in ctx.chat ? ctx.chat.title : "");
     }
   });
+
+  /**
+   * В чат клуба вошёл человек, которого нет среди резидентов, — менеджеру в
+   * личку, с кнопкой «Принять в клуб». Пишем один раз на человека: заявка на
+   * доступ уже есть — значит, менеджер про него знает. Решает менеджер: бот
+   * сам никого не принимает и в группу ничего не пишет
+   */
+  async function notifyChatNewcomer(member: NonNullable<Context["from"]>, chatTitle: string) {
+    const telegramId = String(member.id);
+    if (await prisma.user.findUnique({ where: { telegramId }, select: { id: true } })) return;
+    if (await prisma.joinRequest.findUnique({ where: { telegramId }, select: { id: true } })) return;
+    const request = await upsertJoinRequest(member);
+    const name = `${member.first_name}${member.last_name ? " " + member.last_name : ""}`;
+    await notifyManager(
+      `👋 <b>Новый человек в чате клуба</b>\n\n` +
+      `👤 <b>${esc(name)}</b>${member.username ? ` @${esc(member.username)}` : ""}\n` +
+      `🆔 TG: <code>${telegramId}</code>\n` +
+      (chatTitle ? `💬 ${esc(chatTitle)}\n` : "") +
+      `\nЕго нет среди резидентов. Принять в клуб?`,
+      undefined,
+      {
+        inline_keyboard: [[
+          { text: "✅ Принять в клуб", callback_data: `jr:ok:${request.id}` },
+          { text: "Не сейчас", callback_data: `jr:skip:${request.id}` },
+        ]],
+      }
+    );
+  }
 
   // ─── Участник покинул группу ──────────────────────────────────────────────────
 

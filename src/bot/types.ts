@@ -50,6 +50,9 @@ export interface BotConfig {
  * действия. Модуль не создаёт бота и не лезет в окружение — всё приходит сюда,
  * поэтому один и тот же код работает для любого числа ботов в процессе.
  */
+/** Кнопки под уведомлением менеджеру: действие в боте или ссылка */
+export type ManagerKeyboard = { inline_keyboard: Array<Array<{ text: string; callback_data: string } | { text: string; url: string }>> };
+
 export interface BotRuntime {
   bot: Telegraf;
   cfg: BotConfig;
@@ -58,6 +61,6 @@ export interface BotRuntime {
     text: string,
     file?: { fileId: string; kind: "photo" | "document"; caption?: string },
     /** Кнопки под уведомлением: решение принимается прямо в Telegram */
-    keyboard?: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> }
+    keyboard?: ManagerKeyboard
   ) => Promise<boolean>;
 }

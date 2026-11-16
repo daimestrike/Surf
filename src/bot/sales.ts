@@ -7,6 +7,7 @@ import { phoneDigits } from "../lib/invite";
 import { htmlToPlain } from "../lib/tg-html";
 import { photoSource } from "../lib/uploads";
 import { registerPresale } from "./presale";
+import { registerLeadDecisions, leadDecisionKeyboard } from "./lead-decisions";
 import type { BotRuntime } from "./types";
 
 /**
@@ -41,6 +42,8 @@ const keepOrSet = (current: string, wanted: string) => (MANAGER_STAGES.has(curre
 
 export function registerSales(rt: BotRuntime) {
   const { bot, cfg, notifyManager } = rt;
+  // «Принять в клуб» под уведомлениями о заявках
+  registerLeadDecisions(rt);
 
   const isPrivate = (ctx: Context) => ctx.chat?.type === "private";
 
@@ -279,7 +282,9 @@ export function registerSales(rt: BotRuntime) {
       `👤 <b>${esc(leadName(updated))}</b>${updated.username ? ` @${esc(updated.username)}` : ""}\n` +
       `📱 <code>${esc(updated.phone ?? "")}</code>\n` +
       (tariff ? `💳 ${esc(tariff.title)} — ${esc(priceLabel(tariff))}\n` : "") +
-      `\nЗаявка в панели, раздел «Продажи».`
+      `\nПринять можно кнопкой ниже или в панели, раздел «Продажи».`,
+      undefined,
+      leadDecisionKeyboard(updated.id)
     );
   });
 
@@ -373,8 +378,9 @@ export function registerSales(rt: BotRuntime) {
       `📱 <code>${esc(updated.phone ?? "не указан")}</code>\n` +
       (tariff ? `💳 ${esc(tariff.title)} — ${esc(priceLabel(tariff))}\n` : "") +
       (fileName ? `📎 ${esc(fileName)}\n` : "") +
-      `\nПодтвердить — в панели, раздел «Продажи».`,
-      { fileId, kind }
+      `\nЧек — следующим сообщением. Принять можно кнопкой ниже или в панели, раздел «Продажи».`,
+      { fileId, kind },
+      leadDecisionKeyboard(updated.id)
     );
   }
 
