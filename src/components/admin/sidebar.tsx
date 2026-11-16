@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug, Search } from "lucide-react";
+import { openSearch, searchShortcut } from "@/components/admin/search-events";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ThemePicker } from "@/components/admin/theme-picker";
@@ -55,6 +56,17 @@ const nav = [
 
 type NavItem = { href: string; label: string; icon: React.ElementType };
 const isItem = (n: (typeof nav)[number]): n is NavItem => "href" in n;
+
+/** Иконка раздела по адресу — та же, что в меню: заголовок страницы и пункт меню всегда совпадают */
+export function navItemFor(path: string): NavItem | undefined {
+  return nav.filter(isItem).filter(n => path === n.href || path.startsWith(n.href + "/")).sort((x, y) => y.href.length - x.href.length)[0];
+}
+
+/** Разделы, доступные сотруднику, одним списком — для поиска (Ctrl+K) */
+export function useNavItems(): NavItem[] {
+  const { role, sections } = useSectionAccess();
+  return useMemo(() => visibleNav(role, sections).filter(isItem), [role, sections]);
+}
 
 /** Пункты меню, доступные этому сотруднику. Аналитику открывает супер-админ */
 function visibleNav(role: string, sections: SectionKey[]) {
@@ -205,6 +217,25 @@ export function Sidebar() {
         )}
       </Link>
 
+      {/* Поиск по всей панели: люди, заявки, мероприятия, задачи, разделы */}
+      <div className={cn("pt-2", collapsed ? "px-1.5" : "px-2")}>
+        <button
+          type="button"
+          onClick={openSearch}
+          title={collapsed ? `Поиск (${searchShortcut()})` : undefined}
+          className={cn(
+            "flex items-center rounded-[10px] text-[#545458] bg-black/[0.04] hover:bg-black/[0.07] hover:text-[#111] transition-colors",
+            collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 w-full gap-2.5 px-2.5",
+          )}
+        >
+          <Search className="h-[16px] w-[16px] flex-shrink-0" />
+          {!collapsed && <>
+            <span className="text-[13px] flex-1 text-left">Поиск</span>
+            <kbd className="rounded-md border border-black/10 bg-white/70 px-1.5 py-px font-sans text-[10px] text-[#6e6e73]">{searchShortcut()}</kbd>
+          </>}
+        </button>
+      </div>
+
       {/* Nav */}
       <nav className={cn("flex-1 py-2 overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
         {groups.map((g, gi) => {
@@ -301,6 +332,9 @@ export function MobileTopBar() {
           </div>
           <span className="font-heading font-bold text-[15px] text-[#111] truncate">Квантум</span>
         </Link>
+        <button onClick={() => { setOpen(false); openSearch(); }} aria-label="Поиск" className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/[0.06] transition-colors shrink-0">
+          <Search className="h-[18px] w-[18px] text-[#111]" />
+        </button>
         <button onClick={() => setOpen(o => !o)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/[0.06] transition-colors shrink-0">
           {open ? <X className="h-5 w-5 text-[#111]" /> : <Menu className="h-5 w-5 text-[#111]" />}
         </button>

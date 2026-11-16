@@ -13,6 +13,8 @@ import { CardLink } from "@/components/admin/pipeline/card-provider";
 import { formatMsk, parseMskInput as parseMsk, toMskInputValue } from "@/lib/msk";
 import { mastermindMoney as rub, mastermindStats, formatPeriod, meetingEnd, isOngoing, type MastermindData, type MastermindGroupView,
   type MastermindMeetingView, type MastermindRegistrationView } from "@/lib/mastermind-view";
+import { ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 type Action = (url: string, method: string, body: unknown) => Promise<void>;
 const selectClass = "w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13px]";
@@ -126,7 +128,7 @@ function Statistics({ meetings }: { meetings: MastermindMeetingView[] }) {
         { label: "Получено", value: rub(stats.paidMinor), detail: `Выставлено ${rub(stats.invoicedMinor)}` },
         { label: "Остаток по счетам", value: rub(stats.debtMinor), detail: `${stats.withoutInvoice} участников без счета` },
         { label: "Посещаемость", value: attendance ? `${Math.round(stats.attended / attendance * 100)}%` : "—", detail: `Пришли ${stats.attended} · не пришли ${stats.absent} · без отметки ${stats.unmarked}` },
-      ].map(item => <div key={item.label} className={`${boxClass} p-4`}><p className="text-[12px] text-[#545458]">{item.label}</p><p className="text-[23px] font-semibold mt-1">{item.value}</p><p className="text-[11px] text-[#545458] mt-1">{item.detail}</p></div>)}
+      ].map(item => <div key={item.label} className={`${boxClass} p-4`}><p className="text-[12px] text-[#545458]">{item.label}</p><p className="text-[22px] font-semibold mt-1">{item.value}</p><p className="text-[11px] text-[#545458] mt-1">{item.detail}</p></div>)}
     </div>
     <div className={`${boxClass} overflow-x-auto`}><table className="w-full text-[13px] text-left"><thead className="bg-black/[0.025] text-[#545458]"><tr>{["Группа", "Встречи", "Участия", "Выставлено", "Получено", "Остаток", "Пришли"].map(label => <th key={label} className="p-3 font-medium whitespace-nowrap">{label}</th>)}</tr></thead><tbody>
       {byGroup.map(({ group, stats: s }) => <tr key={group.id} className="border-t border-black/[0.05]"><td className="p-3 min-w-48 font-medium break-words">{group.name}</td><td className="p-3">{s.meetings}</td><td className="p-3">{s.participants}</td><td className="p-3 whitespace-nowrap">{rub(s.invoicedMinor)}</td><td className="p-3 whitespace-nowrap">{rub(s.paidMinor)}</td><td className="p-3 whitespace-nowrap">{rub(s.debtMinor)}</td><td className="p-3">{s.attended}</td></tr>)}
@@ -155,7 +157,7 @@ function DateChip({ m }: { m: MastermindMeetingView }) {
   const day = d.toLocaleDateString("ru-RU", { day: "numeric", timeZone: "Europe/Moscow" });
   const month = d.toLocaleDateString("ru-RU", { month: "short", timeZone: "Europe/Moscow" }).replace(".", "");
   return <div className="w-12 shrink-0 rounded-xl bg-black/[0.04] py-1.5 text-center leading-none">
-    <p className="text-[18px] font-semibold text-[#111]">{day}</p><p className="mt-1 text-[10.5px] uppercase text-[#545458]">{month}</p>
+    <p className="text-[18px] font-semibold text-[#111]">{day}</p><p className="mt-1 text-[11px] uppercase text-[#545458]">{month}</p>
   </div>;
 }
 
@@ -211,8 +213,9 @@ export default function MastermindPage() {
 
   return <div className="space-y-4">
     <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Мастермайнд</h1>
+      <div className="flex items-center gap-2.5">
+        <PageIcon />
+        <h1 className="page-title">Мастермайнд</h1>
         <PageHelp title="Мастермайнд" description="Платные встречи групп: участники, счета, оплаты и посещаемость." sections={[
           { icon: "📅", title: "Встреча и её период", body: "У встречи есть начало и, по желанию, окончание — например, выезд с 01.10 06:00 до 03.10 18:00. Пока период идёт, встреча помечена «Идёт сейчас» и остаётся среди предстоящих." },
           { icon: "👥", title: "Участники", body: "При создании во встречу попадает текущий состав группы. Добавить ещё кого-то из группы — внизу списка участников. История прошлых встреч сохраняется." },
@@ -234,7 +237,7 @@ export default function MastermindPage() {
           </button>;
         })}
       </div>
-      <select aria-label="Фильтр по группе" className="mb-1.5 h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px] max-w-60" value={groupId} onChange={e => setGroupId(e.target.value)}>
+      <select aria-label="Фильтр по группе" className="mb-1.5 h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px] max-w-60" value={groupId} onChange={e => setGroupId(e.target.value)}>
         <option value="">Все группы</option>{data?.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
     </div>
@@ -257,9 +260,9 @@ export default function MastermindPage() {
             className={`w-full text-left rounded-2xl border p-3 transition-colors flex gap-3 ${on ? "border-[#111] bg-white" : "border-black/[0.07] bg-white/70 hover:bg-white"}`}>
             <DateChip m={m} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-[13.5px] font-semibold leading-snug break-words">{m.title}</p>
-              <p className="text-[11.5px] text-[#545458] truncate">{m.group.name}</p>
-              {isOngoing(m, now) && <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700">Идёт сейчас</span>}
+              <p className="text-[14px] font-semibold leading-snug break-words">{m.title}</p>
+              <p className="text-[12px] text-[#545458] truncate">{m.group.name}</p>
+              {isOngoing(m, now) && <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Идёт сейчас</span>}
               <div className="pt-1 space-y-1">
                 <PaidBar paid={s.paidMinor} total={s.invoicedMinor} />
                 <p className="text-[11px] text-[#545458]">{s.participants} уч. · получено {rub(s.paidMinor)}{s.invoicedMinor ? ` из ${rub(s.invoicedMinor)}` : ""}</p>
@@ -286,13 +289,13 @@ export default function MastermindPage() {
                 </Menu>
               </div>
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-[#3f3f44]">
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-[#3f3f44]">
               <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-[#6e6e73]" />{formatPeriod(meeting.date, meeting.endDate)} МСК</span>
               {isOngoing(meeting, now) && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Идёт сейчас</span>}
               {meeting.location && <span className="flex items-center gap-1.5 min-w-0 break-words"><MapPin className="h-3.5 w-3.5 shrink-0 text-[#6e6e73]" />{meeting.location}</span>}
               <span className="flex items-center gap-1.5"><Wallet className="h-3.5 w-3.5 text-[#6e6e73]" />{meeting.priceMinor ? `${rub(meeting.priceMinor)} с участника` : "стоимость не задана"}</span>
             </div>
-            {meeting.description && <p className="text-[12.5px] text-[#3f3f44] whitespace-pre-wrap break-words line-clamp-4">{meeting.description}</p>}
+            {meeting.description && <p className="text-[13px] text-[#3f3f44] whitespace-pre-wrap break-words line-clamp-4">{meeting.description}</p>}
 
             {/* Три числа, ради которых открывают встречу */}
             <div className="grid grid-cols-3 gap-2 pt-1">
@@ -303,7 +306,7 @@ export default function MastermindPage() {
               ].map(t => <div key={t.label} className="rounded-xl bg-black/[0.03] px-3 py-2.5 min-w-0">
                 <p className="text-[11px] text-[#545458]">{t.label}</p>
                 <p className="text-[16px] font-semibold mt-0.5 truncate">{t.value}</p>
-                <p className="text-[10.5px] text-[#6e6e73] mt-0.5 truncate">{t.hint}</p>
+                <p className="text-[11px] text-[#6e6e73] mt-0.5 truncate">{t.hint}</p>
               </div>)}
             </div>
             <PaidBar paid={stats.paidMinor} total={stats.invoicedMinor} />
@@ -317,7 +320,7 @@ export default function MastermindPage() {
             {canPay && meeting.isActive && meeting.priceMinor > 0 && stats.withoutInvoice > 1 && (
               <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
                 const targets = registrations.filter(r => !r.cancelled && !r.invoice);
-                if (!confirm(`Выставить счёт на ${rub(meeting.priceMinor)} каждому без счёта — ${targets.length} чел.?`)) return;
+                if (!await ask(`Выставить счёт на ${rub(meeting.priceMinor)} каждому без счёта — ${targets.length} чел.?`)) return;
                 for (const r of targets) {
                   try { await action(`/api/mastermind/${meeting.id}/participants/${r.id}/invoice`, "POST", { amount: String(meeting.priceMinor / 100) }); }
                   catch (e) { setError(`${personName(r.user)}: ${errorText(e)}`); break; }
@@ -337,8 +340,8 @@ export default function MastermindPage() {
               const paidSome = (r.invoice?.paidMinor || 0) > 0;
               return <div key={r.id} className={`px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 ${r.cancelled ? "opacity-60" : ""}`}>
                 <div className="min-w-0 flex-1">
-                  <CardLink kind="user" id={r.userId} title="Открыть карточку" className="text-left text-[13.5px] font-medium break-words hover:underline">{personName(r.user)}</CardLink>
-                  <p className="text-[11.5px] text-[#6e6e73] truncate">
+                  <CardLink kind="user" id={r.userId} title="Открыть карточку" className="text-left text-[14px] font-medium break-words hover:underline">{personName(r.user)}</CardLink>
+                  <p className="text-[12px] text-[#6e6e73] truncate">
                     {r.invoice ? `${r.invoice.number} · ${rub(r.invoice.amountMinor)}${due > 0 && r.invoice.paidMinor > 0 ? ` · осталось ${rub(due)}` : ""}${r.invoice.dueAt && due > 0 ? ` · до ${formatMsk(r.invoice.dueAt, { hour: undefined, minute: undefined })}` : ""}` : r.user.bizField || ""}
                   </p>
                 </div>
@@ -350,7 +353,7 @@ export default function MastermindPage() {
                     const on = r.attended === val;
                     return <button key={label} disabled={busy} title={on ? "Снять отметку" : label}
                       onClick={() => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { attended: on ? null : val })}
-                      className={`h-7 px-2 flex items-center gap-1 text-[11.5px] transition-colors ${on ? (val ? "bg-emerald-600 text-white" : "bg-red-500 text-white") : "bg-white text-[#545458] hover:bg-black/[0.04]"}`}>
+                      className={`h-7 px-2 flex items-center gap-1 text-[12px] transition-colors ${on ? (val ? "bg-emerald-600 text-white" : "bg-red-500 text-white") : "bg-white text-[#545458] hover:bg-black/[0.04]"}`}>
                       <Icon className="h-3 w-3" /><span className="hidden md:inline">{label}</span>
                     </button>;
                   })}
@@ -381,21 +384,21 @@ export default function MastermindPage() {
             e.preventDefault(); if (!addUser) return;
             try { await action(`/api/mastermind/${meeting.id}/participants`, "POST", { userId: addUser }); setAddUser(""); } catch (e) { setError(errorText(e)); }
           }}>
-            <select aria-label="Добавить участника группы" className="h-8 flex-1 min-w-0 rounded-lg border border-black/10 bg-white px-2 text-[12.5px]" required value={addUser} onChange={e => setAddUser(e.target.value)}>
+            <select aria-label="Добавить участника группы" className="h-8 flex-1 min-w-0 rounded-lg border border-black/10 bg-white px-2 text-[13px]" required value={addUser} onChange={e => setAddUser(e.target.value)}>
               <option value="">+ Добавить из состава группы</option>{additions.map(u => <option key={u.id} value={u.id}>{personName(u)}</option>)}
             </select>
             <Button size="sm" disabled={busy || !addUser}>Добавить</Button>
           </form>}
-          {!canPay && <p className="px-5 py-3 border-t border-black/[0.06] text-[11.5px] text-[#6e6e73]">Счета, оплаты и возвраты записывает супер-администратор.</p>}
+          {!canPay && <p className="px-5 py-3 border-t border-black/[0.06] text-[12px] text-[#6e6e73]">Счета, оплаты и возвраты записывает супер-администратор.</p>}
         </div>}
       </div>}
 
     {data && form && <Modal open onClose={() => setForm(null)} title={form.next ? "Следующая встреча группы" : form.meeting ? "Изменить встречу" : "Новая встреча"}><MeetingForm groups={data.groups} meeting={form.meeting} next={form.next} action={action} onClose={() => setForm(null)} /></Modal>}
     {meeting && billing && <Modal open onClose={() => setBilling(null)} title={billing.refund ? "Оформить возврат" : billing.registration.invoice ? "Записать оплату" : "Выставить счёт"}><BillingForm meeting={meeting} registration={billing.registration} refund={billing.refund} action={action} onClose={() => setBilling(null)} /></Modal>}
     {historyOf?.invoice && <Modal open onClose={() => setHistoryOf(null)} title={`История оплат · ${personName(historyOf.user)}`}>
-      <div className="space-y-2 text-[12.5px]">{historyOf.invoice.payments.map(p => <div key={p.id} className="border-t border-black/[0.05] pt-2 first:border-0 first:pt-0">
+      <div className="space-y-2 text-[13px]">{historyOf.invoice.payments.map(p => <div key={p.id} className="border-t border-black/[0.05] pt-2 first:border-0 first:pt-0">
         <div className="flex flex-wrap gap-x-3"><span className={p.amountMinor < 0 ? "text-red-700" : "text-emerald-700"}>{p.amountMinor < 0 ? "Возврат" : "Оплата"} {rub(Math.abs(p.amountMinor))}</span><span>{formatMsk(p.paidAt, { hour: undefined, minute: undefined })}</span><span className="text-[#545458]">{{ transfer: "Перевод", cash: "Наличные", card: "Карта" }[p.method] || p.method}</span></div>
-        {p.note && <p className="mt-1 whitespace-pre-wrap break-words">{p.note}</p>}<p className="text-[10.5px] text-[#6e6e73] mt-1">{p.adminName}</p>
+        {p.note && <p className="mt-1 whitespace-pre-wrap break-words">{p.note}</p>}<p className="text-[11px] text-[#6e6e73] mt-1">{p.adminName}</p>
       </div>)}</div>
     </Modal>}
   </div>;

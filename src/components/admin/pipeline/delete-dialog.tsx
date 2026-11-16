@@ -93,7 +93,7 @@ export function DeleteDialog({ card, onClose, onDone, onMoveLeft }: {
                 <span>Удалить нельзя — потеряется история: {blocked}.</span>
               </p>
             ) : (
-              <p className="text-[12.5px] text-[#6e6e73]">Удалять карточки резидентов может только супер-админ.</p>
+              <p className="text-[13px] text-[#6e6e73]">Удалять карточки резидентов может только супер-админ.</p>
             )}
             <p className="text-[13px] text-[#333] leading-relaxed">
               Можно убрать с доски: закрыть доступ к боту — карточка и история останутся в «Резидентах». Если человек ушёл из клуба — лучше перевести в «Вышел» с причиной.
@@ -101,7 +101,7 @@ export function DeleteDialog({ card, onClose, onDone, onMoveLeft }: {
           </div>
         )}
 
-        {error && <p className="text-[12.5px] text-red-600">{error}</p>}
+        {error && <p className="text-[13px] text-red-600">{error}</p>}
 
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <Button variant="outline" onClick={close} disabled={busy}>Отмена</Button>

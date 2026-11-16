@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { SquareKanban, Search, Settings2, Loader2, ChevronDown, ChevronRight, Columns3, Rows3 } from "lucide-react";
+import { Search, Settings2, Loader2, ChevronDown, ChevronRight, Columns3, Rows3 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PageHelp } from "@/components/ui/page-help";
 import { cn } from "@/lib/utils";
 import { PipelineCard } from "@/components/admin/pipeline/card";
 import { useCards } from "@/components/admin/pipeline/card-provider";
 import { type BoardCard, type Column } from "@/components/admin/pipeline/types";
+import { PageIcon } from "@/components/admin/page-icon";
 
 /**
  * Воронка резидента — одна доска от первого касания до выхода из клуба.
@@ -148,20 +149,20 @@ export default function PipelinePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2.5 mr-auto">
-          <SquareKanban className="h-5 w-5 text-[#111]" />
-          <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Воронка</h1>
+          <PageIcon />
+          <h1 className="page-title">Воронка</h1>
           <span className="text-[12px] text-[#6e6e73]">{leadTotal} в работе · {userTotal} в клубе</span>
           <PageHelp title="Воронка резидента" description="Одна доска на весь путь человека: от заявки в боте продаж до выхода из клуба." sections={HELP} />
         </div>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
-          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Имя, телефон, @ник" className="h-8 pl-8 w-[200px] text-[12.5px]" />
+          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Имя, телефон, @ник" className="h-8 pl-8 w-[200px] text-[13px]" />
         </div>
-        <select className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={groupId} onChange={e => setGroupId(e.target.value)}>
+        <select className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]" value={groupId} onChange={e => setGroupId(e.target.value)}>
           <option value="">Все группы</option>
           {board.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
-        <select className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]" value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
+        <select className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]" value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
           <option value="">Все ответственные</option>
           <option value="none">Без ответственного</option>
           {board.admins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -174,7 +175,7 @@ export default function PipelinePage() {
             </button>
           ))}
         </div>
-        <Link href="/pipeline/settings" className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 text-[12.5px] text-[#3f3f44] hover:bg-white">
+        <Link href="/pipeline/settings" className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white/80 text-[13px] text-[#3f3f44] hover:bg-white">
           <Settings2 className="h-3.5 w-3.5" />Настройки
         </Link>
       </div>
@@ -250,7 +251,7 @@ export default function PipelinePage() {
       {dragging && ghost && (
         <div className="fixed z-[60] pointer-events-none surface px-3 py-2 shadow-xl rotate-[2deg] w-[200px]" style={{ left: ghost.x + 12, top: ghost.y - 16 }}>
           <p className="text-[13px] font-medium text-[#111] truncate">{dragging.name}</p>
-          <p className="text-[10.5px] text-[#6e6e73]">{over ? "отпустите, чтобы перевести" : "тяните в колонку"}</p>
+          <p className="text-[11px] text-[#6e6e73]">{over ? "отпустите, чтобы перевести" : "тяните в колонку"}</p>
         </div>
       )}
     </div>
@@ -278,7 +279,7 @@ function ColumnView({
           <span className={cn("text-[11px] font-semibold px-2 py-0.5 rounded-full truncate", col.tone)}>{col.label}</span>
           <span className="text-[11px] text-[#6e6e73] tabular-nums shrink-0">{cards.length}</span>
         </div>
-        <p className="text-[10.5px] text-[#86868b] mt-1 leading-snug">{col.hint}</p>
+        <p className="text-[11px] text-[#86868b] mt-1 leading-snug">{col.hint}</p>
       </div>
       <div className="px-2 pb-2 space-y-2 overflow-y-auto min-h-[60px]">
         {cards.map(c => (
@@ -316,7 +317,7 @@ function ListView({ work, terminal, byColumn, over, dragging, canDropOn, onPoint
           {list.length > 0
             ? (open ? <ChevronDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-[#86868b] shrink-0" />)
             : <span className="w-3.5 shrink-0" />}
-          <span className={cn("text-[11.5px] font-semibold px-2 py-0.5 rounded-full shrink-0", col.tone)}>{col.label}</span>
+          <span className={cn("text-[12px] font-semibold px-2 py-0.5 rounded-full shrink-0", col.tone)}>{col.label}</span>
           <span className="text-[12px] text-[#6e6e73] tabular-nums shrink-0">{list.length}</span>
           <span className="text-[11px] text-[#86868b] truncate hidden sm:block">{list.length ? col.hint : "пусто"}</span>
         </button>

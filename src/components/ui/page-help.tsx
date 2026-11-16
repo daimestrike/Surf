@@ -52,7 +52,7 @@ export function PageHelp({ title, description, sections }: PageHelpProps) {
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6e6e73] mb-1">Руководство</p>
                   <h2 className="font-heading font-bold text-[20px] text-[#1d1d1f] tracking-[-0.02em]">{title}</h2>
-                  <p className="mt-1.5 text-[13.5px] text-[#545458] leading-relaxed">{description}</p>
+                  <p className="mt-1.5 text-[14px] text-[#545458] leading-relaxed">{description}</p>
                 </div>
                 <button
                   onClick={() => setOpen(false)}
@@ -69,8 +69,8 @@ export function PageHelp({ title, description, sections }: PageHelpProps) {
                 <div key={i} className="flex gap-3.5 p-3.5 rounded-xl bg-black/[0.03] hover:bg-black/[0.05] transition-colors">
                   <span className="text-[22px] shrink-0 mt-0.5">{s.icon}</span>
                   <div>
-                    <p className="font-semibold text-[13.5px] text-[#1d1d1f] mb-0.5">{s.title}</p>
-                    <p className="text-[12.5px] text-[#545458] leading-relaxed">{s.body}</p>
+                    <p className="font-semibold text-[14px] text-[#1d1d1f] mb-0.5">{s.title}</p>
+                    <p className="text-[13px] text-[#545458] leading-relaxed">{s.body}</p>
                   </div>
                 </div>
               ))}
@@ -80,7 +80,7 @@ export function PageHelp({ title, description, sections }: PageHelpProps) {
             <div className="px-6 pb-5 pt-2">
               <button
                 onClick={() => setOpen(false)}
-                className="w-full h-10 rounded-xl bg-[#1d1d1f] hover:bg-[#3a3a3c] text-white text-[13.5px] font-semibold transition-colors"
+                className="w-full h-10 rounded-xl bg-[#1d1d1f] hover:bg-[#3a3a3c] text-white text-[14px] font-semibold transition-colors"
               >
                 Понятно
               </button>

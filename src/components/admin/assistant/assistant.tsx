@@ -288,7 +288,7 @@ export function Assistant() {
         {msgs.length === 0 && (
           <div className="pt-2">
             <div className="text-[15px] font-semibold text-[var(--ink)]">Чем помочь?</div>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--muted)]">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted)]">
               Найду человека или мероприятие, открою нужный раздел, поставлю задачу, заведу мероприятие или резидента,
               переведу заявку по воронке, подготовлю рассылку. Всё, что меняет данные, сначала покажу карточкой — подтверждаете вы.
             </p>
@@ -307,12 +307,12 @@ export function Assistant() {
             {m.classification && <ClassBadge c={m.classification} fast={m.fast} />}
             {m.steps && m.steps.length > 0 && <Steps steps={m.steps} />}
             {m.pending && (
-              <div className="flex items-center gap-2 text-[12.5px] text-[var(--muted)]">
+              <div className="flex items-center gap-2 text-[13px] text-[var(--muted)]">
                 <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> {m.status}
               </div>
             )}
             {m.content && <Reply text={m.content} onLink={go} />}
-            {m.error && <div className="text-[12.5px] text-red-600">{m.error}</div>}
+            {m.error && <div className="text-[13px] text-red-600">{m.error}</div>}
             {m.proposals?.map(p => (
               <ProposalCard
                 key={p.id} p={p}
@@ -360,7 +360,7 @@ export function Assistant() {
             </button>
           )}
         </div>
-        <div className="mt-1.5 px-1 text-[10.5px] text-[var(--faint)]">Enter — отправить · Shift+Enter — новая строка · ⌘J — открыть и закрыть</div>
+        <div className="mt-1.5 px-1 text-[11px] text-[var(--faint)]">Enter — отправить · Shift+Enter — новая строка · ⌘J — открыть и закрыть</div>
       </form>
     </section>
   );
@@ -380,7 +380,7 @@ function Chip({ children, onClick }: { children: React.ReactNode; onClick: () =>
 function ClassBadge({ c, fast }: { c: Classification; fast?: boolean }) {
   const top = c.sections[0];
   return (
-    <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-[var(--subtle)]" title={`Классификатор${c.source === "rules" ? " (по ключевым словам — сервис недоступен)" : ""}: ${Math.round(c.intentConfidence * 100)}% уверенности, ${c.ms} мс`}>
+    <div className="flex flex-wrap items-center gap-1 text-[11px] text-[var(--subtle)]" title={`Классификатор${c.source === "rules" ? " (по ключевым словам — сервис недоступен)" : ""}: ${Math.round(c.intentConfidence * 100)}% уверенности, ${c.ms} мс`}>
       <span className="rounded-md bg-black/[0.05] px-1.5 py-0.5">{INTENT_LABEL[c.intent] ?? c.intent}</span>
       {top && top.p >= 0.3 && <span className="rounded-md bg-black/[0.05] px-1.5 py-0.5">{sectionLabel(top.key)}</span>}
       {fast && <span className="rounded-md bg-emerald-50 text-emerald-700 px-1.5 py-0.5">сразу, без ИИ</span>}
@@ -392,7 +392,7 @@ function ClassBadge({ c, fast }: { c: Classification; fast?: boolean }) {
 function Steps({ steps }: { steps: Step[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="text-[11.5px] text-[var(--subtle)]">
+    <div className="text-[12px] text-[var(--subtle)]">
       <button type="button" onClick={() => setOpen(o => !o)} className="inline-flex items-center gap-1 hover:text-[var(--muted)]">
         <ChevronRight className={cn("h-3 w-3 transition-transform", open && "rotate-90")} />
         {steps.length === 1 ? steps[0].label : `${steps.length} ${steps.length < 5 ? "шага" : "шагов"}`}
@@ -495,7 +495,7 @@ function ProposalCard({ p, onChange, onRun, onCancel, onOpen }: {
         {p.facts.length > 0 && (
           <dl className="space-y-1">
             {p.facts.map((f, i) => (
-              <div key={i} className="flex gap-2 text-[12.5px]">
+              <div key={i} className="flex gap-2 text-[13px]">
                 <dt className="text-[var(--subtle)] shrink-0">{f.label}:</dt>
                 <dd className="text-[var(--ink)] min-w-0 break-words">{f.value}</dd>
               </div>
@@ -528,7 +528,7 @@ function ProposalCard({ p, onChange, onRun, onCancel, onOpen }: {
 
 function FieldInput({ f, value, disabled, onChange }: { f: Field; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   const label = (
-    <span className="block text-[11.5px] font-medium text-[var(--muted)] mb-1">
+    <span className="block text-[12px] font-medium text-[var(--muted)] mb-1">
       {f.label}{f.required && <span className="text-red-500"> *</span>}
     </span>
   );
@@ -538,7 +538,7 @@ function FieldInput({ f, value, disabled, onChange }: { f: Field; value: unknown
   if (f.type === "checkbox") {
     return (
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12.5px] text-[var(--ink-soft)]">{f.label}</span>
+        <span className="text-[13px] text-[var(--ink-soft)]">{f.label}</span>
         <Switch checked={value === true} onChange={onChange} disabled={disabled} label={f.label} />
       </div>
     );

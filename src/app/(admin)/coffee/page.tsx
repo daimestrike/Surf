@@ -6,6 +6,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHelp } from "@/components/ui/page-help";
 import { ResidentPicker, type PickableResident } from "@/components/admin/resident-picker";
 import { Coffee, Sparkles, Check, X, AlertTriangle, Users, Send, Trash2, Star, UserPlus, Handshake } from "lucide-react";
+import { undoable } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Side {
   id: string;
@@ -203,10 +205,11 @@ export default function CoffeePage() {
   };
 
   const removeMatch = async (m: Match) => {
-    if (!confirm(`Убрать пару ${m.a.name} — ${m.b.name}?`)) return;
-    const res = await fetch(`/api/coffee/${m.id}`, { method: "DELETE" });
-    if (!res.ok) { setMsg({ ok: false, text: await reasonOf(res) }); return; }
-    await load();
+    undoable(`Пара ${m.a.name} — ${m.b.name} убрана`, {
+      url: `/api/coffee/${m.id}`,
+      hide: () => setMatches(list => list.filter(x => x.id !== m.id)),
+      restore: () => { void load(); },
+    });
   };
 
   const proposed = matches.filter(m => m.status === "proposed");
@@ -216,8 +219,9 @@ export default function CoffeePage() {
     <div className="space-y-5 max-w-4xl">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[22px] text-[#111] tracking-[-0.02em]">Квантум Кофе</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">Квантум Кофе</h1>
             <PageHelp
               title="Квантум Кофе"
               description="Подбор пар резидентов для встреч за кофе — по анкетам и по тому, кого человек ищет прямо сейчас."
@@ -370,14 +374,14 @@ export default function CoffeePage() {
                         <span className="text-[14px] font-semibold text-[#111]">{m.b.name}</span>
                       </div>
 
-                      <div className="flex flex-wrap gap-3 text-[11.5px] text-[#6e6e73]">
+                      <div className="flex flex-wrap gap-3 text-[12px] text-[#6e6e73]">
                         {m.a.bizField && <span>{m.a.name.split(" ")[0]}: {m.a.bizField}</span>}
                         {m.b.bizField && <span>· {m.b.name.split(" ")[0]}: {m.b.bizField}</span>}
                       </div>
 
                       <div className="rounded-xl bg-black/[0.03] border border-black/[0.06] px-3.5 py-2.5">
                         <p className="text-[11px] font-medium text-[#636366] mb-1">Почему эта пара — для вас, резиденты не увидят</p>
-                        <p className="text-[12.5px] text-[#444] leading-relaxed">{m.reason || "—"}</p>
+                        <p className="text-[13px] text-[#444] leading-relaxed">{m.reason || "—"}</p>
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-2.5">
@@ -440,16 +444,16 @@ export default function CoffeePage() {
                       <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                       <span className="text-[13px] text-[#111]">{m.a.name} ⟷ {m.b.name}</span>
                       {m.introducedAt && (
-                        <span className="text-[11.5px] text-[#86868b]">
+                        <span className="text-[12px] text-[#86868b]">
                           {new Date(m.introducedAt).toLocaleString("ru-RU")}
                         </span>
                       )}
                       {/* Пустые тексты знакомства — пара закрыта мимо бота */}
                       {!m.introA && !m.introB && (
-                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">без бота</span>
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">без бота</span>
                       )}
                       {m.status === "done" && (
-                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-black/[0.05] text-[#545458]">встреча прошла</span>
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-black/[0.05] text-[#545458]">встреча прошла</span>
                       )}
                       {m.status !== "done" && (
                         <Button
@@ -466,7 +470,7 @@ export default function CoffeePage() {
                     {/* Оценка — не для отчётности: удачные и неудачные пары
                         уходят примерами в промт следующего подбора */}
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11.5px] text-[#636366]">Как вам пара:</span>
+                      <span className="text-[12px] text-[#636366]">Как вам пара:</span>
                       {[1, 2, 3, 4, 5].map(n => (
                         <button
                           key={n}
@@ -483,7 +487,7 @@ export default function CoffeePage() {
                           />
                         </button>
                       ))}
-                      {m.rating && <span className="text-[11.5px] text-[#6e6e73]">{m.rating}/5</span>}
+                      {m.rating && <span className="text-[12px] text-[#6e6e73]">{m.rating}/5</span>}
                     </div>
 
                     <Textarea
@@ -518,19 +522,19 @@ export default function CoffeePage() {
                 </InfoBox>
 
                 {participants.length === 0 ? (
-                  <p className="text-[12.5px] text-[#6e6e73] text-center py-3">Пока никто не записался</p>
+                  <p className="text-[13px] text-[#6e6e73] text-center py-3">Пока никто не записался</p>
                 ) : (
                   participants.map(p => (
                     <div key={p.id} className="flex items-start gap-3 rounded-xl border border-black/[0.06] bg-white/50 px-3 py-2.5">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[13px] font-medium text-[#111]">{p.name}</span>
-                          {p.username && <span className="text-[11.5px] text-[#86868b]">@{p.username}</span>}
+                          {p.username && <span className="text-[12px] text-[#86868b]">@{p.username}</span>}
                           {!p.hasProfile && (
-                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">анкета не заполнена</span>
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">анкета не заполнена</span>
                           )}
                         </div>
-                        {p.bizField && <p className="text-[11.5px] text-[#6e6e73] mt-0.5">{p.bizField}</p>}
+                        {p.bizField && <p className="text-[12px] text-[#6e6e73] mt-0.5">{p.bizField}</p>}
                         {p.interest && <p className="text-[12px] text-[#444] mt-1">Ищет: {p.interest}</p>}
                       </div>
                     </div>

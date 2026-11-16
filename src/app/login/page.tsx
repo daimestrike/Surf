@@ -39,7 +39,7 @@ function Field({
           required
           autoComplete={autoComplete}
           autoFocus={autoFocus}
-          className="flex-1 min-w-0 bg-transparent text-[14.5px] text-white placeholder:text-white/20 focus:outline-none"
+          className="flex-1 min-w-0 bg-transparent text-[15px] text-white placeholder:text-white/20 focus:outline-none"
         />
         {trailing}
       </div>
@@ -97,7 +97,7 @@ export default function LoginPage() {
               className="w-11 h-11 rounded-[13px] bg-white flex items-center justify-center mb-5"
               style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.12)" }}
             >
-              <span className="font-heading font-black text-[#111] text-[19px] leading-none">Q</span>
+              <span className="font-heading font-black text-[#111] text-[20px] leading-none">Q</span>
             </div>
             <h1 className="text-white font-heading font-bold text-[32px] tracking-[-0.03em] leading-tight mb-1.5">
               Добро пожаловать
@@ -158,7 +158,7 @@ export default function LoginPage() {
 
             {error && (
               <div
-                className="flex items-start gap-2 text-[12.5px] px-3.5 py-2.5 rounded-xl"
+                className="flex items-start gap-2 text-[13px] px-3.5 py-2.5 rounded-xl"
                 style={{
                   background: "rgba(239,68,68,0.14)",
                   border: "1px solid rgba(239,68,68,0.28)",
@@ -176,7 +176,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="group w-full h-12 rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.985] disabled:opacity-60 disabled:active:scale-100"
+              className="group w-full h-12 rounded-xl text-[15px] font-semibold flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.985] disabled:opacity-60 disabled:active:scale-100"
               style={{
                 background: "linear-gradient(180deg, #ffffff 0%, #ededed 100%)",
                 color: "#111",

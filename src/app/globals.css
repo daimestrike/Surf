@@ -49,6 +49,17 @@ h1,h2,h3,h4,h5,h6,.font-heading {
 
 /* Появление окна справки. Раньше здесь стояли классы animate-in из плагина
    tailwindcss-animate, которого в проекте нет, — окно возникало рывком. */
+/* Плашка уведомления выезжает снизу */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to   { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in .18s ease-out; }
+/* Карточка, к которой привёл поиск: мягкая обводка, гаснет сама */
+@keyframes focus-flash { 0%, 60% { box-shadow: 0 0 0 3px rgba(238,138,91,.55), 0 8px 30px rgba(0,0,0,.08); } 100% { box-shadow: 0 0 0 0 rgba(238,138,91,0); } }
+.focus-flash { animation: focus-flash 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }
+
 @keyframes help-panel-in {
   from { opacity: 0; transform: scale(.97); }
   to   { opacity: 1; transform: scale(1); }
@@ -99,6 +110,24 @@ h1,h2,h3,h4,h5,h6,.font-heading {
   border-radius: 16px;
   /* Тонкий тёмный контур: на светлой картине карточка без него сливалась с фоном */
   box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.07), 0 6px 20px rgba(0,0,0,.06);
+}
+
+/* Заголовок страницы — один на всю панель. Раньше было пять размеров
+   (18–32px) и два цвета: разделы выглядели сделанными разными людьми */
+.page-title {
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.page-icon {
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  border-radius: 10px;
+  background: #1d1d1f;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,.12);
 }
 
 /* Шапка секции внутри карточки */

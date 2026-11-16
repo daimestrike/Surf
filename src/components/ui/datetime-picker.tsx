@@ -183,7 +183,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
                   key={i}
                   type="button"
                   onClick={() => pickDay(d)}
-                  className={`h-8 rounded-lg text-[12.5px] transition-colors ${
+                  className={`h-8 rounded-lg text-[13px] transition-colors ${
                     selected
                       ? "bg-[#111] text-white font-semibold"
                       : isToday
@@ -230,7 +230,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
                   type="button"
                   onClick={() => pickTime(t)}
                   data-selected={parsed.time === t}
-                  className={`h-8 rounded-lg text-[12.5px] transition-colors ${
+                  className={`h-8 rounded-lg text-[13px] transition-colors ${
                     parsed.time === t ? "bg-[#111] text-white font-semibold" : "text-[#3a3a3c] hover:bg-black/6"
                   }`}
                 >

@@ -8,6 +8,7 @@ import { parseDayInput } from "@/lib/msk";
 import { adminNameOf } from "@/lib/admin-name";
 import { extendMembership } from "@/lib/membership-ops";
 import { addUserToGroup } from "@/lib/club-groups";
+import { birthdayFromInput, BIRTHDAY_ERROR } from "@/lib/birthday";
 
 export async function GET(req: NextRequest) {
   const sectionDenied = await denyUnlessSection("users");
@@ -93,6 +94,9 @@ export async function POST(req: NextRequest) {
     if (sameNick) return duplicate(`Резидент с ником @${username} уже есть`, sameNick);
   }
 
+  const birthday = birthdayFromInput(body.birthday);
+  if (birthday === false) return NextResponse.json({ error: BIRTHDAY_ERROR }, { status: 400 });
+
   const joinedAt = parseDayInput(body.joinedAt);
   if (joinedAt === false) return NextResponse.json({ error: "Дата вступления: укажите дату или оставьте пустой" }, { status: 400 });
 
@@ -133,6 +137,7 @@ export async function POST(req: NextRequest) {
       about: emptyToNull(body.about),
       internalNote: emptyToNull(body.internalNote),
       notes: emptyToNull(body.notes),
+      birthday,
       isStaff,
       isModerator: body.isModerator === true,
       legalType: LEGAL_TYPES.some(t => t.key === body.legalType) ? body.legalType : null,

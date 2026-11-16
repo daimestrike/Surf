@@ -17,9 +17,8 @@ import { loadBotAISettings } from "../lib/bot-ai-settings";
 import { photoSource } from "../lib/uploads";
 import { downloadTelegramFile } from "../lib/tg-download";
 import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
-import { handleStartCode, handleSharedPhone, handleKnownUsername, upsertJoinRequest, phoneKeyboard } from "./onboarding";
+import { handleStartCode, handleSharedPhone, handleKnownUsername, upsertJoinRequest, phoneKeyboard, saveKnownPhone, type BindResult, type DuplicateCard } from "./onboarding";
 import { approveJoinRequest, rejectJoinRequest, START_BUTTON_DATA } from "../lib/join-requests";
-import { phoneDigits } from "../lib/invite";
 import { proposeMatches } from "../lib/coffee";
 import { searchResidents } from "../lib/resident-search";
 import { formatUntil } from "../lib/membership";
@@ -143,8 +142,33 @@ export function registerClub(rt: BotRuntime) {
    * Незнакомец в личке. Пытаемся опознать его сами, а не отфутболивать
    * сообщением «пришлите свой ID администратору», как было раньше.
    */
+  /**
+   * Один человек — две карточки: по одной он уже в боте, вторую нашли по
+   * ссылке, нику или телефону. Сами не склеиваем, говорим менеджеру —
+   * один раз на пару, а не на каждое нажатие кнопки
+   */
+  const reportedDuplicates = new Set<string>();
+  async function reportDuplicate(from: NonNullable<Context["from"]>, ownerName: string, dup: DuplicateCard, how: string) {
+    const key = `${from.id}:${dup.id}`;
+    if (reportedDuplicates.has(key)) return;
+    reportedDuplicates.add(key);
+    await notifyManager(
+      `⚠️ <b>Похоже на дубль карточки</b>\n\n` +
+      `👤 <b>${esc(ownerName)}</b>${from.username ? ` @${esc(from.username)}` : ""} уже пользуется ботом (TG <code>${from.id}</code>), ` +
+      `а ${how} нашлась ещё одна карточка: <b>${esc(`${dup.firstName} ${dup.lastName ?? ""}`.trim())}</b>.\n\n` +
+      `Объедините их в панели: Резиденты → «Возможные дубли».`
+    );
+  }
+
   async function welcomeStranger(ctx: Context) {
     const from = ctx.from!;
+
+    // Telegram уже у другой карточки (успели привязать параллельно) — человек
+    // в клубе: здороваемся, а менеджеру — про вторую карточку
+    const greetDuplicate = async (r: BindResult, how: string) => {
+      await ctx.reply(`Здравствуйте, ${r.firstName}! 👋\n\nВы в «Квантум». Я умный ассистент — просто напишите, что вас интересует.`, await mainMenu());
+      if (r.duplicate) await reportDuplicate(from, r.firstName ?? "", r.duplicate, how);
+    };
 
     const greetBound = async (firstName: string | undefined, how: string) => {
       await ctx.reply(
@@ -167,11 +191,13 @@ export function registerClub(rt: BotRuntime) {
         await greetBound(result.firstName, "по ссылке-приглашению");
         return;
       }
+      if (result.kind === "duplicate") { await greetDuplicate(result, "по ссылке-приглашению"); return; }
 
       if (result.kind === "need_phone") {
         // Общая ссылка: но если @username уже есть в списке клуба — телефон не нужен
         const known = await handleKnownUsername(from);
         if (known.kind === "bound") { await greetBound(known.firstName, "по @username из списка клуба"); return; }
+        if (known.kind === "duplicate") { await greetDuplicate(known, "по @username"); return; }
         await ctx.reply(
           "Здравствуйте! 👋\n\nЧтобы найти вас в списке резидентов, поделитесь номером телефона — " +
           "он нужен только для сверки со списком клуба.",
@@ -187,6 +213,7 @@ export function registerClub(rt: BotRuntime) {
       await greetBound(known.firstName, "по @username из списка клуба");
       return;
     }
+    if (known.kind === "duplicate") { await greetDuplicate(known, "по @username"); return; }
 
     // 3. Кода нет — попросим номер: вдруг человек уже есть в списке
     await ctx.reply(
@@ -250,17 +277,29 @@ export function registerClub(rt: BotRuntime) {
       return;
     }
 
-    const existing = (ctx as unknown as BotCtx).dbUser;
+    // Этот обработчик стоит раньше общей проверки доступа, поэтому ctx.dbUser
+    // здесь всегда пуст. Раньше на него и полагались — и человек, уже
+    // привязанный к карточке, шёл «искать себя по телефону», находил свою
+    // вторую карточку из таблицы, и бот падал на уникальном Telegram ID
+    const existing = await findOrNull(String(ctx.from.id));
+    if (existing?.status === "blocked") {
+      await ctx.reply("⛔ Ваш доступ заблокирован. Обратитесь к администратору.");
+      return;
+    }
     if (existing) {
-      await prisma.user.update({
-        where: { id: existing.id },
-        data: { phone: contact.phone_number, phoneDigits: phoneDigits(contact.phone_number) },
-      });
+      const { duplicate } = await saveKnownPhone(existing.id, contact.phone_number);
       await ctx.reply("Спасибо, номер сохранён 👌", await mainMenu());
+      if (duplicate) await reportDuplicate(ctx.from, existing.firstName, duplicate, `по телефону <code>${esc(contact.phone_number)}</code>`);
       return;
     }
 
     const result = await handleSharedPhone(ctx.from, contact.phone_number);
+
+    if (result.kind === "duplicate") {
+      await ctx.reply(`Нашёл вас, ${result.firstName}! 👋`, await mainMenu());
+      if (result.duplicate) await reportDuplicate(ctx.from, result.firstName ?? "", result.duplicate, `по телефону <code>${esc(contact.phone_number)}</code>`);
+      return;
+    }
 
     if (result.kind === "bound") {
       await ctx.reply(

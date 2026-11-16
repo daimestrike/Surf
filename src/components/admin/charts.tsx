@@ -21,7 +21,7 @@ const fmt = (n: number) => n.toLocaleString("ru-RU");
 export function Stat({ label, value, hint, tone, suffix }: { label: string; value: number | string | null; hint?: string; tone?: "good" | "warn" | "bad"; suffix?: string }) {
   return (
     <div className="surface px-4 py-3">
-      <p className="text-[10.5px] uppercase tracking-wide text-[#6e6e73] font-medium">{label}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[#6e6e73] font-medium">{label}</p>
       <p className={cn("font-heading text-[24px] font-semibold tracking-[-0.02em] mt-0.5 leading-none",
         tone === "good" ? "text-emerald-700" : tone === "warn" ? "text-amber-700" : tone === "bad" ? "text-red-600" : "text-[#1d1d1f]")}>
         {value === null || value === undefined ? <span className="text-[#a1a1a6]">—</span> : typeof value === "number" ? fmt(value) : value}
@@ -126,7 +126,7 @@ export function Funnel({ steps }: { steps: Array<{ label: string; value: number 
           </div>
         );
       })}
-      <p className="text-[10.5px] text-[#86868b] pt-1">Первое число — от всех заявок, второе — от предыдущего шага</p>
+      <p className="text-[11px] text-[#86868b] pt-1">Первое число — от всех заявок, второе — от предыдущего шага</p>
     </div>
   );
 }

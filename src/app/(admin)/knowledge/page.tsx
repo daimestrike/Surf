@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Plus, ChevronRight, ChevronDown, Edit2, Trash2, X, BookOpen, FileText } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
+import { notify, ask, undoable } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Article { id: string; title: string; content: string; fileUrl: string | null; linkUrl: string | null; order: number; categoryId: string; }
 interface Category { id: string; name: string; order: number; parentId: string | null; children: Category[]; articles: Article[]; }
@@ -39,7 +41,21 @@ export default function KnowledgePage() {
       return;
     }
     setError("");
-    setCategories(await r.json());
+    const data: Category[] = await r.json();
+    setCategories(data);
+    // ?article=<id> из поиска — сразу открыть статью
+    const wanted = new URLSearchParams(window.location.search).get("article");
+    if (wanted) {
+      const find = (list: Category[]): Article | undefined => {
+        for (const c of list) {
+          const hit = (c.articles ?? []).find(x => x.id === wanted) ?? find(c.children ?? []);
+          if (hit) return hit;
+        }
+      };
+      const art = find(data);
+      if (art) setSelectedArticle(art);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     setLoading(false);
   };
 
@@ -86,7 +102,7 @@ export default function KnowledgePage() {
 
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     // При ошибке форму не закрываем — иначе набранный текст пропадёт
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
 
     setModalType(null); load();
   };
@@ -99,7 +115,7 @@ export default function KnowledgePage() {
     });
 
   const handleDeleteCat = async (cat: Category) => {
-    if (!confirm(`Удалить раздел «${cat.name}»?`)) return;
+    if (!await ask(`Удалить раздел «${cat.name}»?`)) return;
 
     let res = await deleteCategory(cat.id, false);
 
@@ -112,7 +128,7 @@ export default function KnowledgePage() {
         c?.articles ? `статей: ${c.articles}` : "",
       ].filter(Boolean).join(", ");
 
-      if (!confirm(
+      if (!await ask(
         `В разделе «${cat.name}» есть содержимое (${parts}).\n\n` +
         `Удалить раздел вместе со всем содержимым? Действие необратимо.`
       )) return;
@@ -120,21 +136,18 @@ export default function KnowledgePage() {
       res = await deleteCategory(cat.id, true);
     }
 
-    if (!res.ok) { alert(`Не удалось удалить раздел\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось удалить раздел\n\n${await reasonOf(res)}`); return; }
     setSelectedArticle(null);
     load();
   };
 
   const handleDeleteArt = async (id: string) => {
-    if (!confirm("Удалить статью?")) return;
-    const res = await fetch(`/api/knowledge/${id}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "article" }),
+    const strip = (list: Category[]): Category[] => list.map(c => ({ ...c, articles: (c.articles ?? []).filter(a => a.id !== id), children: strip(c.children ?? []) }));
+    undoable("Статья удалена", {
+      url: `/api/knowledge/${id}`, body: { type: "article" },
+      hide: () => { setCategories(strip); if (selectedArticle?.id === id) setSelectedArticle(null); },
+      restore: () => { void load(); },
     });
-    if (!res.ok) { alert(`Не удалось удалить статью\n\n${await reasonOf(res)}`); return; }
-    if (selectedArticle?.id === id) setSelectedArticle(null);
-    load();
   };
 
   const renderCategory = (cat: Category, depth = 0): React.ReactNode => {
@@ -180,7 +193,7 @@ export default function KnowledgePage() {
                 onClick={() => setSelectedArticle(selectedArticle?.id === art.id ? null : art)}
               >
                 <FileText className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
-                <span className="text-[12.5px] text-[#3a3a3c] flex-1 truncate">{art.title}</span>
+                <span className="text-[13px] text-[#3a3a3c] flex-1 truncate">{art.title}</span>
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={(e) => { e.stopPropagation(); openEditArticle(art, cat); }} className="w-6 h-6 flex items-center justify-center rounded-[7px] hover:bg-black/8">
                     <Edit2 className="h-3 w-3 text-[#545458]" />
@@ -201,8 +214,9 @@ export default function KnowledgePage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading font-bold text-[28px] text-[#1d1d1f] tracking-[-0.03em]">База знаний</h1>
+          <div className="flex items-center gap-2.5">
+            <PageIcon />
+            <h1 className="page-title">База знаний</h1>
             <PageHelp
               title="База знаний"
               description="Информационный центр клуба. Статьи и материалы, доступные резидентам через Telegram-бота."
@@ -333,7 +347,7 @@ export default function KnowledgePage() {
                   <X className="h-3.5 w-3.5 text-[#545458]" />
                 </button>
               </div>
-              <div className="text-[13.5px] text-[#3a3a3c] leading-relaxed whitespace-pre-wrap">
+              <div className="text-[14px] text-[#3a3a3c] leading-relaxed whitespace-pre-wrap">
                 {selectedArticle.content}
               </div>
               {selectedArticle.linkUrl && (

@@ -9,6 +9,8 @@ import { WhatsNew } from "@/components/admin/whats-new";
 import { RoleProvider } from "@/components/admin/role-context";
 import { SectionContent } from "@/components/admin/section-content";
 import { Assistant } from "@/components/admin/assistant/assistant";
+import { FeedbackHost } from "@/components/ui/feedback";
+import { CommandPalette } from "@/components/admin/command-palette";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -20,6 +22,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <MusicProvider>
           <div className="app-bg flex h-screen overflow-hidden">
             <WhatsNew />
+            {/* Уведомления и подтверждения вместо системных окон браузера */}
+            <FeedbackHost />
             <Sidebar />
             <MobileTopBar />
             <div className="flex-1 flex flex-col overflow-hidden">
@@ -28,6 +32,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                   <MainContainer><SectionContent>{children}</SectionContent></MainContainer>
                   {/* Внутри карточек: ассистент открывает их сам */}
                   <Assistant />
+                  {/* Поиск Ctrl+K — тоже внутри: резидента и заявку открывает боковой карточкой */}
+                  <CommandPalette />
                 </CardProvider>
               </main>
             </div>

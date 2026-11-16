@@ -86,7 +86,7 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
           </button>
         </div>
 
-        <div className="grid grid-cols-7 text-center text-[8.5px] font-medium text-[#86868b] px-1.5 pt-1.5">
+        <div className="grid grid-cols-7 text-center text-[10px] font-medium text-[#86868b] px-1.5 pt-1.5">
           {WEEKDAYS.map(w => <div key={w} className="py-0.5">{w}</div>)}
         </div>
         <div className="grid grid-cols-7 gap-0.5 px-1.5 pb-1.5">
@@ -142,12 +142,12 @@ export function GoogleCalendarView({ events, onCreateEvent }: { events: GoogleEv
                   </button>
                 )}
               </div>
-              <p className="text-[12.5px] text-[#545458] mt-0.5">
+              <p className="text-[13px] text-[#545458] mt-0.5">
                 {ge.isFullDay ? "Весь день" : new Date(ge.start).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                 {ge.location ? ` · ${ge.location}` : ""}
               </p>
               {ge.description && (
-                <p className="text-[12.5px] text-[#3a3a3c] mt-1 whitespace-pre-line">{ge.description}</p>
+                <p className="text-[13px] text-[#3a3a3c] mt-1 whitespace-pre-line">{ge.description}</p>
               )}
             </div>
           </div>

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { parseContact } from "@/lib/user-input";
 import { todayDayInput } from "@/lib/msk";
 import { extendedUntil, formatUntil, months as monthsWord } from "@/lib/membership";
+import { notify } from "@/components/ui/feedback";
 
 /**
  * Быстрое добавление резидента — одно окно вместо четырёх шагов.
@@ -115,7 +116,7 @@ export function QuickAddResident({ onCancel, onCreated }: {
       const data = await res.json().catch(() => null);
       // Форму не закрываем при ошибке — иначе введённое пропадёт
       if (!res.ok) { setError({ text: data?.error ?? `HTTP ${res.status}`, existingId: data?.existingId }); return; }
-      if (data?.warning) alert(`Карточка заведена, но внедрение не запустилось: ${data.warning}`);
+      if (data?.warning) notify(`Карточка заведена, но внедрение не запустилось: ${data.warning}`);
       onCreated(data);
     } catch {
       setError({ text: "Не удалось сохранить — проверьте соединение и попробуйте ещё раз" });

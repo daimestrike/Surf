@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Plus, Check, CalendarClock, MessageSquare, Paperclip, MoreHorizontal, Search, Pencil, Trash2,
-  ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, ListChecks, Flag, Columns3, CalendarRange, Undo2, CalendarX2, ExternalLink, BarChart3, User, Users,
-} from "lucide-react";
+import { Plus, Check, CalendarClock, MessageSquare, Paperclip, MoreHorizontal, Search, Pencil, Trash2, ArrowLeft, ArrowRight, CircleCheck, UserRound, Loader2, Flag, Columns3, CalendarRange, Undo2, CalendarX2, ExternalLink, BarChart3, User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHelp } from "@/components/ui/page-help";
@@ -18,6 +15,8 @@ import { TaskStats } from "@/components/admin/tasks/task-stats";
 import { cn } from "@/lib/utils";
 import { mskParts } from "@/lib/msk";
 import { DUE_BUCKETS, PRIORITY_INFO, bucketOf, dueForBucket, hasTime, shiftDue, type DueBucket } from "@/lib/task-due";
+import { ask } from "@/components/ui/feedback";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface Scope { role: string; all: boolean; staff: { id: string; name: string } | null }
 interface Card {
@@ -50,7 +49,7 @@ function Due({ iso, done, now }: { iso: string; done: boolean; now: number }) {
 }
 
 function Avatar({ name, className }: { name: string; className?: string }) {
-  return <span title={name} className={cn("h-6 w-6 rounded-full bg-[#111] text-white text-[9.5px] font-semibold flex items-center justify-center ring-2 ring-white", className)}>{initials(name)}</span>;
+  return <span title={name} className={cn("h-6 w-6 rounded-full bg-[#111] text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white", className)}>{initials(name)}</span>;
 }
 
 /** Быстрые действия с карточкой — без открытия окна: срок, срочность, готово */
@@ -111,7 +110,7 @@ function TaskCard({ t, dragging, now, onPointerDown, onToggle, onPatch, onOpen }
           )}
           {t.dueAt && <Due iso={t.dueAt} done={done} now={now} />}
           {who && <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700 truncate"><UserRound className="h-3 w-3 shrink-0" />{personName(who)}</span>}
-          {KIND_LABEL[t.kind] && <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] text-violet-700">{KIND_LABEL[t.kind]}</span>}
+          {KIND_LABEL[t.kind] && <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700">{KIND_LABEL[t.kind]}</span>}
           {t._count.comments > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#6e6e73]"><MessageSquare className="h-3 w-3" />{t._count.comments}</span>}
           {t._count.files > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-[#6e6e73]"><Paperclip className="h-3 w-3" />{t._count.files}</span>}
           {people.length > 0 && <span className="ml-auto flex -space-x-1.5">{people.slice(0, 3).map(n => <Avatar key={n} name={n} />)}</span>}
@@ -133,7 +132,7 @@ function Composer({ onCreate }: { onCreate: (title: string) => Promise<void> }) 
     setBusy(false); setTitle("");
   };
   if (!open) return (
-    <button onClick={() => setOpen(true)} className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-[#6e6e73] hover:bg-black/[0.04] hover:text-[#111]">
+    <button onClick={() => setOpen(true)} className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] text-[#6e6e73] hover:bg-black/[0.04] hover:text-[#111]">
       <Plus className="h-3.5 w-3.5" />Добавить задачу
     </button>
   );
@@ -341,7 +340,7 @@ export default function TasksPage() {
     if (name?.trim() && await api(`/api/tasks/boards/${board.id}`, "PATCH", { name })) await loadBoards();
   };
   const deleteBoard = async () => {
-    if (!board || !confirm(`Удалить доску «${board.name}»? Задачи с неё переедут на первую доску.`)) return;
+    if (!board || !await ask(`Удалить доску «${board.name}»? Задачи с неё переедут на первую доску.`)) return;
     if (await api(`/api/tasks/boards/${board.id}`, "DELETE")) { setBoardId(""); await loadBoards(); }
   };
   const addColumn = async () => {
@@ -351,7 +350,7 @@ export default function TasksPage() {
   };
   const columnAction = async (col: BoardColumn, body: Record<string, unknown> | "delete") => {
     if (body === "delete") {
-      if (!confirm(`Удалить колонку «${col.name}»? Задачи из неё перейдут в первую колонку.`)) return;
+      if (!await ask(`Удалить колонку «${col.name}»? Задачи из неё перейдут в первую колонку.`)) return;
       if (await api(`/api/tasks/columns/${col.id}`, "DELETE")) { await loadBoards(); await loadCards(); }
       return;
     }
@@ -365,15 +364,15 @@ export default function TasksPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 mr-auto">
-          <ListChecks className="h-5 w-5 text-[#111]" />
-          <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Задачи</h1>
+        <div className="flex items-center gap-2.5 mr-auto">
+          <PageIcon />
+          <h1 className="page-title">Задачи</h1>
           {mode !== "stats" && <span className="text-[12px] text-[#6e6e73]">{open} открыто{overdue ? <span className="text-red-600"> · {overdue} просрочено</span> : null}</span>}
           <PageHelp title="Задачи" description="Доски с колонками и карточками: кто, что и к какому сроку делает." sections={HELP} />
         </div>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#86868b]" />
-          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Поиск по задачам" className="h-8 pl-8 w-[190px] text-[12.5px]" />
+          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Поиск по задачам" className="h-8 pl-8 w-[190px] text-[13px]" />
         </div>
         {scope?.all && (
           <div className="flex rounded-lg border border-black/10 bg-white/80 p-0.5" role="group" aria-label="Чьи задачи">
@@ -386,7 +385,7 @@ export default function TasksPage() {
           </div>
         )}
         {scope?.all && mode === "all" && (
-          <select value={who} onChange={e => setWho(e.target.value)} className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[12.5px]">
+          <select value={who} onChange={e => setWho(e.target.value)} className="h-8 rounded-lg border border-black/10 bg-white/80 px-2 text-[13px]">
             <option value="all">Все сотрудники</option>
             <option value="none">Без ответственного</option>
             {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -409,7 +408,7 @@ export default function TasksPage() {
             {scope?.all && boards.length > 1 && <><MenuSeparator /><MenuItem icon={Trash2} danger onSelect={deleteBoard}>Удалить доску</MenuItem></>}
           </Menu>
         )}
-        <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[12.5px] text-[#6e6e73] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
+        <button onClick={newBoard} className="shrink-0 ml-1 flex items-center gap-1 px-2 py-1.5 text-[13px] text-[#6e6e73] hover:text-[#111]"><Plus className="h-3.5 w-3.5" />Доска</button>
       </div>}
 
       {/* Вид и статус: колонки или сроки; все, в работе, выполненные, просроченные, срочные */}
@@ -443,10 +442,10 @@ export default function TasksPage() {
           Ваш аккаунт не привязан к сотруднику клуба, поэтому задач не видно. Попросите супер-админа указать сотрудника в разделе «Администраторы».
         </div>
       )}
-      {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
       {/* Пустые «Мои» у супер-админа — скорее всего, задачи просто не на нём */}
       {!loading && mode === "mine" && scope?.all && cards.length === 0 && (
-        <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-[12.5px] text-[#3f3f44]">
+        <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-[13px] text-[#3f3f44]">
           Здесь ваши задачи: где вы ответственный или участник и которые вы поставили. Задачи всей команды — <button onClick={() => setMode("all")} className="underline underline-offset-2">«Все задачи»</button>.
         </p>
       )}
@@ -471,8 +470,8 @@ export default function TasksPage() {
                     slot !== -1 ? "bg-black/[0.06]" : "bg-black/[0.03]")}>
                   <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
                     {col.isDone && <CircleCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
-                    <span className="text-[12.5px] font-semibold text-[#1d1d1f] truncate">{col.name}</span>
-                    <span className="text-[11.5px] text-[#86868b] tabular-nums">{list.length}</span>
+                    <span className="text-[13px] font-semibold text-[#1d1d1f] truncate">{col.name}</span>
+                    <span className="text-[12px] text-[#86868b] tabular-nums">{list.length}</span>
                     <span className="ml-auto" />
                     <Menu trigger={<button className="h-6 w-6 flex items-center justify-center rounded-md text-[#86868b] hover:text-[#111] hover:bg-black/[0.05]" aria-label={`Действия с колонкой ${col.name}`}><MoreHorizontal className="h-3.5 w-3.5" /></button>}>
                       <MenuItem icon={Pencil} onSelect={() => { const name = prompt("Название колонки", col.name); if (name?.trim()) columnAction(col, { name }); }}>Переименовать</MenuItem>
@@ -500,7 +499,7 @@ export default function TasksPage() {
                 </div>
               );
             })}
-            <button onClick={addColumn} className="w-[200px] shrink-0 h-11 rounded-2xl border-2 border-dashed border-black/10 text-[12.5px] text-[#6e6e73] hover:text-[#111] hover:border-black/20 flex items-center justify-center gap-1.5">
+            <button onClick={addColumn} className="w-[200px] shrink-0 h-11 rounded-2xl border-2 border-dashed border-black/10 text-[13px] text-[#6e6e73] hover:text-[#111] hover:border-black/20 flex items-center justify-center gap-1.5">
               <Plus className="h-3.5 w-3.5" />Колонка
             </button>
           </div>
@@ -555,8 +554,8 @@ function DueView({ cards, now, over, dragging, onPointerDown, onToggle, onPatch,
               over === g.key && g.droppable ? "bg-black/[0.07] ring-2 ring-[#111]/15" : g.key === "overdue" && g.list.length ? "bg-red-50/60" : "bg-black/[0.03]",
               dragging && !g.droppable && "opacity-50")}>
             <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
-              <span className={cn("text-[12.5px] font-semibold", g.tone)}>{g.label}</span>
-              <span className="text-[11.5px] text-[#86868b] tabular-nums">{g.list.length}</span>
+              <span className={cn("text-[13px] font-semibold", g.tone)}>{g.label}</span>
+              <span className="text-[12px] text-[#86868b] tabular-nums">{g.list.length}</span>
             </div>
             <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[48px]">
               {g.list.map(t => (

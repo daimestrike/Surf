@@ -10,7 +10,7 @@ const date = (v: string) => new Date(v).toLocaleString("ru-RU", { timeZone: "Eur
 const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
 
 export function AnalyticsPeriod({ report }: { report: EngagementReport }) {
-  return <p className="text-[11.5px] text-[#6e6e73]">Период действий: {date(report.period.from)} — {date(report.period.to)} МСК. Текущие статусы людей — на дату отчёта.</p>;
+  return <p className="text-[12px] text-[#6e6e73]">Период действий: {date(report.period.from)} — {date(report.period.to)} МСК. Текущие статусы людей — на дату отчёта.</p>;
 }
 
 export function EngagementTab({ report: r }: { report: EngagementReport }) {
@@ -34,7 +34,7 @@ export function EngagementTab({ report: r }: { report: EngagementReport }) {
     </Panel>
     <div className="grid lg:grid-cols-2 gap-4">
       <Panel title="Из кого состоят нерезиденты" hint="Категории не пересекаются; показываем и численность, и действия.">
-        <div className="space-y-3">{r.nonresidentGroups.map(s => <div key={s.key} className="flex justify-between gap-3 text-[12px]"><span>{s.label}<span className="block text-[11px] text-[#6e6e73]">{s.total} чел. в базе</span></span><span className="text-right tabular-nums">{ratio(s.engagement)}<span className="block text-[10.5px] text-[#6e6e73]">вовлечены</span></span></div>)}</div>
+        <div className="space-y-3">{r.nonresidentGroups.map(s => <div key={s.key} className="flex justify-between gap-3 text-[12px]"><span>{s.label}<span className="block text-[11px] text-[#6e6e73]">{s.total} чел. в базе</span></span><span className="text-right tabular-nums">{ratio(s.engagement)}<span className="block text-[11px] text-[#6e6e73]">вовлечены</span></span></div>)}</div>
       </Panel>
       <Panel title="Уникальные вовлечённые по месяцам" hint="Текущий статус резидента сохраняется для всех месяцев. Сумма месяцев больше итога, если люди возвращаются.">
         <Bars series={[

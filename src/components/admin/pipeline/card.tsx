@@ -42,7 +42,7 @@ export function PipelineCard({
         <p className="text-[13px] font-medium text-[#111] leading-tight truncate">{card.name}</p>
         <div className="flex items-center gap-1 shrink-0">
           {card.assignee && (
-            <span title={card.assignee.name} className="w-5 h-5 rounded-full bg-[#111] text-white text-[9px] font-semibold flex items-center justify-center">
+            <span title={card.assignee.name} className="w-5 h-5 rounded-full bg-[#111] text-white text-[10px] font-semibold flex items-center justify-center">
               {initials(card.assignee.name)}
             </span>
           )}
@@ -73,7 +73,7 @@ export function PipelineCard({
 
       <StageFacts card={card} now={now} />
 
-      <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#86868b]">
+      <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#86868b]">
         <span className="flex items-center gap-1"><Clock className="h-2.5 w-2.5" />{ago(card.stageChangedAt)}</span>
         {card.tasks && card.tasks.open > 0 && (
           <span className={cn("flex items-center gap-1", overdue ? "text-red-600" : "text-[#636366]")}>

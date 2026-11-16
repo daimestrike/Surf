@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useCanAccess } from "@/components/admin/role-context";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
-import { BarChart3, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
 import { Stat, Bars, HBars, Panel, SERIES } from "@/components/admin/charts";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,7 @@ import { useIsSuperAdmin } from "@/components/admin/role-context";
 import { AttendanceReport } from "@/components/admin/attendance-report";
 import { PeriodPicker, ExportDialog, periodQuery, type Period } from "@/components/admin/analytics-period";
 import { Download } from "lucide-react";
+import { PageIcon } from "@/components/admin/page-icon";
 
 interface P { label: string; value: number }
 interface Data {
@@ -99,8 +100,8 @@ export default function AnalyticsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2.5 mr-auto">
-          <BarChart3 className="h-5 w-5 text-[#111]" />
-          <h1 className="font-heading font-bold text-[20px] text-[#111] tracking-[-0.02em]">Аналитика</h1>
+          <PageIcon />
+          <h1 className="page-title">Аналитика</h1>
           <PageHelp title="Аналитика" description="Цифры по клубу: воронка, мероприятия, посещаемость, резиденты и группы." sections={HELP} />
         </div>
         <PeriodPicker value={period} onChange={setPeriod} />
@@ -111,7 +112,7 @@ export default function AnalyticsPage() {
       </div>
       {exporting && <ExportDialog period={period} onClose={() => setExporting(false)} />}
       {loadError && <p className="text-[12px] text-red-600">{loadError}</p>}
-      {d && <p className="text-[11.5px] text-[#6e6e73] -mt-2">Период: {fmtDate(d.from)} — {fmtDate(d.to)}. Текущие состояния (сколько в клубе, у кого истекает) — на сегодня.</p>}
+      {d && <p className="text-[12px] text-[#6e6e73] -mt-2">Период: {fmtDate(d.from)} — {fmtDate(d.to)}. Текущие состояния (сколько в клубе, у кого истекает) — на сегодня.</p>}
 
       {d && <AnalyticsPeriod report={d.detail} />}
       <div className="flex gap-1 border-b border-black/[0.06] overflow-x-auto">
@@ -183,7 +184,7 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
         <Panel
           title="Деньги"
           hint={`Все поступления, ₽${d.money.receivables.invoices.debt + d.money.receivables.mastermind.debt > 0 ? ` · долг по счетам ${rub(d.money.receivables.invoices.debt + d.money.receivables.mastermind.debt)}` : ""}`}
-          right={<button onClick={onRevenue} className="text-[11.5px] text-[#545458] hover:text-[#111]">развернуть →</button>}
+          right={<button onClick={onRevenue} className="text-[12px] text-[#545458] hover:text-[#111]">развернуть →</button>}
         >
           <Bars series={[
             { name: "Членство", data: d.money.membershipByMonth },
@@ -201,9 +202,9 @@ function Overview({ d, onRevenue }: { d: Data; onRevenue: () => void }) {
         </Panel>
         <Panel title="Квантум Кофе" hint="Знакомства за всё время">
           <div className="grid grid-cols-3 gap-2 text-center mb-2">
-            <div><p className="text-[18px] font-semibold">{d.coffee.introduced}</p><p className="text-[10.5px] text-[#6e6e73]">отправлено</p></div>
-            <div><p className="text-[18px] font-semibold">{d.coffee.avgRating ?? "—"}</p><p className="text-[10.5px] text-[#6e6e73]">средняя оценка</p></div>
-            <div><p className="text-[18px] font-semibold">{d.coffee.residentsWithCoffee}%</p><p className="text-[10.5px] text-[#6e6e73]">резидентов знакомили</p></div>
+            <div><p className="text-[18px] font-semibold">{d.coffee.introduced}</p><p className="text-[11px] text-[#6e6e73]">отправлено</p></div>
+            <div><p className="text-[18px] font-semibold">{d.coffee.avgRating ?? "—"}</p><p className="text-[11px] text-[#6e6e73]">средняя оценка</p></div>
+            <div><p className="text-[18px] font-semibold">{d.coffee.residentsWithCoffee}%</p><p className="text-[11px] text-[#6e6e73]">резидентов знакомили</p></div>
           </div>
           <Bars series={[{ name: "Знакомств", data: d.coffee.byMonth, color: SERIES[2] }]} height={100} />
         </Panel>
@@ -270,7 +271,7 @@ function EventsTab({ d }: { d: Data }) {
     <div className="space-y-4">
       {/* Подробный разбор каждого мероприятия — в самом разделе «Мероприятия» */}
       {canAccess("/events") && (
-        <Link href="/events?view=analytics" className="inline-flex text-[12.5px] text-[#111] underline underline-offset-2">Подробная аналитика по каждому мероприятию →</Link>
+        <Link href="/events?view=analytics" className="inline-flex text-[13px] text-[#111] underline underline-offset-2">Подробная аналитика по каждому мероприятию →</Link>
       )}
       <AttendanceReport />
       <p className="pt-2 text-[11px] uppercase tracking-wide text-[#86868b] font-medium">Динамика за выбранные сверху месяцы</p>
@@ -299,13 +300,13 @@ function EventsTab({ d }: { d: Data }) {
             <p className="font-heading text-[40px] font-semibold leading-none">{e.engaged}%</p>
             <div className="flex-1 h-3 rounded-full bg-black/[0.05] overflow-hidden mb-2"><div className="h-full rounded-full" style={{ width: `${e.engaged}%`, background: SERIES[0] }} /></div>
           </div>
-          <p className="text-[11.5px] text-[#6e6e73] mt-2">Остальные — кандидаты для личного приглашения или Квантум Кофе. Список тех, кто давно не появлялся, — на вкладке «Обзор».</p>
+          <p className="text-[12px] text-[#6e6e73] mt-2">Остальные — кандидаты для личного приглашения или Квантум Кофе. Список тех, кто давно не появлялся, — на вкладке «Обзор».</p>
         </Panel>
       </div>
       <Panel title="Все мероприятия за период" hint="Посещаемость считается по отметкам «был / не пришёл» в карточке мероприятия">
         <div className="overflow-x-auto -mx-4 px-4">
           <table className="w-full text-[12px] min-w-[640px]">
-            <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
+            <thead><tr className="text-[11px] uppercase tracking-wide text-[#86868b] text-left">
               <th className="py-1.5 font-medium">Дата</th><th className="font-medium">Мероприятие</th><th className="font-medium">Категория</th>
               <th className="font-medium text-right">Записались</th><th className="font-medium text-right">Гости</th><th className="font-medium text-right">Мест</th>
               <th className="font-medium text-right">Пришли</th><th className="font-medium text-right">Посещ.</th><th className="font-medium text-right">Выручка</th>
@@ -369,7 +370,7 @@ function ResidentsTab({ d }: { d: Data }) {
         <Panel title="Группы" hint={`Вне групп: ${d.groups.ungrouped}`}>
           <div className="overflow-x-auto -mx-4 px-4">
             <table className="w-full text-[12px] min-w-[520px]">
-              <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
+              <thead><tr className="text-[11px] uppercase tracking-wide text-[#86868b] text-left">
                 <th className="py-1.5 font-medium">Группа</th><th className="font-medium text-right">Состав</th><th className="font-medium text-right">Внедрение</th>
                 <th className="font-medium text-right">Истекает</th><th className="font-medium text-right">Событий / чел.</th><th className="font-medium text-right">Посещ.</th><th className="font-medium text-right">Встреч группы</th>
               </tr></thead>

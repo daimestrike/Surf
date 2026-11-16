@@ -31,6 +31,8 @@ import { safeInternalPath, sectionOf } from "@/lib/nav-sections";
 import {
   membershipState, membershipLabel, formatUntil, toUntilInput, months as monthsWord,
 } from "@/lib/membership";
+import { notify, ask } from "@/components/ui/feedback";
+import { formatBirthday, daysUntilBirthday, turningAge, whenText, yearsText } from "@/lib/birthday";
 
 /**
  * Карточка резидента — всё, что клуб знает о человеке, на одной странице.
@@ -53,6 +55,7 @@ interface Tariff { id: string; title: string; price: number; period: string; mon
 interface Card {
   id: string; telegramId: string | null; username: string | null; inviteCode: string | null;
   firstName: string; lastName: string | null; phone: string | null;
+  birthday: string | null;
   status: string; source: string; notes: string | null; createdAt: string;
   isStaff: boolean; isModerator: boolean;
   bizField: string | null; bizDescription: string | null; about: string | null;
@@ -159,7 +162,7 @@ function buildTimeline(c: Card): Entry[] {
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium mb-0.5">{label}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium mb-0.5">{label}</p>
       {children}
     </div>
   );
@@ -174,9 +177,9 @@ function Clamp({ text }: { text: string }) {
   const long = text.length > 260 || text.split("\n").length > 4;
   return (
     <div>
-      <p className={`whitespace-pre-wrap break-words text-[12.5px] text-[#3f3f44] leading-relaxed ${long && !open ? "line-clamp-4" : ""}`}>{text}</p>
+      <p className={`whitespace-pre-wrap break-words text-[13px] text-[#3f3f44] leading-relaxed ${long && !open ? "line-clamp-4" : ""}`}>{text}</p>
       {long && (
-        <button onClick={() => setOpen(v => !v)} className="mt-0.5 text-[11.5px] text-[#636366] hover:text-[#111]">
+        <button onClick={() => setOpen(v => !v)} className="mt-0.5 text-[12px] text-[#636366] hover:text-[#111]">
           {open ? "Свернуть" : "Показать полностью"}
         </button>
       )}
@@ -216,7 +219,8 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
   const [notFound, setNotFound] = useState(false);
   /** Открытая форма и раздел, ради которого её открыли. null — закрыта, "" — только контакты */
   const [editing, setEditing] = useState<UserFormSection | "" | null>(null);
-  const [extendOpen, setExtendOpen] = useState(false);
+  // ?extend=1 — пришли из поиска по кнопке «Продлить»
+  const [extendOpen, setExtendOpen] = useState(() => query.get("extend") === "1");
   /** Открытая вкладка. Из ссылки ?tab= — чтобы «назад» из документа возвращал туда же */
   const [tab, setTab] = useState<"overview" | "docs" | "history">(() => {
     const t = query.get("tab");
@@ -230,7 +234,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
 
   const load = useCallback(() => fetch(`/api/users/${id}/card`).then(async res => {
     if (res.status === 404) { setNotFound(true); setLoading(false); return; }
-    if (!res.ok) { alert(await reasonOf(res)); setLoading(false); return; }
+    if (!res.ok) { notify(await reasonOf(res)); setLoading(false); return; }
     const data: Card = await res.json();
     setCard(data);
     setLoading(false);
@@ -251,7 +255,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
     const res = await fetch(`/api/users/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return false; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return false; }
     return true;
   };
 
@@ -315,7 +319,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
             {/* Дата вступления — заполняется руками. Пока её нет, показываем
                 дату карточки, но называем честно: у импортированных это день
                 импорта, а не вступления */}
-            <p className="text-[11.5px] text-[#86868b] mt-0.5">
+            <p className="text-[12px] text-[#86868b] mt-0.5">
               {card.joinedAt
                 ? `В клубе с ${formatDay(card.joinedAt)}`
                 : `Карточка с ${formatDate(card.createdAt)} · дата вступления не указана`}
@@ -323,10 +327,21 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                 <span className="text-[#c0392b]"> · вышел {formatDay(card.leftAt)}</span>
               )}
             </p>
+            {card.birthday && (() => {
+              const days = daysUntilBirthday(card.birthday);
+              const age = turningAge(card.birthday);
+              const soon = days !== null && days <= 7;
+              return (
+                <p className={`text-[12px] mt-0.5 ${soon ? "text-[#C2410C] font-medium" : "text-[#636366]"}`}>
+                  🎂 {formatBirthday(card.birthday)}
+                  {days !== null && (days <= 30 || age) ? ` · ${days <= 30 ? whenText(days) : "следующий"}${age ? `${days <= 30 ? ", " : " — "}исполнится ${yearsText(age)}` : ""}` : ""}
+                </p>
+              );
+            })()}
             {/* Что значит состояние и что с ним делать — без похода в справку.
                 У обычного «В клубе» подсказка не нужна */}
             {who !== "member" && (
-              <p className="text-[11.5px] text-[#636366] mt-1.5">{STATE_INFO[who].hint}.</p>
+              <p className="text-[12px] text-[#636366] mt-1.5">{STATE_INFO[who].hint}.</p>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -432,7 +447,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                 {card.bizField && <Fact label="Направление"><p className="text-[13px] font-medium text-[#111]">{card.bizField}</p></Fact>}
                 {card.bizDescription && <Fact label="Бизнес"><Clamp text={card.bizDescription} /></Fact>}
                 {card.about && <Fact label="О резиденте"><Clamp text={card.about} /></Fact>}
-                {card.mmGroup && <Fact label="Мастермайнд"><p className="text-[12.5px] text-[#3f3f44]">{card.mmGroup}</p></Fact>}
+                {card.mmGroup && <Fact label="Мастермайнд"><p className="text-[13px] text-[#3f3f44]">{card.mmGroup}</p></Fact>}
               </div>
             ) : (
               <p className="text-[12px] text-[#86868b]">
@@ -447,14 +462,14 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
 
             {card.networkingProfile?.interest && (
               <div className="rounded-[10px] bg-black/[0.03] px-3 py-2">
-                <p className="text-[10.5px] text-[#6e6e73] mb-0.5">Что ищет сейчас — написал сам в боте</p>
+                <p className="text-[11px] text-[#6e6e73] mb-0.5">Что ищет сейчас — написал сам в боте</p>
                 <p className="text-[12px] text-[#3f3f44] leading-relaxed">{card.networkingProfile.interest}</p>
               </div>
             )}
 
             {card.internalNote && (
               <div className="rounded-[10px] border border-amber-200 bg-amber-50/60 px-3 py-2">
-                <p className="text-[10.5px] font-medium text-amber-700 mb-0.5">Внутренняя пометка — резидентам не показывается</p>
+                <p className="text-[11px] font-medium text-amber-700 mb-0.5">Внутренняя пометка — резидентам не показывается</p>
                 <p className="text-[12px] text-amber-900 leading-relaxed">{card.internalNote}</p>
               </div>
             )}
@@ -495,7 +510,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
 
         <Section title="Юрлицо и проверка ИНН">
           {card.legalType || card.legalName || card.inn ? (
-            <p className="text-[12.5px] text-[#333]">
+            <p className="text-[13px] text-[#333]">
               {[LEGAL[card.legalType ?? ""], card.legalName, card.inn && `ИНН ${card.inn}`].filter(Boolean).join(" · ")}
             </p>
           ) : <p className="text-[12px] text-[#86868b]">Юрлицо не указано — впишите ИНН и нажмите «Проверить»: тип и название подтянутся из реестра.</p>}
@@ -504,11 +519,11 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
             initial={parseCompanyCheck(card.companyCheck)} checkedAt={card.companyCheckedAt}
             // Проверка сохранила ИНН, а пустые тип и название — из реестра: перечитываем карточку
             onChecked={() => load()} />
-          <Button size="sm" variant="ghost" onClick={() => setEditing("legal")} className="h-7 text-[11.5px]">
+          <Button size="sm" variant="ghost" onClick={() => setEditing("legal")} className="h-7 text-[12px]">
             <Edit2 className="h-3 w-3" />Реквизиты и юрлицо вручную
           </Button>
           {card.requisites && <details>
-            <summary className="cursor-pointer text-[11.5px] text-[#636366]">Реквизиты</summary>
+            <summary className="cursor-pointer text-[12px] text-[#636366]">Реквизиты</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-black/[0.03] px-3 py-2 text-[11px] text-[#4a4a4f]">{card.requisites}</pre>
           </details>}
         </Section>
@@ -533,7 +548,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                     </div>
                     <div className="flex-1 min-w-0 pb-0.5">
                       <div className="flex items-baseline gap-2 flex-wrap">
-                        <p className="text-[12.5px] text-[#111]">{e.title}</p>
+                        <p className="text-[13px] text-[#111]">{e.title}</p>
                         {e.badge && <Badge variant={e.badge.variant}>{e.badge.text}</Badge>}
                       </div>
                       <p className="text-[11px] text-[#86868b]">
@@ -552,7 +567,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
               <Section title="Чаты Telegram" count={card.groups.length}>
                 <div className="flex flex-wrap gap-1.5">
                   {card.groups.map(g => (
-                    <span key={g.chatId} className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2 py-0.5 text-[11.5px] text-[#3f3f44]">
+                    <span key={g.chatId} className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2 py-0.5 text-[12px] text-[#3f3f44]">
                       <Hash className="h-3 w-3 text-[#86868b]" />{g.title}
                     </span>
                   ))}
@@ -565,7 +580,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
               <Section title="Квантум Кофе" count={card.coffee.length}>
                 {card.coffee.map(m => (
                   <div key={m.id} className="flex items-baseline justify-between gap-3">
-                    <Link href={`/users/${m.partner.id}?from=${encodeURIComponent(`/users/${card.id}`)}`} className="text-[12.5px] text-[#111] hover:underline truncate">
+                    <Link href={`/users/${m.partner.id}?from=${encodeURIComponent(`/users/${card.id}`)}`} className="text-[13px] text-[#111] hover:underline truncate">
                       {m.partner.firstName} {m.partner.lastName ?? ""}
                     </Link>
                     <span className="text-[11px] text-[#86868b] shrink-0">
@@ -591,7 +606,7 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
                         }`}>
                           <div dangerouslySetInnerHTML={{ __html: m.text }} />
                         </div>
-                        <p className="text-[10.5px] text-[#86868b] mt-0.5">
+                        <p className="text-[11px] text-[#86868b] mt-0.5">
                           {m.fromAdmin ? "менеджер" : m.fromBot ? "бот" : card.firstName} · {formatDate(m.createdAt)}
                         </p>
                       </div>
@@ -649,20 +664,20 @@ function MembershipHistory({ userId, logs, tariffs, onChanged }: {
 
   const remove = async (log: MembershipLog) => {
     const last = logs[0]?.id === log.id;
-    if (!confirm(last
+    if (!await ask(last
       ? "Удалить последнюю операцию? Срок членства вернётся к значению до неё."
       : "Удалить запись из истории? Срок членства не изменится.")) return;
     setBusyId(log.id);
     const res = await fetch(`/api/users/${userId}/membership/${log.id}`, { method: "DELETE" });
     setBusyId("");
-    if (!res.ok) { alert(`Не удалось удалить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось удалить\n\n${await reasonOf(res)}`); return; }
     onChanged();
   };
 
   return (
     <div className="mt-3.5 pt-3.5 border-t border-black/[0.06]">
       <div className="flex items-center justify-between mb-1.5">
-        <p className="text-[10.5px] uppercase tracking-wide text-[#86868b] font-medium">История · {logs.length}</p>
+        <p className="text-[11px] uppercase tracking-wide text-[#86868b] font-medium">История · {logs.length}</p>
         {logs.length > 5 && (
           <button onClick={() => setAll(v => !v)} className="text-[11px] text-[#636366] hover:text-[#111] hover:underline">
             {all ? "свернуть" : `показать все (${logs.length})`}
@@ -730,7 +745,7 @@ function EditMembershipLog({ userId, log, tariffs, isLatest, onClose, onSaved }:
       }),
     });
     setSaving(false);
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     onSaved();
   };
 

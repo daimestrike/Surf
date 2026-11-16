@@ -74,7 +74,7 @@ export function EventReminderExclusions({ enabled }: { enabled: boolean }) {
           <Input
             value={q} onChange={e => setQ(e.target.value)}
             placeholder="Найти резидента: имя, @ник, телефон, сфера"
-            className="h-8 pl-8 pr-7 text-[12.5px]"
+            className="h-8 pl-8 pr-7 text-[13px]"
           />
           {q && (
             <button type="button" onClick={() => setQ("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#111]">
@@ -85,24 +85,24 @@ export function EventReminderExclusions({ enabled }: { enabled: boolean }) {
         <button
           type="button"
           onClick={() => setOnlyOff(v => !v)}
-          className={`text-[11.5px] rounded-full px-2.5 py-1 border transition-colors ${onlyOff ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#545458] hover:bg-black/[0.04]"}`}
+          className={`text-[12px] rounded-full px-2.5 py-1 border transition-colors ${onlyOff ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#545458] hover:bg-black/[0.04]"}`}
         >
           Выключено: {offCount}
         </button>
       </div>
 
-      {!rows && !error && <p className="text-[11.5px] text-[#86868b]">Загрузка…</p>}
-      {error && <p className="text-[11.5px] text-red-600">{error}</p>}
+      {!rows && !error && <p className="text-[12px] text-[#86868b]">Загрузка…</p>}
+      {error && <p className="text-[12px] text-red-600">{error}</p>}
 
       {rows && (
         <div className="max-h-[320px] overflow-y-auto rounded-xl border border-black/[0.07] divide-y divide-black/[0.05]">
           {visible.length === 0 && (
-            <p className="px-3 py-3 text-[11.5px] text-[#86868b]">{onlyOff ? "Никому не выключено" : "Никого не нашли"}</p>
+            <p className="px-3 py-3 text-[12px] text-[#86868b]">{onlyOff ? "Никому не выключено" : "Никого не нашли"}</p>
           )}
           {visible.map(r => (
             <div key={r.id} className={`flex items-center justify-between gap-3 px-3 py-2 ${r.eventRemindersOff ? "bg-amber-50/60" : ""}`}>
               <div className="min-w-0">
-                <p className="text-[12.5px] text-[#111] truncate">
+                <p className="text-[13px] text-[#111] truncate">
                   {residentName(r)}
                   {r.username && <span className="text-[#6e6e73]"> @{r.username}</span>}
                 </p>

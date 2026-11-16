@@ -68,7 +68,10 @@ function launchWithRetry({ cfg, bot }: RunningBot) {
   (async () => {
     for (let attempt = 1; ; attempt++) {
       try {
-        await bot.launch({ dropPendingUpdates: true, allowedUpdates: [] as never, polling: { timeout: 3 } } as never);
+        // Старые сообщения выбрасываем только при первом запуске процесса.
+        // Повторная попытка — после сбоя сети: то, что пришло за эти секунды,
+        // резиденты ждут, терять его нельзя
+        await bot.launch({ dropPendingUpdates: attempt === 1, allowedUpdates: [] as never, polling: { timeout: 3 } } as never);
         console.log(`[bot] «${cfg.displayName}» запущен`);
         return;
       } catch (e) {

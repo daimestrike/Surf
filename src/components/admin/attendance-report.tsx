@@ -99,7 +99,7 @@ export function AttendanceReport() {
         </div>
         {error && <p role="alert" className="mt-2 text-[12px] text-red-600">{error}</p>}
         {d && unmarked > 0 && (
-          <p className="mt-2 text-[11.5px] text-amber-700">
+          <p className="mt-2 text-[12px] text-amber-700">
             В {unmarked} из {d.held} мероприятий посещаемость не отмечена — они не идут в средние и конверсию. Отметьте «был / не пришёл» в карточке мероприятия.
           </p>
         )}
@@ -141,8 +141,8 @@ export function AttendanceReport() {
               {d.topResidents.length === 0 ? <p className="text-[12px] text-[#a1a1a6]">Посещений не отмечено</p> : (
                 <ol className="space-y-1.5">
                   {d.topResidents.map((r, i) => (
-                    <li key={r.id} className="flex items-center gap-2.5 text-[12.5px]">
-                      <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[10.5px] font-semibold flex items-center justify-center shrink-0">{i + 1}</span>
+                    <li key={r.id} className="flex items-center gap-2.5 text-[13px]">
+                      <span className="w-5 h-5 rounded-full bg-black/[0.06] text-[11px] font-semibold flex items-center justify-center shrink-0">{i + 1}</span>
                       <CardLink kind="user" id={r.id} className="flex-1 min-w-0 truncate text-left text-[#1d1d1f] hover:underline">{r.name}</CardLink>
                       <span className="tabular-nums font-medium">{r.visits}</span>
                     </li>
@@ -174,7 +174,7 @@ export function AttendanceReport() {
           <Panel title="По мероприятиям" hint="Пришли / записались. Конверсия — по записавшимся резидентам и гостям, без пришедших без записи">
             <div className="overflow-x-auto -mx-4 px-4">
               <table className="w-full text-[12px] min-w-[720px]">
-                <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
+                <thead><tr className="text-[11px] uppercase tracking-wide text-[#86868b] text-left">
                   <th className="py-1.5 font-medium">Дата</th><th className="font-medium">Мероприятие</th>
                   <th className="font-medium text-right">Резиденты</th><th className="font-medium text-right">Гости</th>
                   <th className="font-medium text-right">Без записи</th><th className="font-medium text-right">Всего</th>
@@ -186,7 +186,7 @@ export function AttendanceReport() {
                       <td className="py-1.5 text-[#6e6e73] whitespace-nowrap">{day(r.date)}</td>
                       <td className="text-[#1d1d1f] max-w-[280px]">
                         <span className="truncate block">{r.title}</span>
-                        {r.postponedFrom && <span className="text-[10.5px] text-amber-700">перенесено с {day(r.postponedFrom)}</span>}
+                        {r.postponedFrom && <span className="text-[11px] text-amber-700">перенесено с {day(r.postponedFrom)}</span>}
                       </td>
                       <td className="text-right tabular-nums">{r.marked ? ratio(r.residentsCame, r.residentsRegistered) : <span className="text-[#a1a1a6]">не отм.</span>}</td>
                       <td className="text-right tabular-nums text-[#545458]">{r.marked ? (r.guestsRegistered || r.guestsCame ? ratio(r.guestsCame, r.guestsRegistered) : "—") : ""}</td>
@@ -218,7 +218,7 @@ export function AttendanceReport() {
               <ul className="space-y-1.5 text-[12px]">
                 {d.cancelled.map(c => (
                   <li key={c.id} className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-red-50 text-red-600">отменено</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600">отменено</span>
                     <span className="text-[#6e6e73] tabular-nums">{dayTime(c.date)}</span>
                     <span className="text-[#1d1d1f]">{c.title}</span>
                     {c.note && <span className="text-[#6e6e73]">— {c.note}</span>}
@@ -226,7 +226,7 @@ export function AttendanceReport() {
                 ))}
                 {d.postponed.map(p => (
                   <li key={p.id} className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">перенесено</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">перенесено</span>
                     <span className="text-[#6e6e73] tabular-nums">{p.from ? `${dayTime(p.from)} → ` : ""}{dayTime(p.to)}</span>
                     <span className="text-[#1d1d1f]">{p.title}</span>
                     {p.note && <span className="text-[#6e6e73]">— {p.note}</span>}

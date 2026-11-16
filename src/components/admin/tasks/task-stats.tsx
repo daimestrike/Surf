@@ -48,7 +48,7 @@ export function TaskStats({ onOpen, onPickPerson }: { onOpen: (id: string) => vo
     return () => ctrl.abort();
   }, [days]);
 
-  if (error) return <p className="rounded-xl bg-red-50 px-3 py-2 text-[12.5px] text-red-700">{error}</p>;
+  if (error) return <p className="rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>;
   if (!d) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>;
   const t = d.totals;
 
@@ -63,7 +63,7 @@ export function TaskStats({ onOpen, onPickPerson }: { onOpen: (id: string) => vo
             </button>
           ))}
         </div>
-        <span className="text-[11.5px] text-[#86868b]">выполненные — за период, открытые и просроченные — на сейчас</span>
+        <span className="text-[12px] text-[#86868b]">выполненные — за период, открытые и просроченные — на сейчас</span>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -76,8 +76,8 @@ export function TaskStats({ onOpen, onPickPerson }: { onOpen: (id: string) => vo
 
       <Panel title="По сотрудникам" hint="Нажмите на имя — откроется доска с его задачами">
         <div className="overflow-x-auto -mx-4 px-4">
-          <table className="w-full text-[12.5px] min-w-[760px]">
-            <thead><tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
+          <table className="w-full text-[13px] min-w-[760px]">
+            <thead><tr className="text-[11px] uppercase tracking-wide text-[#86868b] text-left">
               <th className="py-1.5 font-medium">Сотрудник</th>
               <th className="font-medium text-right">Выполнено</th>
               <th className="font-medium pl-4">Процент выполнения</th>
@@ -113,13 +113,13 @@ export function TaskStats({ onOpen, onPickPerson }: { onOpen: (id: string) => vo
           {d.recent.length === 0 ? <p className="text-[12px] text-[#a1a1a6]">За период ничего не выполнено</p> : (
             <ul className="space-y-1.5 max-h-[320px] overflow-y-auto">
               {d.recent.map(r => (
-                <li key={r.id} className="flex gap-3 text-[12.5px]">
+                <li key={r.id} className="flex gap-3 text-[13px]">
                   <span className="text-[#86868b] whitespace-nowrap tabular-nums w-[92px] shrink-0">{when(r.doneAt)}</span>
                   <div className="min-w-0 flex-1">
                     <button onClick={() => onOpen(r.id)} className="block max-w-full truncate text-left text-[#111] hover:underline">{r.title}</button>
                     <p className="text-[11px] text-[#6e6e73]">
                       {r.assignee}{r.doneBy && r.doneBy !== r.assignee ? ` · отметил ${r.doneBy}` : !r.doneBy ? " · отметила система" : ""}
-                      {r.late && <span className="ml-1.5 rounded bg-amber-50 px-1 text-[10.5px] text-amber-700">с опозданием</span>}
+                      {r.late && <span className="ml-1.5 rounded bg-amber-50 px-1 text-[11px] text-amber-700">с опозданием</span>}
                     </p>
                   </div>
                 </li>

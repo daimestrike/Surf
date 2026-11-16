@@ -86,7 +86,7 @@ export function MoveDialog({
           <div className="space-y-1.5">
             <p className="text-[11px] text-[#636366]">Дата выхода — можно задним числом</p>
             <Input type="date" value={leftOn} max={todayDayInput()} onChange={e => setLeftOn(e.target.value)}
-              aria-label="Дата выхода из клуба" className="h-9 w-auto text-[12.5px]" />
+              aria-label="Дата выхода из клуба" className="h-9 w-auto text-[13px]" />
           </div>
         )}
 
@@ -99,7 +99,7 @@ export function MoveDialog({
 
         <div className="space-y-1.5">
           <p className="text-[11px] text-[#636366]">Заметка</p>
-          <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Что важно помнить" className="text-[12.5px]" />
+          <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Что важно помнить" className="text-[13px]" />
         </div>
 
         <div className="flex justify-end gap-2 pt-1">

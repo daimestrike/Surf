@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { extendedUntil, formatUntil, months as monthsWord, parseUntilInput } from "@/lib/membership";
 import { tracksMembership } from "@/lib/resident-state";
+import { notify, ask } from "@/components/ui/feedback";
 
 /** Что нужно о человеке для массовых действий */
 export interface BulkUser {
@@ -55,12 +56,12 @@ export function BulkBar({ selected, visibleCount, onSelectAll, onClear, onDone }
   if (selected.length === 0) return null;
 
   const simple = async (action: Record<string, unknown>, question: string, verb: string) => {
-    if (!confirm(question)) return;
+    if (!await ask(question)) return;
     setBusy(true);
     const r = await runBulk(selected.map(u => u.id), action);
     setBusy(false);
-    if ("error" in r) { alert(`Не получилось\n\n${r.error}`); return; }
-    alert(summary(r, verb));
+    if ("error" in r) { notify(`Не получилось\n\n${r.error}`); return; }
+    notify(summary(r, verb));
     onDone();
   };
 
@@ -81,12 +82,12 @@ export function BulkBar({ selected, visibleCount, onSelectAll, onClear, onDone }
             <button
               onClick={() => setMembership("extend")}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-xl bg-white text-[#111] px-3 py-1.5 text-[12.5px] font-medium hover:bg-white/90 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-xl bg-white text-[#111] px-3 py-1.5 text-[13px] font-medium hover:bg-white/90 disabled:opacity-50"
             >
               <CalendarPlus className="h-3.5 w-3.5" />Продлить членство
             </button>
             <Menu align="end" trigger={
-              <button disabled={busy} className="flex items-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-50">
+              <button disabled={busy} className="flex items-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[13px] font-medium disabled:opacity-50">
                 {busy ? "Выполняю…" : "Ещё"}<ChevronDown className="h-3.5 w-3.5" />
               </button>
             }>
@@ -172,7 +173,7 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
       : { type: "set_until", paidUntil: until, note };
     const r = await runBulk(eligible.map(u => u.id), action);
     setSaving(false);
-    if ("error" in r) { alert(`Не получилось\n\n${r.error}`); return; }
+    if ("error" in r) { notify(`Не получилось\n\n${r.error}`); return; }
     setResult(r);
   };
 
@@ -193,7 +194,7 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
               {allSkipped.map((s, i) => <p key={i}>{s.name} — {s.reason}</p>)}
             </div>
           )}
-          <p className="text-[11.5px] text-[#6e6e73]">Каждое продление записано в историю членства на карточке.</p>
+          <p className="text-[12px] text-[#6e6e73]">Каждое продление записано в историю членства на карточке.</p>
           <div className="flex justify-end"><Button onClick={onDone}>Закрыть</Button></div>
         </div>
       </Modal>
@@ -225,7 +226,7 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
             </div>
             <div className="grid sm:grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="text-[11.5px] text-[#6e6e73]">Тариф (необязательно)</span>
+                <span className="text-[12px] text-[#6e6e73]">Тариф (необязательно)</span>
                 <select value={tariffId} onChange={e => pickTariff(e.target.value)}
                   className="w-full h-9 rounded-xl border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none">
                   <option value="">не менять</option>
@@ -233,21 +234,21 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[11.5px] text-[#6e6e73]">Сумма с каждого, ₽ (для истории)</span>
+                <span className="text-[12px] text-[#6e6e73]">Сумма с каждого, ₽ (для истории)</span>
                 <Input inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, ""))} placeholder="0" />
               </label>
             </div>
-            <p className="text-[11.5px] text-[#6e6e73]">Срок идёт от конца оплаченного периода: оплаченные дни не сгорают. У просроченных — от сегодня.</p>
+            <p className="text-[12px] text-[#6e6e73]">Срок идёт от конца оплаченного периода: оплаченные дни не сгорают. У просроченных — от сегодня.</p>
           </div>
         ) : (
           <label className="block space-y-1">
-            <span className="text-[11.5px] text-[#6e6e73]">Оплачено до (включительно)</span>
+            <span className="text-[12px] text-[#6e6e73]">Оплачено до (включительно)</span>
             <Input type="date" value={until} onChange={e => setUntil(e.target.value)} className="w-48" />
           </label>
         )}
 
         <label className="block space-y-1">
-          <span className="text-[11.5px] text-[#6e6e73]">Комментарий в историю</span>
+          <span className="text-[12px] text-[#6e6e73]">Комментарий в историю</span>
           <Input value={note} onChange={e => setNote(e.target.value)} placeholder={mode === "extend" ? "массовое продление" : "дата задана массово"} />
         </label>
 
@@ -256,7 +257,7 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
           {eligible.map(u => {
             const next = newDate(u);
             return (
-              <div key={u.id} className="flex items-center gap-3 px-3 py-1.5 text-[12.5px]">
+              <div key={u.id} className="flex items-center gap-3 px-3 py-1.5 text-[13px]">
                 <span className="flex-1 min-w-0 truncate text-[#111]">{name(u)}</span>
                 <span className="text-[#6e6e73] tabular-nums">{u.paidUntil ? formatUntil(u.paidUntil) : "не заведено"}</span>
                 <span className="text-[#a1a1a6]">→</span>
@@ -265,7 +266,7 @@ function MembershipBulk({ mode: initialMode, users, onClose, onDone }: {
             );
           })}
           {skipped.map(u => (
-            <div key={u.id} className="flex items-center gap-3 px-3 py-1.5 text-[12.5px] text-[#86868b]">
+            <div key={u.id} className="flex items-center gap-3 px-3 py-1.5 text-[13px] text-[#86868b]">
               <span className="flex-1 min-w-0 truncate">{name(u)}</span>
               <span>пропустим: {u.isStaff ? "сотрудник" : "вышел из клуба"}</span>
             </div>

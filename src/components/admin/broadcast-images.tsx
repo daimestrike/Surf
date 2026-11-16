@@ -76,11 +76,11 @@ export function BroadcastImages({
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
         <label className="text-[11px] font-medium text-[#636366]">Картинки</label>
-        <span className="text-[10.5px] text-[#86868b] tabular-nums">{images.length}/{MAX_BROADCAST_IMAGES}</span>
+        <span className="text-[11px] text-[#86868b] tabular-nums">{images.length}/{MAX_BROADCAST_IMAGES}</span>
       </div>
 
       {blockedReason ? (
-        <p className="rounded-xl border border-dashed border-[#d1d1d6] px-3 py-2.5 text-[11.5px] text-[#6e6e73]">{blockedReason}</p>
+        <p className="rounded-xl border border-dashed border-[#d1d1d6] px-3 py-2.5 text-[12px] text-[#6e6e73]">{blockedReason}</p>
       ) : (
         <div
           onDragOver={e => { if (!locked && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
@@ -94,7 +94,7 @@ export function BroadcastImages({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={url} alt={`Картинка ${i + 1}`} className="h-full w-full object-cover" />
                 {i === 0 && images.length > 1 && (
-                  <span className="absolute left-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[9.5px] font-medium text-white">обложка</span>
+                  <span className="absolute left-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">обложка</span>
                 )}
                 <button
                   type="button" disabled={locked}
@@ -129,7 +129,7 @@ export function BroadcastImages({
                 className="aspect-square rounded-lg border border-black/10 bg-white/70 flex flex-col items-center justify-center gap-1 text-[#545458] hover:bg-black/[0.03] disabled:opacity-50"
               >
                 <ImagePlus className="h-4.5 w-4.5" />
-                <span className="text-[10.5px]">Добавить</span>
+                <span className="text-[11px]">Добавить</span>
               </button>
             )}
           </div>
@@ -142,7 +142,7 @@ export function BroadcastImages({
           </p>
         </div>
       )}
-      {error && <p role="alert" className="mt-1.5 text-[11.5px] text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1.5 text-[12px] text-red-600">{error}</p>}
     </div>
   );
 }

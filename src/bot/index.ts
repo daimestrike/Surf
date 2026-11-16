@@ -42,6 +42,20 @@ export function createBot(cfg: BotConfig): Telegraf {
     return next();
   });
 
+  /*
+   * Ошибка в одном сообщении не должна останавливать бота. По умолчанию
+   * Telegraf пробрасывает её из цикла опроса: launch падал, через 5 секунд
+   * бот запускался заново — и выбрасывал всё, что резиденты успели написать
+   * за это время. Теперь пишем в лог, человеку в личке отвечаем, что
+   * не получилось, и работаем дальше. В группы не пишем никогда
+   */
+  bot.catch(async (err, ctx) => {
+    const who = ctx.from ? `TG ${ctx.from.id}` : "без отправителя";
+    console.error(`[bot][${cfg.displayName}] ошибка в обработке ${ctx.updateType} (${who}):`, err);
+    if (ctx.chat?.type !== "private") return;
+    try { await ctx.reply("Что-то пошло не так — попробуйте ещё раз чуть позже. Если повторится, напишите менеджеру."); } catch { /* ответить тоже не вышло */ }
+  });
+
   // Ловец — первым: он только смотрит и всегда передаёт сообщение дальше
   if (cfg.modules.includes("catcher")) registerCatcher(rt);
   if (cfg.modules.includes("club")) registerClub(rt);

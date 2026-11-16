@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { reasonOf } from "@/components/admin/user-form";
 import { formatUntil, toUntilInput, extendedUntil, months as monthsWord } from "@/lib/membership";
+import { notify } from "@/components/ui/feedback";
 
 export interface MembershipTariff { id: string; title: string; price: number; months: number }
 
@@ -62,7 +63,7 @@ export function ExtendMembership({
       ),
     });
     setSaving(false);
-    if (!res.ok) { alert(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
+    if (!res.ok) { notify(`Не удалось сохранить\n\n${await reasonOf(res)}`); return; }
     onDone();
   };
 

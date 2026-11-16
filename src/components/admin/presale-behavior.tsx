@@ -82,7 +82,7 @@ export function PresaleBehavior({ botId }: { botId: string }) {
           <div key={key} className="flex items-start justify-between gap-4 px-4 py-3">
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-[#1d1d1f]">{title}</p>
-              <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed">{hint}</p>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 leading-relaxed">{hint}</p>
             </div>
             <Switch
               checked={settings?.[key] ?? false}
@@ -97,7 +97,7 @@ export function PresaleBehavior({ botId }: { botId: string }) {
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-[#1d1d1f]">Напоминать тем, кто не дошёл до конца</p>
-              <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 leading-relaxed">
                 Человек прошёл несколько экранов и пропал. Через заданное время бот один раз напишет и даст кнопку
                 «{FOLLOWUP_BUTTON}» — она возвращает на тот же экран, где он остановился. Тем, кто дошёл до телефона, не пишем.
                 Уходит днём по Москве (10:00–20:00).
@@ -129,7 +129,7 @@ export function PresaleBehavior({ botId }: { botId: string }) {
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-[#1d1d1f]">Тёплое ожидание после заявки</p>
-              <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 leading-relaxed">
                 Человек оставил телефон, а менеджер ещё не связался. Через заданное время бот один раз напишет сам и покажет
                 до {WAITING_PEOPLE_LIMIT} резидентов из блока «Люди» — чтобы интерес не остыл. Как только заявку переведут
                 из «новой» дальше, сообщение не отправляется. Уходит с 9:00 до 21:00 по Москве.
@@ -146,7 +146,7 @@ export function PresaleBehavior({ botId }: { botId: string }) {
           {settings?.waitingEnabled && (
             <>
               <div className="flex items-center justify-between gap-4 rounded-xl border border-black/[0.07] px-3 py-2.5 bg-white/60">
-                <p className="text-[12.5px] text-[#1d1d1f]">Показывать карточки резидентов</p>
+                <p className="text-[13px] text-[#1d1d1f]">Показывать карточки резидентов</p>
                 <Switch
                   checked={settings.waitingShowPeople}
                   disabled={busy}
@@ -218,12 +218,12 @@ function AutoMessageEditor({ hours, text, defaultText, hint, busy, onSave }: {
         <div className="flex items-center justify-between mb-1.5">
           <label className="text-[12px] font-medium text-[#545458]">Текст сообщения</label>
           {t.trim() && (
-            <button type="button" className="text-[11.5px] text-[#6e6e73] hover:text-[#111] hover:underline"
+            <button type="button" className="text-[12px] text-[#6e6e73] hover:text-[#111] hover:underline"
               onClick={() => setT("")}>Вернуть стандартный</button>
           )}
         </div>
         <RichText value={t} onChange={setT} rows={5} placeholder={defaultText} />
-        <p className="text-[11.5px] text-[#6e6e73] mt-1.5 leading-relaxed">
+        <p className="text-[12px] text-[#6e6e73] mt-1.5 leading-relaxed">
           Пусто — уйдёт стандартный текст (он показан подсказкой). <code className="text-[11px] bg-black/[0.05] rounded px-1">{"{имя}"}</code> заменится на имя человека. {hint}
         </p>
       </div>

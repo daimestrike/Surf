@@ -9,24 +9,27 @@ datasource db {
 }
 
 model Admin {
-  id              String   @id @default(cuid())
-  email           String   @unique
+  id              String    @id @default(cuid())
+  email           String    @unique
   password        String
   name            String
-  role            String   @default("assistant")
+  role            String    @default("assistant")
   /// Чья это карточка сотрудника (User.isStaff). Ассистент видит задачи,
   /// назначенные на этого сотрудника; супер-админу привязка не нужна
-  staffUserId     String?  @unique
+  staffUserId     String?   @unique
   /// Доступ к разделу «Аналитика» для ассистента. Выдаёт супер-админ;
   /// самому супер-админу флаг не нужен — он видит всё.
   /// Колонку на проде добавляет lib/schema-guard при старте
-  canSeeAnalytics Boolean  @default(false)
+  canSeeAnalytics Boolean   @default(false)
   /// JSON-массив разделов панели; NULL сохраняет прежние права аккаунта
   sectionAccess   String?
   /// Какой выпуск «Что нового» аккаунт уже видел (lib/release-notes RELEASE)
-  seenRelease     String   @default("")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  seenRelease     String    @default("")
+  /// Когда аккаунт последний раз был в панели (вход или запрос с сессией).
+  /// Пишется не чаще раза в 5 минут — lib/admin-review SEEN_EVERY_MS
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   dialogs Dialog[]
   staff   User?    @relation("AdminStaff", fields: [staffUserId], references: [id])
@@ -81,6 +84,9 @@ model User {
   /// Не присылать этому резиденту напоминания о мероприятиях, на которые он
   /// записан. Ставит менеджер — например, по просьбе самого человека
   eventRemindersOff    Boolean   @default(false)
+  /// День рождения: «1985-03-12» или «--03-12», если год неизвестен (lib/birthday).
+  /// Строкой, а не DateTime: это день в календаре, он не должен съезжать от часового пояса
+  birthday             String?
   /// До какого момента оплачено членство в клубе. Пусто — членство не заводили:
   /// у карточек, заведённых до появления сроков, и у гостей это нормально.
   /// Хранится концом дня по МСК — членство действует весь последний день
@@ -201,22 +207,22 @@ model EventCategory {
 }
 
 model Event {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   categoryId      String
   title           String
   description     String
   date            DateTime
   location        String?
   // 0 — без ограничения по местам
-  maxParticipants Int      @default(0)
+  maxParticipants Int       @default(0)
   /// Участие бесплатное. Раньше «бесплатным» считалось всё, у чего просто не
   /// заполнили реквизиты, — и такие заявки всё равно ждали подтверждения
   /// менеджера. Теперь это осознанный признак: запись проходит сразу.
-  isFree          Boolean  @default(false)
+  isFree          Boolean   @default(false)
   /// Стоимость участия в рублях. Отдельным полем, а не строкой в описании:
   /// иначе ни бот, ни ассистент не могли назвать цену — её приходилось
   /// вычитывать из текста. 0 — сумма не указана.
-  price           Int      @default(0)
+  price           Int       @default(0)
   /// Обложка мероприятия: ссылка или загруженный нами файл. Бот показывает её
   /// в карточке и в анонсе — с картинкой мероприятие читается совсем иначе
   imageUrl        String?
@@ -226,20 +232,20 @@ model Event {
   calendarLink    String?
   /// Встреча конкретной группы клуба: напоминание уходит только её составу
   groupId         String?
-  isThisWeek      Boolean  @default(false)
-  isThisMonth     Boolean  @default(false)
-  isActive        Boolean  @default(true)
-  showInBot       Boolean  @default(true)
+  isThisWeek      Boolean   @default(false)
+  isThisMonth     Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  showInBot       Boolean   @default(true)
   /// active — идёт по плану, postponed — перенесено (date уже новая, старая
   /// в postponedFrom), cancelled — отменено. Отменённые не считаются проведёнными
-  status          String   @default("active")
+  status          String    @default("active")
   postponedFrom   DateTime?
   /// Причина отмены или переноса — для отчёта
-  statusNote      String   @default("")
+  statusNote      String    @default("")
   /// Сколько человек пришло без записи — считают на входе по факту
-  walkIns         Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  walkIns         Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   category      EventCategory       @relation(fields: [categoryId], references: [id])
   group         ClubGroup?          @relation(fields: [groupId], references: [id])
@@ -883,35 +889,35 @@ model Bot {
 /// уведомлений, код самозаписи — живёт в модели Bot: этих настроек теперь по
 /// комплекту на каждого бота.
 model BotSettings {
-  id                          String   @id @default("singleton")
-  googleCalendarIcsUrl        String   @default("")
+  id                          String    @id @default("singleton")
+  googleCalendarIcsUrl        String    @default("")
   /// Писать ли самим резидентам о конце членства. Выключено намеренно:
   /// это решение владельца клуба, а не побочный эффект появления сроков
-  remindResidentsAboutPayment Boolean  @default(false)
+  remindResidentsAboutPayment Boolean   @default(false)
   /// За сколько дней напоминать: JSON-массив, например [7,3,1]
-  paymentReminderDays         String   @default("[7,3,1]")
+  paymentReminderDays         String    @default("[7,3,1]")
   /// Напоминать составу группы о её встрече за день
-  remindGroupMeetings         Boolean  @default(true)
+  remindGroupMeetings         Boolean   @default(true)
   /// Напоминать записавшимся о мероприятии: накануне вечером и за два часа.
   /// Отдельным резидентам можно выключить — User.eventRemindersOff
-  remindEventParticipants     Boolean  @default(true)
+  remindEventParticipants     Boolean   @default(true)
   /// Сколько дней длится внедрение нового резидента
-  onboardingDays              Int      @default(14)
+  onboardingDays              Int       @default(14)
   /// Реквизиты клуба для договора и счёта — текстом
-  clubRequisites              String   @default("")
+  clubRequisites              String    @default("")
   /// Секрет ссылки выгрузки аналитики в Google Таблицы (=IMPORTDATA). Пусто — выгрузка выключена
-  sheetsExportToken           String   @default("")
+  sheetsExportToken           String    @default("")
   /// Google-аккаунт для таблицы заявок ловца: почта и зашифрованный refresh-токен
-  googleEmail                 String   @default("")
-  googleTokenCipher           String   @default("")
+  googleEmail                 String    @default("")
+  googleTokenCipher           String    @default("")
   /// Таблица, которую панель сама создала в Диске этого аккаунта
-  catcherSheetId              String   @default("")
-  catcherSheetUrl             String   @default("")
+  catcherSheetId              String    @default("")
+  catcherSheetUrl             String    @default("")
   catcherSheetSyncedAt        DateTime?
-  catcherSheetError           String   @default("")
+  catcherSheetError           String    @default("")
   /// Синхронизацию запускают и бот, и панель — аренда, чтобы строки не задвоились
   catcherSheetLockUntil       DateTime?
-  updatedAt                   DateTime @updatedAt
+  updatedAt                   DateTime  @updatedAt
 }
 
 /// Загруженный кружок принадлежит одному боту. Исходник переживает смену токена.
@@ -1609,4 +1615,18 @@ model FinanceAdvice {
   updatedAt  DateTime @updatedAt
 
   @@index([createdAt])
+}
+
+/// Шаблон ответа в диалогах: частые ответы менеджер вставляет в один клик.
+/// Текст в Telegram-HTML, как в поле ответа; {имя}, {мероприятие}, {менеджер}
+/// подставляются при вставке (lib/reply-templates). Таблицу создаёт lib/schema-guard
+model ReplyTemplate {
+  id        String   @id @default(cuid())
+  title     String
+  text      String
+  /// Сколько раз вставляли — частые наверху списка
+  uses      Int      @default(0)
+  createdBy String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

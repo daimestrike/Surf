@@ -8,6 +8,7 @@ import { Stat, Bars, Panel, SERIES } from "@/components/admin/charts";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
 import { ExportCheckbox, ExportToolbar, useExportSelection } from "./export-selection";
 import { cn } from "@/lib/utils";
+import { notify } from "@/components/ui/feedback";
 
 type Source = "membership" | "events" | "mastermind" | "invoices";
 type Edit =
@@ -99,7 +100,7 @@ export function RevenueTab({ query }: { query: string }) {
 
   const save = async (e: Entry) => {
     const value = draft.trim() === "" ? null : Math.round(Number(draft.replace(/\s/g, "").replace(",", ".")));
-    if (value !== null && (!Number.isFinite(value) || value < 0)) { alert("Сумма — целое число рублей, не меньше нуля"); return; }
+    if (value !== null && (!Number.isFinite(value) || value < 0)) { notify("Сумма — целое число рублей, не меньше нуля"); return; }
     setBusy(e.key);
     const res = e.edit.kind === "membership"
       ? await fetch(`/api/users/${e.edit.userId}/membership/${e.edit.id}`, {
@@ -110,7 +111,7 @@ export function RevenueTab({ query }: { query: string }) {
           body: JSON.stringify({ kind: e.edit.kind, id: (e.edit as { id: string }).id, amount: value }),
         });
     setBusy("");
-    if (!res.ok) { const j = await res.json().catch(() => ({})); alert(j.error ?? "Не удалось сохранить"); return; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); notify(j.error ?? "Не удалось сохранить"); return; }
     setEditing("");
     await load();
   };
@@ -167,7 +168,7 @@ export function RevenueTab({ query }: { query: string }) {
                   <div><p className="text-[#6e6e73]">оплачено</p><p className="tabular-nums text-emerald-700">{rub(r.paid)}</p></div>
                   <div><p className="text-[#6e6e73]">долг</p><p className={cn("tabular-nums", r.debt > 0 ? "text-red-600 font-medium" : "text-[#1d1d1f]")}>{rub(r.debt)}</p></div>
                 </div>
-                {r.unpaidCount > 0 && <p className="mt-1 text-[10.5px] text-[#6e6e73]">не оплачено счетов: {r.unpaidCount} из {r.count}</p>}
+                {r.unpaidCount > 0 && <p className="mt-1 text-[11px] text-[#6e6e73]">не оплачено счетов: {r.unpaidCount} из {r.count}</p>}
               </div>
             ))}
           </div>
@@ -183,21 +184,21 @@ export function RevenueTab({ query }: { query: string }) {
           <div className="flex flex-wrap gap-1">
             {[{ key: "all" as const, label: "Все" }, ...SOURCES].map(s => (
               <button key={s.key} onClick={() => setSource(s.key)}
-                className={cn("h-7 px-2.5 rounded-full text-[11.5px] border transition-colors",
+                className={cn("h-7 px-2.5 rounded-full text-[12px] border transition-colors",
                   source === s.key ? "bg-[#111] text-white border-[#111]" : "border-black/10 text-[#545458] hover:bg-black/[0.04]")}>
                 {s.label}
               </button>
             ))}
           </div>
           <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Месяц"
-            className="h-7 rounded-lg border border-black/10 bg-white/80 px-2 text-[11.5px]">
+            className="h-7 rounded-lg border border-black/10 bg-white/80 px-2 text-[12px]">
             <option value="all">Весь период</option>
             {[...d.months].reverse().map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
           <div className="relative flex-1 min-w-[180px]">
             <Search className="h-3.5 w-3.5 text-[#86868b] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Плательщик, мероприятие, примечание"
-              className="h-7 w-full rounded-lg border border-black/10 bg-white/80 pl-8 pr-2 text-[11.5px] focus:outline-none focus:ring-2 focus:ring-black/10" />
+              className="h-7 w-full rounded-lg border border-black/10 bg-white/80 pl-8 pr-2 text-[12px] focus:outline-none focus:ring-2 focus:ring-black/10" />
           </div>
         </div>
 
@@ -207,7 +208,7 @@ export function RevenueTab({ query }: { query: string }) {
         {(() => {
           const missing = d.entries.filter(e => e.note.includes("впишите")).length;
           return missing > 0 ? (
-            <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[11.5px] text-amber-800">
+            <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
               {missing} {missing === 1 ? "участие" : "участий"} в платных мероприятиях без цены — в выручку они идут нулём. Впишите фактическую сумму в строке или укажите цену в карточке мероприятия.
             </p>
           ) : null;
@@ -216,7 +217,7 @@ export function RevenueTab({ query }: { query: string }) {
           <div className="overflow-x-auto -mx-1">
             <table className="w-full text-[12px] min-w-[720px]">
               <thead>
-                <tr className="text-[10.5px] uppercase tracking-wide text-[#86868b] text-left">
+                <tr className="text-[11px] uppercase tracking-wide text-[#86868b] text-left">
                   <th className="px-1 w-8"><ExportCheckbox checked={selection.all} mixed={selection.some} onChange={selection.togglePage} label="Выбрать все поступления списка" /></th>
                   <th className="font-medium px-1 py-1.5 w-[72px]">Дата</th>
                   <th className="font-medium px-1 py-1.5 w-[110px]">Источник</th>
@@ -246,7 +247,7 @@ export function RevenueTab({ query }: { query: string }) {
                       </td>
                       <td className="px-1 py-1.5 text-[#3a3a3c]">
                         <span className="break-words">{e.title}</span>
-                        {e.note && <span className={cn("block text-[10.5px] break-words", e.note.includes("впишите") ? "text-amber-700" : "text-[#86868b]")}>{e.note}</span>}
+                        {e.note && <span className={cn("block text-[11px] break-words", e.note.includes("впишите") ? "text-amber-700" : "text-[#86868b]")}>{e.note}</span>}
                       </td>
                       <td className="px-1 py-1.5 text-right whitespace-nowrap">
                         {editing === e.key ? (
@@ -260,7 +261,7 @@ export function RevenueTab({ query }: { query: string }) {
                         ) : (
                           <span className="inline-flex items-center gap-1 justify-end">
                             {e.listAmount !== null && (
-                              <span className="text-[10.5px] text-[#86868b] line-through tabular-nums" title="Цена мероприятия — до правки">{rub(e.listAmount)}</span>
+                              <span className="text-[11px] text-[#86868b] line-through tabular-nums" title="Цена мероприятия — до правки">{rub(e.listAmount)}</span>
                             )}
                             <span className={cn("tabular-nums font-medium", e.amount < 0 ? "text-red-600" : "text-[#1d1d1f]")}>{rub(e.amount)}</span>
                             {editable ? (
@@ -289,7 +290,7 @@ export function RevenueTab({ query }: { query: string }) {
               </tbody>
               <tfoot>
                 <tr className="border-t border-black/[0.08]">
-                  <td colSpan={5} className="px-1 py-2 text-[11.5px] text-[#6e6e73]">
+                  <td colSpan={5} className="px-1 py-2 text-[12px] text-[#6e6e73]">
                     {rows.length === d.entries.length ? `Всего записей: ${rows.length}` : `Показано ${rows.length} из ${d.entries.length}`}
                   </td>
                   <td className="px-1 py-2 text-right tabular-nums font-semibold text-[#1d1d1f]">{rub(rowsTotal)}</td>

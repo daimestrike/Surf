@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { notify, ask } from "@/components/ui/feedback";
 
 /** Как отдаёт /api/users/duplicates (lib/duplicates.ts) */
 export interface DupCardView {
@@ -76,11 +77,11 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
   };
 
   const mergeSingle = async (g: DupGroupView, keepId: string) => {
-    if (!confirm(confirmText(g, keepId))) return;
+    if (!await ask(confirmText(g, keepId))) return;
     setBusy(keepId);
     const err = await mergeGroup(g, keepId);
     setBusy(null);
-    if (err) alert(`Не удалось объединить\n\n${err}`);
+    if (err) notify(`Не удалось объединить\n\n${err}`);
     onChanged();
   };
 
@@ -91,7 +92,7 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
       const keep = g.cards.find(c => c.id === g.keepId)!;
       return `• ${fullName(keep)}${keep.username ? ` @${keep.username}` : ""} — оставим ${keep.telegramId ? "с Telegram" : "основную"}, удалим ${g.cards.length - 1}`;
     }).join("\n");
-    if (!confirm(
+    if (!await ask(
       `Объединить ${sure.length} ${plural(sure.length)}, где совпал @username или телефон?\n\n${list}\n\n` +
       `В каждой останется предложенная карточка, история и пустые поля перейдут к ней. Отменить нельзя.`
     )) return;
@@ -103,7 +104,7 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
       if (err) errors.push(err);
     }
     setBusy(null); setProgress("");
-    if (errors.length) alert(`Объединено ${sure.length - errors.length} из ${sure.length}.\n\nНе вышло:\n${errors.join("\n")}`);
+    if (errors.length) notify(`Объединено ${sure.length - errors.length} из ${sure.length}.\n\nНе вышло:\n${errors.join("\n")}`);
     onChanged();
   };
 
@@ -124,7 +125,7 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
           </button>
         )}
       </div>
-      <p className="text-[11.5px] text-[#636366] mb-3 max-w-[720px]">
+      <p className="text-[12px] text-[#636366] mb-3 max-w-[720px]">
         Оставляем карточку с Telegram — по нему бот узнаёт человека. Если Telegram у обеих нет или есть у обеих —
         ту, где активность позже, потом ту, что заполнена полнее. Телефон, оплата и ИНН из удаляемой не теряются: пустое у оставшейся дополнится.
       </p>
@@ -133,11 +134,11 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
         {groups.map(g => (
           <div key={g.cards.map(c => c.id).join()} className={`rounded-2xl p-3.5 border ${g.sure ? "bg-white border-black/[0.08]" : "bg-amber-50/70 border-amber-100"}`}>
             <div className="flex flex-wrap items-center gap-2 mb-2">
-              <p className={`text-[11.5px] font-medium ${g.sure ? "text-[#3f3f44]" : "text-amber-700"}`}>{matchLabel(g)}</p>
+              <p className={`text-[12px] font-medium ${g.sure ? "text-[#3f3f44]" : "text-amber-700"}`}>{matchLabel(g)}</p>
               <button
                 onClick={() => mergeSingle(g, g.keepId)}
                 disabled={!!busy}
-                className="ml-auto text-[11.5px] font-medium text-[#111] border border-black/15 hover:bg-black/[0.04] px-2.5 py-1 rounded-xl transition-colors disabled:opacity-50"
+                className="ml-auto text-[12px] font-medium text-[#111] border border-black/15 hover:bg-black/[0.04] px-2.5 py-1 rounded-xl transition-colors disabled:opacity-50"
               >
                 {busy === g.keepId ? "Объединяю…" : "Объединить"}
               </button>
@@ -149,12 +150,12 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
                   <div key={c.id} className={`flex items-start gap-3 rounded-xl px-3 py-2 ${keep ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-black/[0.025]"}`}>
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <a href={`/users/${c.id}`} target="_blank" rel="noreferrer" className="text-[12.5px] font-medium text-[#111] hover:underline">
+                        <a href={`/users/${c.id}`} target="_blank" rel="noreferrer" className="text-[13px] font-medium text-[#111] hover:underline">
                           {fullName(c)}
                         </a>
                         {keep && <Badge variant="success"><Check className="h-3 w-3 mr-0.5 inline" />оставим</Badge>}
                         {c.isStaff && <Badge variant="secondary">сотрудник</Badge>}
-                        <span className="text-[10.5px] text-[#6e6e73]">{SOURCE[c.source] ?? c.source}</span>
+                        <span className="text-[11px] text-[#6e6e73]">{SOURCE[c.source] ?? c.source}</span>
                       </div>
                       <p className="text-[11px] text-[#4a4a4f] mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
                         <span className={c.telegramId ? "text-emerald-700" : "text-[#86868b]"}>
@@ -167,7 +168,7 @@ export function DuplicatesPanel({ groups, onChanged }: { groups: DupGroupView[];
                         {(c.registrations > 0 || c.payments > 0) && <span>записей {c.registrations} · оплат {c.payments}</span>}
                         {c.paidUntil && <span>оплачено до {day(c.paidUntil)}</span>}
                       </p>
-                      {keep && <p className="text-[10.5px] text-emerald-700 mt-0.5">Почему её: {g.keepWhy}</p>}
+                      {keep && <p className="text-[11px] text-emerald-700 mt-0.5">Почему её: {g.keepWhy}</p>}
                     </div>
                     {!keep && (
                       <button
