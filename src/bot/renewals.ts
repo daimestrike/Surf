@@ -2,7 +2,7 @@ import type { Context } from "telegraf";
 import { prisma } from "../lib/prisma";
 import { extendMembership } from "../lib/membership-ops";
 import { daysLeft, extendedUntil, formatUntil } from "../lib/membership";
-import { getManagerChatId } from "../lib/notify-manager";
+import { isBotManager } from "../lib/notify-manager";
 import type { RenewalAction } from "../lib/membership-digest";
 import type { BotRuntime, ManagerKeyboard } from "./types";
 import { staffByTelegram } from "./staff";
@@ -95,8 +95,7 @@ export function registerRenewals(rt: BotRuntime) {
     const step = parts[0];
     const from = String(ctx.from?.id ?? "");
 
-    const managerId = await getManagerChatId(cfg.id);
-    if (!managerId || from !== managerId) { await answer(ctx, "Это решение принимает менеджер"); return; }
+    if (!await isBotManager(cfg.id, from)) { await answer(ctx, "Это решение принимает менеджер"); return; }
     if (step === "noop") { await answer(ctx, "Уже сделано"); return; }
 
     const userId = parts[1];

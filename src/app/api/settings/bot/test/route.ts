@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { sendToTelegram } from "@/lib/tg-send";
 import { formatMsk } from "@/lib/msk";
-import { recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
+import { recordNotifyResult, explainTelegramError, parseManagerIds } from "@/lib/notify-manager";
 
 /**
  * Отправляет тестовое сообщение получателю уведомлений.
@@ -23,28 +23,36 @@ export async function POST(req: NextRequest) {
 
   if (!bot) return NextResponse.json({ error: "Бот не найден" }, { status: 404 });
 
-  // Можно проверить ещё не сохранённый ID прямо из формы
-  const chatId = String(body.managerTelegramId ?? bot.managerTelegramId ?? "").trim();
-
-  if (!chatId) return NextResponse.json({ error: "Telegram ID менеджера не указан" }, { status: 400 });
-  if (!/^\d+$/.test(chatId)) {
-    return NextResponse.json({ error: "Telegram ID — это только цифры, без @ и без username" }, { status: 400 });
+  // Можно проверить ещё не сохранённые ID прямо из формы. Получателей может
+  // быть несколько — проверяем каждого
+  const raw = String(body.managerTelegramId ?? bot.managerTelegramId ?? "").trim();
+  if (!raw) return NextResponse.json({ error: "Telegram ID менеджера не указан" }, { status: 400 });
+  if (raw.split(/[\s,;]+/).filter(Boolean).some(p => !/^\d{3,20}$/.test(p))) {
+    return NextResponse.json({ error: "Telegram ID — это только цифры, без @ и без username. Несколько — через запятую" }, { status: 400 });
   }
+  const ids = parseManagerIds(raw);
 
-  const result = await sendToTelegram(
-    chatId,
-    `🔔 <b>Проверка уведомлений</b>\n\nЕсли вы видите это сообщение — уведомления от бота «${bot.displayName}» настроены верно.\n\n${formatMsk(new Date())} МСК`,
-    bot.id
-  );
+  const failed: string[] = [];
+  for (const chatId of ids) {
+    const result = await sendToTelegram(
+      chatId,
+      `🔔 <b>Проверка уведомлений</b>\n\nЕсли вы видите это сообщение — уведомления от бота «${bot.displayName}» настроены верно.\n\n${formatMsk(new Date())} МСК`,
+      bot.id
+    );
+    if (!result.ok) {
+      const reason = explainTelegramError(result.error ?? "");
+      failed.push(ids.length > 1 ? `${chatId}: ${reason}` : reason);
+    }
+  }
 
   // Итог проверки — это тот же признак доставки, что и у обычных уведомлений:
   // удачная проверка снимает предупреждение в настройках, неудачная его ставит
-  if (!result.ok) {
-    const error = explainTelegramError(result.error ?? "");
-    await recordNotifyResult(bot.id, { ok: false, error, chatId });
-    return NextResponse.json({ error }, { status: 502 });
+  if (failed.length) {
+    const error = failed.join("\n");
+    await recordNotifyResult(bot.id, { ok: false, error, chatId: ids[0] });
+    return NextResponse.json({ error, delivered: ids.length - failed.length }, { status: 502 });
   }
 
-  await recordNotifyResult(bot.id, { ok: true, chatId });
-  return NextResponse.json({ ok: true, chatId });
+  await recordNotifyResult(bot.id, { ok: true, chatId: ids[0] });
+  return NextResponse.json({ ok: true, chatIds: ids });
 }

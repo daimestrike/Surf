@@ -244,6 +244,10 @@ model Event {
   statusNote      String    @default("")
   /// Сколько человек пришло без записи — считают на входе по факту
   walkIns         Int       @default(0)
+  /// Мероприятие из таблицы 2025 года («Перенос 2025» в аналитике): отметки
+  /// «пришёл» у него из списков записи, поэтому в процент явки оно не идёт.
+  /// Стоит и у заведённых раньше, к которым перенос добавил людей
+  archiveKey      String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -613,6 +617,9 @@ model Broadcast {
   videoNoteId   String?
   /// Картинки JSON-массивом адресов (см. lib/broadcast-images). Несколько — альбомом
   images        String    @default("[]")
+  /// Кнопки под рассылкой: JSON [{text, action, target}] — ссылка или действие
+  /// бота клуба (мероприятия, запись, Кофе, менеджер). См. lib/broadcast-buttons.ts
+  buttons       String    @default("[]")
   id            String    @id @default(cuid())
   name          String
   message       String
@@ -1012,6 +1019,10 @@ model PresaleScreen {
   /// Варианты ответа вопроса: JSON [{key, label, answer?}]. Пусто — встроенные
   /// варианты этого типа блока. См. lib/presale-shared.ts
   options     String   @default("[]")
+  /// Ветка сценария: кому показывать блок. JSON {"kind": "role"|"city"|"request",
+  /// "keys": [ключи вариантов]}. Пусто — всем. «Дальше» пропускает блоки чужой
+  /// ветки: собственник не увидит блоков для топ-менеджеров. См. lib/presale-shared.ts
+  showIf      String   @default("")
   order       Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -1085,6 +1096,7 @@ model MastermindMeeting {
   previous      MastermindMeeting?       @relation("NextMastermind", fields: [previousId], references: [id], onDelete: SetNull)
   nextMeetings  MastermindMeeting[]      @relation("NextMastermind")
   registrations MastermindRegistration[]
+  guests        MastermindGuest[]
 
   @@index([groupId, date])
 }
@@ -1096,6 +1108,10 @@ model MastermindRegistration {
   cancelled Boolean  @default(false)
   attended  Boolean?
   note      String   @default("")
+  /// Резидент из другой группы, приглашённый на эту встречу. Счета, оплаты и
+  /// посещение — как у участников; в следующую встречу группы не переносится.
+  /// Колонку на проде добавляет lib/schema-guard при старте
+  isGuest   Boolean  @default(false)
   createdAt DateTime @default(now())
 
   meeting MastermindMeeting  @relation(fields: [meetingId], references: [id], onDelete: Restrict)
@@ -1104,6 +1120,33 @@ model MastermindRegistration {
 
   @@unique([meetingId, userId])
   @@index([userId])
+}
+
+/// Гость мастермайнда не из клуба — партнёр, кандидат в резиденты, спикер.
+///
+/// Как и гость мероприятия (EventGuest), держится отдельно от резидентов: ему не
+/// место в рассылках, подборе пар и счётчиках. Резидента из другой группы
+/// приглашают иначе — записью участника с isGuest. Таблицу на проде создаёт
+/// lib/schema-guard при старте
+model MastermindGuest {
+  id          String   @id @default(cuid())
+  meetingId   String
+  firstName   String
+  lastName    String?
+  phone       String?
+  /// Одни цифры номера: по ним ловим гостя, который на самом деле резидент
+  phoneDigits String?
+  /// Кто пригласил и что важно помнить
+  note        String   @default("")
+  attended    Boolean?
+  /// Имя сотрудника, который записал гостя
+  addedBy     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  meeting MastermindMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
 }
 
 /// Ручной учёт счетов мастермайнда, отдельно от интеграции банка и 1С.
@@ -1500,6 +1543,7 @@ model AppSession {
   appVersion  String    @default("")
   /// Токен push (FCM / RuStore) — заполнится, когда подключим push
   pushToken   String?
+  rustoreToken String? // push через RuStore — телефоны без сервисов Google
   createdAt   DateTime  @default(now())
   lastSeenAt  DateTime  @default(now())
   expiresAt   DateTime
@@ -1509,6 +1553,26 @@ model AppSession {
 }
 
 /// Одноразовый код входа в приложение. Код хэшируется, попытки считаются
+/// Уведомление в приложение: ответ менеджера, напоминание, запись, анонс.
+/// Приложение забирает новые само (раз в ~15 минут) и получает толчок через
+/// push, если на сервере настроен Firebase. Хранятся 60 дней
+model AppNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  /// chat | event | news — канал уведомления на телефоне
+  kind      String
+  title     String
+  body      String   @default("")
+  /// Куда ведёт нажатие: chat | event:<id> | feed | surveys | survey:<id> | coffee | membership
+  link      String   @default("")
+  /// Ключ против повторов: одно и то же напоминание не придёт дважды
+  dedupeKey String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+}
+
 model OtpCode {
   id          String    @id @default(cuid())
   phoneDigits String
@@ -1569,6 +1633,17 @@ model CatcherChat {
   isActive  Boolean  @default(true)
   /// Можно выключить ловлю в конкретном чате, не удаляя бота из него
   enabled   Boolean  @default(true)
+  /// Удалять рекламу и спам. Нужны права админа «удалять сообщения».
+  /// По умолчанию выключено: без явного решения бот в чате ничего не делает
+  moderate     Boolean @default(false)
+  /// Свои стоп-слова через запятую: сообщение с ними удаляется сразу, без ИИ
+  stopWords    String  @default("")
+  /// Правила чата: бот отвечает ими на /rules и показывает новичкам
+  rules        String  @default("")
+  /// Показывать правила каждому, кто вступил в чат
+  rulesOnJoin  Boolean @default(false)
+  /// Сообщать менеджеру об удалённом и о повторных нарушителях
+  notifyIncidents Boolean @default(true)
   addedAt   DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1629,4 +1704,37 @@ model ReplyTemplate {
   createdBy String   @default("")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// Отметки при просмотре переноса 2025 года и журнал самого переноса.
+/// Ключ «e:…» — мероприятие, «p:…» — человек, «applied» — что создано
+/// переносом (по нему перенос откатывается)
+model ArchiveReview {
+  key       String   @id
+  data      String
+  updatedBy String   @default("")
+  updatedAt DateTime @updatedAt
+}
+
+/// Что Ловец сделал в чате: удалил рекламу, не смог удалить, заметил повтор.
+/// Список виден в настройках Ловца — менеджеру видно, за что и кого
+model CatcherIncident {
+  id        String   @id @default(cuid())
+  botId     String
+  chatId    String
+  chatTitle String   @default("")
+  /// Telegram ID автора
+  userId    String
+  userName  String   @default("")
+  /// ads — реклама по ИИ, stopword — стоп-слово, link — ссылка от новичка
+  kind      String
+  /// deleted — удалено, failed — не хватило прав, kept — только сообщили
+  action    String
+  text      String   @default("")
+  /// Почему: какое стоп-слово, что сказал классификатор
+  reason    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([botId, chatId, createdAt])
+  @@index([userId, createdAt])
 }

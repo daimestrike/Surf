@@ -373,3 +373,82 @@ export function validateOptions(options: AnswerOption[]): string | null {
   }
   return null;
 }
+
+// ─── Ветки сценария ─────────────────────────────────────────────────────────
+
+/**
+ * Кому показывать блок. Сценарий один, но ветки в нём разные: собственнику —
+ * свои блоки, топ-менеджеру — свои. Раньше это делали переходами «к блоку…»,
+ * и ветка собственника по кнопке «дальше» перетекала в блоки топ-менеджера.
+ * Теперь у блока есть условие, и «дальше» пропускает блоки чужой ветки.
+ *
+ * Условие — по ответу на вопрос воронки: роль, город или запрос.
+ */
+export const BRANCH_KINDS = [
+  { kind: "role", label: "Роль" },
+  { kind: "city", label: "Город" },
+  { kind: "request", label: "Запрос" },
+] as const;
+export type BranchKind = (typeof BRANCH_KINDS)[number]["kind"];
+
+export interface ShowIf {
+  kind: BranchKind;
+  /** Ключи вариантов ответа: блок видят те, кто выбрал любой из них */
+  keys: string[];
+}
+
+export function parseShowIf(json: string | null | undefined): ShowIf | null {
+  try {
+    const data = JSON.parse(json || "null");
+    if (!data || typeof data !== "object") return null;
+    if (!BRANCH_KINDS.some(b => b.kind === data.kind)) return null;
+    const keys = Array.isArray(data.keys) ? data.keys.map((k: unknown) => String(k).trim()).filter(Boolean) : [];
+    return keys.length ? { kind: data.kind, keys: [...new Set<string>(keys)] } : null;
+  } catch {
+    return null;
+  }
+}
+
+type QuestionScreen = { kind: string; options: string; answers: string; isActive?: boolean };
+type LeadAnswers = { role?: string | null; city?: string | null; request?: string | null };
+
+/**
+ * Видит ли человек блок. Без условия — видят все. Вопроса, по которому
+ * ветвится блок, в воронке нет (удалили, выключили) — тоже все: иначе ветка
+ * пропала бы молча. Человек ещё не ответил — не видит.
+ *
+ * В заявке лежит подпись варианта (у старых заявок — код), поэтому сверяем
+ * и то и другое.
+ */
+export function inBranch(screen: { showIf?: string | null }, lead: LeadAnswers, screens: readonly QuestionScreen[]): boolean {
+  const cond = parseShowIf(screen.showIf);
+  if (!cond) return true;
+  const question = screens.find(s => s.kind === cond.kind && s.isActive !== false);
+  if (!question) return true;
+  const answer = (lead[cond.kind] ?? "").trim();
+  if (!answer) return false;
+  return optionsFor(question).some(o => cond.keys.includes(o.key) && (o.label === answer || o.key === answer));
+}
+
+/** Подпись ветки для панели: «Роль: Собственник, Топ-менеджер» */
+export function branchLabel(showIf: string | null | undefined, screens: readonly QuestionScreen[]): string {
+  const cond = parseShowIf(showIf);
+  if (!cond) return "";
+  const question = screens.find(s => s.kind === cond.kind);
+  const labels = question ? optionsFor(question).filter(o => cond.keys.includes(o.key)).map(o => o.label) : [];
+  const kind = BRANCH_KINDS.find(b => b.kind === cond.kind)!.label;
+  return `${kind}: ${labels.length ? labels.join(", ") : "варианты удалены"}`;
+}
+
+/** Проверка перед сохранением. Вопрос, по которому ветвится блок, должен стоять раньше него */
+export function validateShowIf(cond: ShowIf | null, screen: { kind: string; order: number }, screens: readonly (QuestionScreen & { order: number })[]): string | null {
+  if (!cond) return null;
+  if (screen.kind === cond.kind) return "Блок не может зависеть от ответа на самого себя";
+  if (screen.kind === "done" || screen.kind === "phone") return "Телефон и «Заявка принята» видят все — иначе заявка не дойдёт до менеджера";
+  const question = screens.find(s => s.kind === cond.kind);
+  if (!question) return "В воронке нет такого вопроса — сначала добавьте его";
+  if (question.order >= screen.order) return "Вопрос, по которому ветвится блок, должен стоять раньше него";
+  const keys = optionsFor(question).map(o => o.key);
+  if (!cond.keys.every(k => keys.includes(k))) return "Такого варианта ответа у вопроса нет";
+  return null;
+}

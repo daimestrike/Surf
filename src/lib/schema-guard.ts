@@ -11,9 +11,20 @@ import { prisma } from "./prisma";
  * Только добавление с значением по умолчанию: существующие данные не меняются.
  */
 const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
+  // Ветки сценария воронки, кнопки рассылок, модерация чатов Ловцом
+  { table: "PresaleScreen", column: "showIf", ddl: `ALTER TABLE "PresaleScreen" ADD COLUMN "showIf" TEXT NOT NULL DEFAULT ''` },
+  { table: "Broadcast", column: "buttons", ddl: `ALTER TABLE "Broadcast" ADD COLUMN "buttons" TEXT NOT NULL DEFAULT '[]'` },
+  { table: "CatcherChat", column: "moderate", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "moderate" BOOLEAN NOT NULL DEFAULT false` },
+  { table: "CatcherChat", column: "stopWords", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "stopWords" TEXT NOT NULL DEFAULT ''` },
+  { table: "CatcherChat", column: "rules", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "rules" TEXT NOT NULL DEFAULT ''` },
+  { table: "CatcherChat", column: "rulesOnJoin", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "rulesOnJoin" BOOLEAN NOT NULL DEFAULT false` },
+  { table: "CatcherChat", column: "notifyIncidents", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "notifyIncidents" BOOLEAN NOT NULL DEFAULT true` },
+  // Перенос 2025: мероприятие из старой таблицы — в явку не считается
+  { table: "Event", column: "archiveKey", ddl: `ALTER TABLE "Event" ADD COLUMN "archiveKey" TEXT` },
   { table: "Admin", column: "sectionAccess", ddl: `ALTER TABLE "Admin" ADD COLUMN "sectionAccess" TEXT` },
   { table: "User", column: "isModerator", ddl: `ALTER TABLE "User" ADD COLUMN "isModerator" BOOLEAN NOT NULL DEFAULT false` },
   { table: "MastermindMeeting", column: "endDate", ddl: `ALTER TABLE "MastermindMeeting" ADD COLUMN "endDate" DATETIME` },
+  { table: "AppSession", column: "rustoreToken", ddl: `ALTER TABLE "AppSession" ADD COLUMN "rustoreToken" TEXT` },
   { table: "Admin", column: "seenRelease", ddl: `ALTER TABLE "Admin" ADD COLUMN "seenRelease" TEXT NOT NULL DEFAULT ''` },
   { table: "Admin", column: "canSeeAnalytics", ddl: `ALTER TABLE "Admin" ADD COLUMN "canSeeAnalytics" BOOLEAN NOT NULL DEFAULT false` },
   // Доска задач: задача знает доску, колонку и место в ней
@@ -45,6 +56,8 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "User", column: "birthday", ddl: `ALTER TABLE "User" ADD COLUMN "birthday" TEXT` },
   { table: "Admin", column: "lastSeenAt", ddl: `ALTER TABLE "Admin" ADD COLUMN "lastSeenAt" DATETIME` },
   { table: "Lead", column: "sheetHash", ddl: `ALTER TABLE "Lead" ADD COLUMN "sheetHash" TEXT` },
+  // Мастермайнд: резидент из другой группы — гостем на одну встречу
+  { table: "MastermindRegistration", column: "isGuest", ddl: `ALTER TABLE "MastermindRegistration" ADD COLUMN "isGuest" BOOLEAN NOT NULL DEFAULT false` },
 ];
 
 /**
@@ -53,6 +66,21 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
  * (prisma migrate diff), чтобы база не отличалась от схемы.
  */
 const TABLES: Array<{ table: string; ddl: string[] }> = [
+  // Гости мастермайнда не из клуба
+  { table: "MastermindGuest", ddl: [`CREATE TABLE IF NOT EXISTS "MastermindGuest" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "meetingId" TEXT NOT NULL,
+    "firstName" TEXT NOT NULL,
+    "lastName" TEXT,
+    "phone" TEXT,
+    "phoneDigits" TEXT,
+    "note" TEXT NOT NULL DEFAULT '',
+    "attended" BOOLEAN,
+    "addedBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "MastermindGuest_meetingId_fkey" FOREIGN KEY ("meetingId") REFERENCES "MastermindMeeting" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`, `CREATE INDEX IF NOT EXISTS "MastermindGuest_meetingId_idx" ON "MastermindGuest"("meetingId")`] },
   // Опросы в клубном боте
   { table: "Survey", ddl: [
     `CREATE TABLE IF NOT EXISTS "Survey" (
@@ -274,6 +302,39 @@ const TABLES: Array<{ table: string; ddl: string[] }> = [
     "uses" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT NOT NULL DEFAULT '',
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`] },  // Уведомления в мобильное приложение
+  { table: "AppNotification", ddl: [`CREATE TABLE IF NOT EXISTS "AppNotification" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "body" TEXT NOT NULL DEFAULT '',
+    "link" TEXT NOT NULL DEFAULT '',
+    "dedupeKey" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`, `CREATE UNIQUE INDEX IF NOT EXISTS "AppNotification_userId_dedupeKey_key" ON "AppNotification"("userId", "dedupeKey")`,
+    `CREATE INDEX IF NOT EXISTS "AppNotification_userId_createdAt_idx" ON "AppNotification"("userId", "createdAt")`] },
+  // Что Ловец сделал в чате: удалил рекламу, не смог удалить
+  { table: "CatcherIncident", ddl: [`CREATE TABLE IF NOT EXISTS "CatcherIncident" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "botId" TEXT NOT NULL,
+    "chatId" TEXT NOT NULL,
+    "chatTitle" TEXT NOT NULL DEFAULT '',
+    "userId" TEXT NOT NULL,
+    "userName" TEXT NOT NULL DEFAULT '',
+    "kind" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "text" TEXT NOT NULL DEFAULT '',
+    "reason" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`, `CREATE INDEX IF NOT EXISTS "CatcherIncident_botId_chatId_createdAt_idx" ON "CatcherIncident"("botId", "chatId", "createdAt")`,
+    `CREATE INDEX IF NOT EXISTS "CatcherIncident_userId_createdAt_idx" ON "CatcherIncident"("userId", "createdAt")`] },
+  // Перенос 2025: отметки при просмотре и журнал переноса
+  { table: "ArchiveReview", ddl: [`CREATE TABLE IF NOT EXISTS "ArchiveReview" (
+    "key" TEXT NOT NULL PRIMARY KEY,
+    "data" TEXT NOT NULL,
+    "updatedBy" TEXT NOT NULL DEFAULT '',
     "updatedAt" DATETIME NOT NULL
 )`] },
 ];

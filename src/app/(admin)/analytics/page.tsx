@@ -16,7 +16,7 @@ import { FinanceTab } from "@/components/admin/finance-tab";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
 import { AttendanceReport } from "@/components/admin/attendance-report";
 import { PeriodPicker, ExportDialog, periodQuery, type Period } from "@/components/admin/analytics-period";
-import { Download } from "lucide-react";
+import { Download, History } from "lucide-react";
 import { PageIcon } from "@/components/admin/page-icon";
 
 interface P { label: string; value: number }
@@ -105,6 +105,11 @@ export default function AnalyticsPage() {
           <PageHelp title="Аналитика" description="Цифры по клубу: воронка, мероприятия, посещаемость, резиденты и группы." sections={HELP} />
         </div>
         <PeriodPicker value={period} onChange={setPeriod} />
+        {/* Мероприятия 2025 года из старой таблицы: просмотр и перенос */}
+        <Link href="/analytics/archive-2025"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
+          <History className="h-3.5 w-3.5" />Перенос 2025
+        </Link>
         <button onClick={() => setExporting(true)}
           className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
           <Download className="h-3.5 w-3.5" />Выгрузка · Google Таблицы

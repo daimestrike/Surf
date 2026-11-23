@@ -120,10 +120,11 @@ test("Состав прошлой встречи сохраняется; сле�
   await assert.rejects(service.createMastermind({ groupId: group.id, previousId: meeting.id, title: "Рано", date: "2026-10-01T19:00", price: "10000" }), /позже предыдущей/);
 });
 
-test("Постороннего нельзя записать в группу; оплаченное участие отменяется только после возврата", async () => {
+test("Не резидента нельзя записать во встречу; оплаченное участие отменяется только после возврата", async () => {
   const { meeting, registration, invoice } = await invoiceFixture();
-  const outsider = await prisma.user.create({ data: { firstName: "Посторонний" } });
-  await assert.rejects(service.addMastermindParticipant(meeting.id, { userId: outsider.id }), /только действующего/);
+  // Резидента не из группы теперь можно — гостем (см. тест про гостей). Сотрудника и ушедшего — нет
+  const staff = await prisma.user.create({ data: { firstName: "Сотрудник", isStaff: true } });
+  await assert.rejects(service.addMastermindParticipant(meeting.id, { userId: staff.id }), /только действующего/);
   await service.recordMastermindPayment(invoice.id, payment(), "Менеджер");
   await assert.rejects(service.updateMastermindParticipant(meeting.id, registration.id, { cancelled: true }), /возврат/);
   await service.recordMastermindPayment(invoice.id, payment("10000", { kind: "refund" }), "Менеджер");
@@ -176,4 +177,46 @@ test("Добавочная миграция повторно запускает�
   assert.equal((await prisma.mastermindInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).paidMinor, 50000);
   assert.ok(await prisma.mastermindMeeting.findUnique({ where: { id: meeting.id } }));
   assert.equal((await readdir(path.join(directory, "backups"))).length, 2);
+});
+
+test("Гости: резидент другой группы — гостем со счётом, не переносится в следующую встречу; гость не из клуба — без карточки", async () => {
+  const { group, meeting } = await fixture();
+  const outsiderGroup = await prisma.clubGroup.create({ data: { name: "Другая группа" } });
+  const visitor = await prisma.user.create({ data: { firstName: "Гостья", lastName: "Изкоманды", phone: "+7 900 111-22-33", phoneDigits: "79001112233" } });
+  await prisma.groupMembership.create({ data: { userId: visitor.id, groupId: outsiderGroup.id } });
+  const left = await prisma.user.create({ data: { firstName: "Ушедший", stage: "left" } });
+
+  // Резидент из другой группы — гостем, со счётом как у участника
+  const reg = await service.addMastermindParticipant(meeting.id, { userId: visitor.id });
+  assert.equal(reg.isGuest, true);
+  await assert.rejects(service.addMastermindParticipant(meeting.id, { userId: visitor.id }), /уже на встрече/);
+  await assert.rejects(service.addMastermindParticipant(meeting.id, { userId: left.id }), /действующего резидента/);
+  const invoice = await service.issueMastermindInvoice(meeting.id, reg.id, { amount: "10000" }, "Менеджер");
+  assert.equal(invoice.amountMinor, 1_000_000);
+
+  // Отменили и вернули — снова гостем, без требования состоять в группе
+  await service.updateMastermindParticipant(meeting.id, reg.id, { cancelled: true });
+  const back = await service.updateMastermindParticipant(meeting.id, reg.id, { cancelled: false });
+  assert.equal(back.cancelled, false);
+
+  // Следующая встреча группы — только её состав
+  const next = await service.createMastermind({ groupId: group.id, previousId: meeting.id, title: "Следующая", date: "2026-10-24T19:00", price: "10000" });
+  assert.ok(!next.registrations.some(r => r.userId === visitor.id), "гость не переносится");
+
+  // Гость не из клуба: телефон резидента не пропускаем, двойную запись — тоже
+  await assert.rejects(service.addMastermindGuest(meeting.id, { firstName: "Кто-то", phone: "8 (900) 111-22-33" }, "Менеджер"), /у резидента Гостья Изкоманды/);
+  const guest = await service.addMastermindGuest(meeting.id, { firstName: "Пётр", lastName: "Партнёр", phone: "+7 999 000-00-01", note: "от Александра" }, "Анна");
+  assert.equal(guest.addedBy, "Анна");
+  await assert.rejects(service.addMastermindGuest(meeting.id, { firstName: "Пётр2", phone: "79990000001" }, "Анна"), /уже записан/);
+  assert.equal(await prisma.user.count({ where: { firstName: "Пётр" } }), 0, "карточку резидента не заводим");
+
+  await service.updateMastermindGuest(meeting.id, guest.id, { attended: true });
+  const view = await prisma.mastermindMeeting.findUniqueOrThrow({ where: { id: meeting.id }, include: service.mastermindInclude });
+  const stats = mastermindStats([JSON.parse(JSON.stringify(view)) as MastermindMeetingView]);
+  assert.equal(stats.guests, 2, "гость-резидент и гость не из клуба");
+  assert.equal(stats.attended, 1);
+
+  await assert.rejects(service.deleteMastermindGuest(next.id, guest.id), /не найден/, "чужая встреча — не удаляем");
+  await service.deleteMastermindGuest(meeting.id, guest.id);
+  assert.equal(await prisma.mastermindGuest.count(), 0);
 });

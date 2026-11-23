@@ -4,7 +4,7 @@ import { mskParts } from "../msk";
 import { loadEngagement } from "./load-engagement";
 
 export const EVENT_ANALYTICS_SELECT = Prisma.validator<Prisma.EventSelect>()({
-  id: true, title: true, date: true, isActive: true, price: true, isFree: true, maxParticipants: true, groupId: true,
+  id: true, title: true, date: true, isActive: true, price: true, isFree: true, maxParticipants: true, groupId: true, archiveKey: true,
   category: { select: { name: true } },
   registrations: { select: { status: true, attended: true, userId: true, paidAmount: true } },
   guests: { select: { status: true, attended: true, paidAmount: true } },
@@ -18,23 +18,29 @@ export function eventAnalytics(events: EventRecord[], from: Date, to: Date, mont
   const rows = events.filter(e => e.date >= from && e.date <= to).map(e => {
     const regs = e.registrations.filter(r => r.status === "paid");
     const guests = e.guests.filter(g => g.status === "paid");
-    const all = [...regs, ...guests], marked = all.filter(r => r.attended !== null);
+    // Из таблицы 2025 года: «пришёл» там у всех из списка записи — в явку не идёт
+    const archived = !!e.archiveKey;
+    const all = [...regs, ...guests], marked = archived ? [] : all.filter(r => r.attended !== null);
     const came = all.filter(r => r.attended === true).length;
     return {
-      id: e.id, title: e.title, date: e.date, category: e.category.name, groupId: e.groupId,
+      id: e.id, title: e.title, date: e.date, category: e.category.name, groupId: e.groupId, archived,
       registered: regs.length, guests: guests.length, pending: [...e.registrations, ...e.guests].filter(r => r.status === "pending").length,
       seats: e.maxParticipants, fill: e.maxParticipants ? pct(all.length, e.maxParticipants) : null,
       marked: marked.length, came, attendance: marked.length ? pct(came, marked.length) : null,
+      // «Пришли» среди отмеченных — для явки; у архивных отмеченных нет
+      cameMarked: archived ? 0 : came,
       revenue: e.isFree ? 0 : all.reduce((n, r) => n + (r.paidAmount ?? e.price), 0), price: e.isFree ? 0 : e.price,
     };
   });
   const registrations = rows.reduce((n, r) => n + r.registered + r.guests, 0);
   const marked = rows.reduce((n, r) => n + r.marked, 0), came = rows.reduce((n, r) => n + r.came, 0);
+  const cameMarked = rows.reduce((n, r) => n + r.cameMarked, 0);
   return {
     count: rows.length, upcoming: events.filter(e => e.isActive && e.date > to).length,
     registrations, pendingRegistrations: rows.reduce((n, r) => n + r.pending, 0),
     avgPerEvent: rows.length ? Math.round(registrations / rows.length * 10) / 10 : 0,
-    attendance: marked ? pct(came, marked) : null, markedShare: pct(marked, registrations), marked, came,
+    attendance: marked ? pct(cameMarked, marked) : null,
+    markedShare: pct(marked, rows.filter(r => !r.archived).reduce((n, r) => n + r.registered + r.guests, 0)), marked, came,
     revenue: rows.reduce((n, r) => n + r.revenue, 0), rows,
     byMonth: months.map(key => {
       const group = rows.filter(r => monthKey(r.date) === key);
@@ -42,7 +48,7 @@ export function eventAnalytics(events: EventRecord[], from: Date, to: Date, mont
     }),
     byCategory: [...new Set(rows.map(r => r.category))].map(label => {
       const group = rows.filter(r => r.category === label), m = group.reduce((n, r) => n + r.marked, 0);
-      return { label, value: group.length, participants: group.reduce((n, r) => n + r.registered + r.guests, 0), attendance: m ? pct(group.reduce((n, r) => n + r.came, 0), m) : null };
+      return { label, value: group.length, participants: group.reduce((n, r) => n + r.registered + r.guests, 0), attendance: m ? pct(group.reduce((n, r) => n + r.cameMarked, 0), m) : null };
     }).sort((a, b) => b.value - a.value),
   };
 }

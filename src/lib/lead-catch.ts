@@ -70,6 +70,8 @@ export interface JevVerdict {
   kind: MessageKind;
   /** Сумма вероятностей «интересных» классов */
   leadP: number;
+  /** Вероятность, что это реклама — для чистки чатов */
+  adsP: number;
 }
 
 /** Классификатор. null — недоступен (нет ключа, сбой, таймаут) */
@@ -94,7 +96,8 @@ export async function classifyByJev(text: string): Promise<JevVerdict | null> {
     if (!answer?.choice || !(answer.choice in MESSAGE_KINDS)) throw new Error("нет ответа");
     const probs = answer.probabilities ?? {};
     const leadP = LEAD_KINDS.reduce((s, k) => s + (typeof probs[k] === "number" ? (probs[k] as number) : 0), 0);
-    return { kind: answer.choice as MessageKind, leadP: Math.min(1, leadP) };
+    const adsP = typeof probs.ads === "number" ? (probs.ads as number) : answer.choice === "ads" ? 1 : 0;
+    return { kind: answer.choice as MessageKind, leadP: Math.min(1, leadP), adsP: Math.min(1, adsP) };
   } catch (e) {
     console.error("[catcher] классификатор недоступен:", (e as Error).message);
     return null;

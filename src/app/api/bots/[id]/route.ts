@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatManagerIds, parseManagerIds } from "@/lib/notify-manager";
 import { prisma } from "@/lib/prisma";
 import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { verifyBotToken, maskToken, resetTokenCache } from "@/lib/bot-token";
@@ -76,11 +77,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   if (typeof body.enabled === "boolean") data.enabled = body.enabled;
 
-  if (typeof data.managerTelegramId === "string" && data.managerTelegramId !== "" && !/^\d+$/.test(data.managerTelegramId)) {
-    return NextResponse.json(
-      { error: "Telegram ID менеджера — это только цифры, без @ и без username" },
-      { status: 400 }
-    );
+  // Получателей может быть несколько — через запятую. Каждый — только цифры
+  if (typeof data.managerTelegramId === "string" && data.managerTelegramId !== "") {
+    const parts = data.managerTelegramId.split(/[\s,;]+/).filter(Boolean);
+    if (parts.some(p => !/^\d{3,20}$/.test(p))) {
+      return NextResponse.json(
+        { error: "Telegram ID — это только цифры, без @ и без username. Несколько получателей — через запятую" },
+        { status: 400 }
+      );
+    }
+    data.managerTelegramId = formatManagerIds(parseManagerIds(data.managerTelegramId));
   }
 
   // Набор модулей

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { fireTrigger } from "@/lib/broadcast-engine";
 import { sendToTelegram } from "@/lib/tg-send";
 import { changeRegistrationStatus, RegistrationError } from "@/lib/event-registration";
+import { notifyApp } from "@/lib/mobile/notify";
 
 /** Резидент без Telegram ID ещё не подтвердил себя в боте — писать некуда */
 async function notifyUser(telegramId: string | null, text: string) {
@@ -42,6 +43,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   const reg = result.registration;
   if (!result.changed) return NextResponse.json(reg);
+
+  // В приложение — и тем, у кого нет Telegram
+  if (status === "paid" || status === "rejected") {
+    await notifyApp(reg.user.id, {
+      kind: "event",
+      title: status === "paid" ? "Участие подтверждено" : "Оплата не подтверждена",
+      body: status === "paid" ? `${reg.event.title}. Вы в списке участников, до встречи!` : `${reg.event.title}. Свяжитесь с менеджером, чтобы уточнить детали`,
+      link: `event:${reg.event.id}`,
+    });
+  }
 
   // Уведомляем пользователя в боте
   if (status === "paid") {

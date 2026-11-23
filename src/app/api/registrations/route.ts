@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withEventSeats, ensureEventSeats, RegistrationError } from "@/lib/event-registration";
 import { formatMsk } from "@/lib/msk";
 import { sendToTelegram } from "@/lib/tg-send";
+import { notifyApp } from "@/lib/mobile/notify";
 
 /**
  * Ручная запись резидентов на мероприятие.
@@ -112,8 +113,15 @@ export async function POST(req: NextRequest) {
           `Участие подтвердится после оплаты — менеджер свяжется с вами.`;
 
     for (const user of willChange) {
+      const inApp = await notifyApp(user.id, {
+        kind: "event",
+        title: status === "paid" ? "Вы записаны" : "Вас записали на мероприятие",
+        body: `${event.title} · ${date}${status === "paid" ? "" : ". Участие подтвердится после оплаты"}`,
+        link: `event:${event.id}`,
+      });
       // Резидент без Telegram ID ещё не подтвердил себя в боте — писать некуда
       if (!user.telegramId) {
+        if (inApp) { notified += 1; continue; }
         notifyErrors.push(`${name(user)} — ещё не подтвердил себя в боте`);
         continue;
       }

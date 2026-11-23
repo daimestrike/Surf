@@ -10,7 +10,7 @@ import { Markup } from "telegraf";
  * и по названию по умолчанию, иначе такие нажатия начнут проваливаться в ИИ.
  */
 
-export const MENU_KEYS = ["events", "coffee", "photos", "knowledge", "manager"] as const;
+export const MENU_KEYS = ["events", "coffee", "find", "photos", "knowledge", "manager"] as const;
 export type MenuKey = (typeof MENU_KEYS)[number];
 
 export interface MenuItem {
@@ -23,6 +23,7 @@ export interface MenuItem {
 export const MENU_DESCRIPTION: Record<MenuKey, string> = {
   events: "Список ближайших мероприятий с записью",
   coffee: "Заявка на Квантум Кофе — уведомление уходит менеджеру",
+  find: "Поиск резидентов по сфере, задаче или опыту. Знакомит менеджер — контакты в поиске не показываются",
   photos: "Фотоотчёты с прошедших мероприятий",
   knowledge: "База знаний по разделам",
   manager: "Запрос на связь с менеджером — диалог помечается как ждущий ответа",
@@ -31,6 +32,7 @@ export const MENU_DESCRIPTION: Record<MenuKey, string> = {
 export const DEFAULT_MENU: MenuItem[] = [
   { key: "events", label: "🗓 Мероприятия", enabled: true },
   { key: "coffee", label: "☕ Квантум Кофе", enabled: true },
+  { key: "find", label: "🔎 Найти резидента", enabled: true },
   { key: "photos", label: "📷 Фотки", enabled: true },
   { key: "knowledge", label: "📚 База знаний", enabled: true },
   { key: "manager", label: "📞 Связаться с менеджером", enabled: true },

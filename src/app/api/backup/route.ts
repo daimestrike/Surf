@@ -34,32 +34,33 @@ export async function POST() {
 
   const { prisma } = await import("@/lib/prisma");
   const club = await prisma.bot.findFirst({ where: { isPrimary: true } });
-  const chatId = club?.managerTelegramId;
-  if (!chatId) {
+  const { parseManagerIds } = await import("@/lib/notify-manager");
+  const ids = parseManagerIds(club?.managerTelegramId);
+  if (!ids.length) {
     return NextResponse.json({ error: "Telegram ID менеджера не указан в настройках клубного бота" }, { status: 400 });
   }
 
   const backup = await makeBackup();
   if (!backup) return NextResponse.json({ error: "Файл базы не найден" }, { status: 404 });
 
-  const form = new FormData();
-  form.append("chat_id", chatId);
-  // Дата в МСК: сервер работает в UTC, и подпись показывала время на 3 часа меньше
-  form.append(
-    "caption",
-    `🗄 Бэкап WBSurf${backup.withFiles ? " (база и файлы)" : " (только база)"}\n` +
-    `📅 ${formatMsk(new Date())} МСК\n💾 ${(backup.data.length / 1024).toFixed(1)} KB`
-  );
-  form.append("document", new Blob([new Uint8Array(backup.data)], { type: backup.contentType }), backup.fileName);
-
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
-    method: "POST",
-    body: form,
-  });
-
-  const data = await res.json();
-  if (!data.ok) {
-    return NextResponse.json({ error: data.description || "Telegram API error" }, { status: 500 });
+  // Каждому получателю уведомлений клубного бота; хватит, если дошло хоть одному
+  const errors: string[] = [];
+  for (const chatId of ids) {
+    const form = new FormData();
+    form.append("chat_id", chatId);
+    // Дата в МСК: сервер работает в UTC, и подпись показывала время на 3 часа меньше
+    form.append(
+      "caption",
+      `🗄 Бэкап WBSurf${backup.withFiles ? " (база и файлы)" : " (только база)"}\n` +
+      `📅 ${formatMsk(new Date())} МСК\n💾 ${(backup.data.length / 1024).toFixed(1)} KB`
+    );
+    form.append("document", new Blob([new Uint8Array(backup.data)], { type: backup.contentType }), backup.fileName);
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) errors.push(`${chatId}: ${data.description || "Telegram API error"}`);
+  }
+  if (errors.length === ids.length) {
+    return NextResponse.json({ error: errors.join("; ") }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, filename: backup.fileName });

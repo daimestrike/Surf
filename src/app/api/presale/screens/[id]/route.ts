@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessSuperAdmin } from "@/lib/auth";
 import { emptyToNull } from "@/lib/user-input";
-import { REQUESTS, kindInfo, parseButtons, validateButtons, parseOptions, validateOptions } from "@/lib/presale-content";
+import { REQUESTS, kindInfo, parseButtons, validateButtons, parseOptions, validateOptions, parseShowIf, validateShowIf } from "@/lib/presale-content";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -70,6 +70,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       if (!owned) return NextResponse.json({ error: "Выберите кружок этого бота" }, { status: 400 });
     }
     data.videoNoteId = videoNoteId;
+  }
+
+  // Ветка: кому показывать блок. null или пустой список — всем
+  if (body.showIf !== undefined) {
+    const cond = body.showIf ? parseShowIf(JSON.stringify(body.showIf)) : null;
+    const screens = await prisma.presaleScreen.findMany({ where: { botId: screen.botId } });
+    const problem = validateShowIf(cond, screen, screens);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    data.showIf = cond ? JSON.stringify(cond) : "";
   }
 
   if (body.answers !== undefined) {

@@ -67,6 +67,26 @@ export async function sendToTelegram(chatId: string, text: string, botId = "", r
 }
 
 /**
+ * Сообщение в группу с закреплением — правила чата из панели. Закрепить может
+ * только процесс бота, поэтому без моста не отправляем: правила без закрепа
+ * потерялись бы в ленте, а повторная публикация дала бы дубль
+ */
+export async function sendPinnedToTelegram(chatId: string, text: string, botId: string, pin: boolean): Promise<TgResult & { warning?: string }> {
+  try {
+    const res = await fetch(`${BRIDGE_URL}/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ botId, chatId, text, parseMode: "HTML", pin }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) return { ok: false, error: "Процесс бота не отвечает — попробуйте через минуту" };
+    return await res.json();
+  } catch {
+    return { ok: false, error: "Процесс бота не отвечает — попробуйте через минуту" };
+  }
+}
+
+/**
  * Сообщение с картинкой. Файл с диска веб-процесс отправить сам не может —
  * сеть к api.telegram.org из него блокируется, поэтому только через мост.
  * Не дошло — отправляем хотя бы текст, чтобы анонс не пропал совсем.
@@ -97,11 +117,11 @@ export async function sendPhotoToTelegram(
 }
 
 /** Без автоматического повтора: при таймауте Telegram мог уже принять видео. */
-export async function sendVideoToTelegram(chatId: string, videoNoteId: string, text: string, botId: string): Promise<TgResult & { videoSent?: boolean }> {
+export async function sendVideoToTelegram(chatId: string, videoNoteId: string, text: string, botId: string, replyMarkup?: InlineMarkup): Promise<TgResult & { videoSent?: boolean }> {
   try {
     const res = await fetch(`${BRIDGE_URL}/send`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botId, chatId, videoNoteId, text, parseMode: "HTML" }),
+      body: JSON.stringify({ botId, chatId, videoNoteId, text, parseMode: "HTML", ...(replyMarkup ? { replyMarkup } : {}) }),
       signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) return { ok: false, error: "Процесс бота недоступен" };

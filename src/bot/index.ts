@@ -5,8 +5,9 @@ import { Agent } from "https";
 import { registerClub } from "./club";
 import { registerSales } from "./sales";
 import { registerCatcher } from "./catcher";
+import { registerModerationActions } from "./chat-moderation";
 import { registerRenewals } from "./renewals";
-import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
+import { deliverToManagers } from "../lib/notify-manager";
 import type { BotConfig, BotRuntime, ManagerKeyboard } from "./types";
 import { fitTelegramHtml, splitTelegramHtml } from "../lib/tg-html";
 
@@ -58,7 +59,9 @@ export function createBot(cfg: BotConfig): Telegraf {
     try { await ctx.reply("Что-то пошло не так — попробуйте ещё раз чуть позже. Если повторится, напишите менеджеру."); } catch { /* ответить тоже не вышло */ }
   });
 
-  // Ловец — первым: он только смотрит и всегда передаёт сообщение дальше
+  // Кнопка «Заблокировать» под уведомлением о нарушителе — у любого бота, который его прислал
+  registerModerationActions(rt);
+  // Ловец — первым из модулей: он только смотрит (или чистит рекламу, если включено) и передаёт сообщение дальше
   if (cfg.modules.includes("catcher")) registerCatcher(rt);
   // Кнопки продлений под утренней сводкой — раньше проверки доступа клуба:
   // нажимает менеджер, и его нажатие не должно уйти в сценарий «незнакомца»
@@ -81,14 +84,6 @@ export async function notifyManager(
   file?: { fileId: string; kind: "photo" | "document"; caption?: string },
   keyboard?: ManagerKeyboard
 ): Promise<boolean> {
-  const chatId = await getManagerChatId(cfg.id);
-  if (!chatId) {
-    const error = "Telegram ID менеджера не указан в настройках — уведомления отправлять некому.";
-    console.error(`[notify][${cfg.displayName}] ${error}`);
-    await recordNotifyResult(cfg.id, { ok: false, error });
-    return false;
-  }
-
   // Длинное Telegram не примет совсем — «message is too long», и менеджер не
   // получал, например, утреннюю сводку о продлениях. Делим по строкам на
   // несколько сообщений; если честно разрезать нельзя — обрезаем с пометкой
@@ -96,36 +91,43 @@ export async function notifyManager(
   const fit = split ? null : fitTelegramHtml(text, "полностью — в панели");
   const parts = split ?? [fit!.text];
   const html = !fit || fit.html;
-  let sentParts = 0;
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      // При повторе не дублируем уже ушедшие части
-      for (let i = sentParts; i < parts.length; i++) {
-        const last = i === parts.length - 1;
-        await bot.telegram.sendMessage(chatId, parts[i], {
-          ...(html ? { parse_mode: "HTML" as const } : {}),
-          // Кнопки — под последней частью: там итог, к которому они относятся
-          ...(keyboard && last ? { reply_markup: keyboard } : {}),
-        });
-        sentParts = i + 1;
+  /** Одному получателю: все части, файл; при сбое — ещё одна попытка */
+  const sendTo = async (chatId: string): Promise<{ ok: boolean; error?: string }> => {
+    let sentParts = 0;
+    let fileSent = false;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        // При повторе не дублируем уже ушедшие части
+        for (let i = sentParts; i < parts.length; i++) {
+          const last = i === parts.length - 1;
+          await bot.telegram.sendMessage(chatId, parts[i], {
+            ...(html ? { parse_mode: "HTML" as const } : {}),
+            // Кнопки — под последней частью: там итог, к которому они относятся
+            ...(keyboard && last ? { reply_markup: keyboard } : {}),
+          });
+          sentParts = i + 1;
+        }
+        if (file && !fileSent) {
+          const opts = file.caption ? { caption: file.caption } : {};
+          if (file.kind === "photo") await bot.telegram.sendPhoto(chatId, file.fileId, opts);
+          else await bot.telegram.sendDocument(chatId, file.fileId, opts);
+          fileSent = true;
+        }
+        return { ok: true };
+      } catch (err) {
+        const raw = (err as Error).message || String(err);
+        console.error(`[notify][${cfg.displayName}] попытка ${attempt} для ${chatId} не прошла: ${raw}`);
+        if (attempt === 2) return { ok: false, error: raw };
+        await new Promise(r => setTimeout(r, 1500));
       }
-      if (file) {
-        const opts = file.caption ? { caption: file.caption } : {};
-        if (file.kind === "photo") await bot.telegram.sendPhoto(chatId, file.fileId, opts);
-        else await bot.telegram.sendDocument(chatId, file.fileId, opts);
-      }
-      await recordNotifyResult(cfg.id, { ok: true, chatId });
-      return true;
-    } catch (err) {
-      const raw = (err as Error).message || String(err);
-      console.error(`[notify][${cfg.displayName}] попытка ${attempt} для ${chatId} не прошла: ${raw}`);
-      if (attempt === 2) {
-        await recordNotifyResult(cfg.id, { ok: false, error: explainTelegramError(raw), chatId });
-        return false;
-      }
-      await new Promise(r => setTimeout(r, 1500));
     }
+    return { ok: false };
+  };
+
+  const res = await deliverToManagers(cfg.id, sendTo);
+  if (!res.delivered.length && !res.failed.length) {
+    console.error(`[notify][${cfg.displayName}] Telegram ID менеджера не указан в настройках — уведомления отправлять некому.`);
   }
-  return false;
+  return res.ok;
 }

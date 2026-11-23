@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { formatMsk, parseDateInput, toMskInputValue } from "./msk";
 import { FinanceError, financeDate, moscowDate, toMinor } from "./finance/domain";
 import { formatPeriod } from "./mastermind-view";
+import { phoneDigits } from "./invite";
 
 const money = z.union([z.string(), z.number()]);
 const meetingSchema = z.object({
@@ -25,6 +26,7 @@ export const mastermindInclude = {
   registrations: { orderBy: { createdAt: "asc" as const }, include: { user: { select: participantSelect }, invoice: {
     include: { payments: { orderBy: { createdAt: "desc" as const } } },
   } } },
+  guests: { orderBy: { createdAt: "asc" as const } },
 } satisfies Prisma.MastermindMeetingInclude;
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -55,14 +57,23 @@ async function meetingOrThrow(tx: Prisma.TransactionClient, id: string) {
   return meeting;
 }
 
-async function register(tx: Prisma.TransactionClient, meetingId: string, userId: string) {
+const activeResident = { isStaff: false, isDuplicate: false, stage: { not: "left" }, status: "active" } satisfies Prisma.UserWhereInput;
+
+/**
+ * Записать резидента на встречу. Участник группы — обычной записью; резидент
+ * из другой группы — гостем (только если guests разрешены: автоматическое
+ * наполнение встречи берёт одну группу)
+ */
+async function register(tx: Prisma.TransactionClient, meetingId: string, userId: string, guests = false) {
   const meeting = await meetingOrThrow(tx, meetingId);
   if (!meeting.isActive) throw new FinanceError("Встреча в архиве", 409);
-  const member = await tx.groupMembership.findFirst({ where: { groupId: meeting.groupId, userId, to: null,
-    user: { isStaff: false, isDuplicate: false, stage: { not: "left" }, status: "active" } } });
-  if (!member) throw new FinanceError("Добавить можно только действующего участника этой группы", 409);
+  const member = await tx.groupMembership.findFirst({ where: { groupId: meeting.groupId, userId, to: null, user: activeResident } });
+  if (!member && !guests) throw new FinanceError("Добавить можно только действующего участника этой группы", 409);
+  if (!member && !await tx.user.findFirst({ where: { id: userId, ...activeResident }, select: { id: true } })) {
+    throw new FinanceError("Гостем можно пригласить только действующего резидента клуба", 409);
+  }
   return tx.mastermindRegistration.upsert({ where: { meetingId_userId: { meetingId, userId } },
-    create: { meetingId, userId }, update: { cancelled: false } });
+    create: { meetingId, userId, isGuest: !member }, update: { cancelled: false, isGuest: !member } });
 }
 
 /** Начало и конец встречи из формы. Конец необязателен, но если есть — позже начала */
@@ -115,7 +126,11 @@ export async function updateMastermind(id: string, body: unknown) {
 
 export async function addMastermindParticipant(id: string, body: unknown) {
   const input = parse(z.object({ userId: z.string().min(1) }).strict(), body);
-  return write(tx => register(tx, id, input.userId));
+  return write(async tx => {
+    const existing = await tx.mastermindRegistration.findUnique({ where: { meetingId_userId: { meetingId: id, userId: input.userId } } });
+    if (existing && !existing.cancelled) throw new FinanceError("Этот резидент уже на встрече", 409);
+    return register(tx, id, input.userId, true);
+  });
 }
 
 export async function updateMastermindParticipant(id: string, registrationId: string, body: unknown) {
@@ -125,9 +140,57 @@ export async function updateMastermindParticipant(id: string, registrationId: st
     const reg = await tx.mastermindRegistration.findFirst({ where: { id: registrationId, meetingId: id }, include: { invoice: true } });
     if (!reg) throw new FinanceError("Участник не найден", 404);
     if (input.cancelled === true && (reg.invoice?.paidMinor ?? 0) > 0) throw new FinanceError("Сначала оформите возврат оплаты", 409);
-    if (input.cancelled === false) await register(tx, id, reg.userId);
+    if (input.cancelled === false) await register(tx, id, reg.userId, reg.isGuest);
     if ((input.cancelled ?? reg.cancelled) && input.attended != null) throw new FinanceError("Участие отменено", 409);
     return tx.mastermindRegistration.update({ where: { id: reg.id }, data: { ...input, ...(input.cancelled ? { attended: null } : {}) } });
+  });
+}
+
+const guestSchema = z.object({
+  firstName: z.string().trim().min(1, "Укажите имя гостя").max(100),
+  lastName: z.string().trim().max(100).default(""),
+  phone: z.string().trim().max(40).default(""),
+  note: z.string().trim().max(2000).default(""),
+}).strict();
+
+/**
+ * Гость не из клуба. Номер резидента гостем не записываем — человек должен
+ * остаться с одной карточкой: такого приглашают из списка резидентов
+ */
+export async function addMastermindGuest(meetingId: string, body: unknown, actor: string) {
+  const input = parse(guestSchema, body);
+  const digits = phoneDigits(input.phone || null);
+  return write(async tx => {
+    const meeting = await meetingOrThrow(tx, meetingId);
+    if (!meeting.isActive) throw new FinanceError("Встреча в архиве", 409);
+    if (digits) {
+      const resident = await tx.user.findFirst({ where: { phoneDigits: digits, isDuplicate: false }, select: { firstName: true, lastName: true } });
+      if (resident) throw new FinanceError(`Этот телефон у резидента ${[resident.firstName, resident.lastName].filter(Boolean).join(" ")} — пригласите его из списка резидентов`, 409);
+      const twice = await tx.mastermindGuest.findFirst({ where: { meetingId, phoneDigits: digits }, select: { firstName: true } });
+      if (twice) throw new FinanceError(`Гость с этим телефоном уже записан: ${twice.firstName}`, 409);
+    }
+    return tx.mastermindGuest.create({ data: { meetingId, firstName: input.firstName, lastName: input.lastName || null,
+      phone: input.phone || null, phoneDigits: digits, note: input.note, addedBy: actor } });
+  });
+}
+
+export async function updateMastermindGuest(meetingId: string, guestId: string, body: unknown) {
+  const input = parse(z.object({ attended: z.boolean().nullable().optional(), note: z.string().trim().max(2000).optional() })
+    .strict().refine(v => Object.keys(v).length > 0, "Укажите изменение"), body);
+  return write(async tx => {
+    const guest = await tx.mastermindGuest.findFirst({ where: { id: guestId, meetingId } });
+    if (!guest) throw new FinanceError("Гость не найден", 404);
+    return tx.mastermindGuest.update({ where: { id: guestId }, data: input });
+  });
+}
+
+/** Гостя удаляем насовсем: ни счетов, ни истории у него нет */
+export async function deleteMastermindGuest(meetingId: string, guestId: string) {
+  return write(async tx => {
+    const guest = await tx.mastermindGuest.findFirst({ where: { id: guestId, meetingId } });
+    if (!guest) throw new FinanceError("Гость не найден", 404);
+    await tx.mastermindGuest.delete({ where: { id: guestId } });
+    return { ok: true };
   });
 }
 

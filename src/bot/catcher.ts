@@ -1,4 +1,5 @@
 import type { Context } from "telegraf";
+import type { Message } from "telegraf/types";
 import { prisma } from "../lib/prisma";
 import { askAI } from "../lib/ai";
 import { queueCatcherSheetSync } from "../lib/catcher-sheet";
@@ -7,6 +8,7 @@ import {
   MIN_TEXT_FOR_AI, type CatchReason,
 } from "../lib/lead-catch";
 import type { BotRuntime } from "./types";
+import { createModeration } from "./chat-moderation";
 
 /** Одного человека проверяем не чаще раза в 5 минут: в живом чате пишут очередями */
 const AI_COOLDOWN_MS = 5 * 60 * 1000;
@@ -19,6 +21,7 @@ const AI_COOLDOWN_MS = 5 * 60 * 1000;
 export function registerCatcher(rt: BotRuntime) {
   const { bot, cfg } = rt;
   const lastAsked = new Map<string, number>();
+  const moderation = createModeration(rt);
 
   // Читает ли бот все сообщения групп без прав админа (Group Privacy выключена).
   // Панель показывает это рядом со списком чатов
@@ -68,9 +71,10 @@ export function registerCatcher(rt: BotRuntime) {
     text: string;
     messageId?: number;
     direct: CatchReason | null;
+    settings?: Awaited<ReturnType<typeof rememberChat>>;
   }) {
     const { chat, from, text } = input;
-    const settings = await rememberChat(chat);
+    const settings = input.settings ?? await rememberChat(chat);
     if (!settings.enabled) return;
 
     let reason: CatchReason | null = input.direct;
@@ -130,24 +134,54 @@ export function registerCatcher(rt: BotRuntime) {
     return next();
   });
 
+  /**
+   * Сообщение в группе: новички — приветствие с правилами, /rules — правила,
+   * дальше чистка рекламы, и только то, что осталось, разбирается как заявка
+   */
+  async function onGroupMessage(ctx: Context, chat: NonNullable<Context["chat"]>, msg: Message) {
+    const settings = await rememberChat(chat);
+
+    if ("new_chat_members" in msg) {
+      moderation.greet(settings, msg.new_chat_members.filter(u => !u.is_bot).map(u => u.first_name));
+      return;
+    }
+
+    const text = "text" in msg ? msg.text : "caption" in msg ? msg.caption ?? "" : "";
+    const me = ctx.botInfo;
+    const rulesCmd = /^\/rules(?:@([A-Za-z0-9_]+))?(?:\s|$)/i.exec(text);
+    if (rulesCmd && (!rulesCmd[1] || rulesCmd[1].toLowerCase() === me?.username.toLowerCase())) {
+      await moderation.answerRules(settings, msg.message_id);
+      return;
+    }
+
+    if (await moderation.check(ctx, msg, settings)) return;
+
+    const from = msg.from;
+    // Анонимные админы и каналы пишут от имени чата (sender_chat) — это не люди с улицы
+    if (!from || from.is_bot || ("sender_chat" in msg && msg.sender_chat)) return;
+    const entities = "text" in msg ? msg.entities : "caption_entities" in msg ? msg.caption_entities : undefined;
+    const mentioned = !!me && (entities ?? []).some(e =>
+      (e.type === "mention" && text.slice(e.offset, e.offset + e.length).toLowerCase() === `@${me.username.toLowerCase()}`) ||
+      (e.type === "text_mention" && e.user.id === me.id));
+    const repliedToBot = !!me && "reply_to_message" in msg && msg.reply_to_message?.from?.id === me.id;
+    // Команды для бота (/events@бот) — служебные, заявкой не считаем
+    if (!text || text.startsWith("/")) return;
+    await handle({ chat, from, text, messageId: msg.message_id, direct: mentioned || repliedToBot ? "mention" : null, settings });
+  }
+
   bot.on("message", async (ctx, next) => {
+    if (ctx.chat && isGroupChat(ctx.chat.type)) background(onGroupMessage(ctx, ctx.chat, ctx.message));
+    return next();
+  });
+
+  // Рекламу часто «дописывают» правкой уже после отправки — проверяем и правки
+  bot.on("edited_message", async (ctx, next) => {
     const chat = ctx.chat;
-    const msg = ctx.message;
-    const from = ctx.from;
-    // Анонимные админы пишут от имени группы (sender_chat) — это не люди с улицы
-    if (chat && from && isGroupChat(chat.type) && !from.is_bot && !("sender_chat" in msg && msg.sender_chat)) {
-      const text = "text" in msg ? msg.text : "caption" in msg ? msg.caption ?? "" : "";
-      const entities = "text" in msg ? msg.entities : "caption_entities" in msg ? msg.caption_entities : undefined;
-      const me = ctx.botInfo;
-      const mentioned = !!me && (entities ?? []).some(e =>
-        (e.type === "mention" && text.slice(e.offset, e.offset + e.length).toLowerCase() === `@${me.username.toLowerCase()}`) ||
-        (e.type === "text_mention" && e.user.id === me.id));
-      const repliedToBot = !!me && "reply_to_message" in msg && msg.reply_to_message?.from?.id === me.id;
-      // Команды для бота (/events@бот) — служебные, заявкой не считаем
-      const command = text.startsWith("/");
-      if (text && !command) {
-        background(handle({ chat, from, text, messageId: msg.message_id, direct: mentioned || repliedToBot ? "mention" : null }));
-      }
+    if (chat && isGroupChat(chat.type)) {
+      background((async () => {
+        const settings = await rememberChat(chat);
+        await moderation.check(ctx, ctx.editedMessage, settings);
+      })());
     }
     return next();
   });

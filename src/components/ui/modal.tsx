@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { floatingOpen } from "./floating";
 
 /**
  * Модальное окно для форм.
@@ -36,6 +37,10 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]" />
         <Dialog.Content
+          data-float-host=""
+          // Esc в открытом календаре или списке закрывает только их, а не всю
+          // форму с набранным текстом
+          onEscapeKeyDown={e => { if (floatingOpen()) e.preventDefault(); }}
           className={cn(
             "modal-content fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2",
             "w-[calc(100vw-2rem)] max-h-[calc(100vh-3rem)] flex flex-col",

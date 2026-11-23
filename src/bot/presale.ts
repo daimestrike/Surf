@@ -6,7 +6,7 @@ import { prisma } from "../lib/prisma";
 import { sendVideoNote } from "../lib/video-notes";
 import { photoSource } from "../lib/uploads";
 import {
-  loadScreens, loadPeople, parseButtons, optionsFor, ROLES, CITIES, REQUESTS, labelOf,
+  loadScreens, loadPeople, parseButtons, optionsFor, inBranch, ROLES, CITIES, REQUESTS, labelOf,
 } from "../lib/presale-content";
 import { leadDecisionKeyboard } from "./lead-decisions";
 import type { BotRuntime } from "./types";
@@ -79,9 +79,9 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
    */
   const destination = (
     action: string | undefined, target: string | undefined,
-    screens: Screen[], current: Screen
+    screens: Screen[], current: Screen, lead: Lead
   ): Screen | null => {
-    const next = nextOf(screens, current);
+    const next = nextOf(screens, current, lead);
     if (action === "goto" && target) return screens.find(s => s.id === target) ?? next;
     if (action === "phone") return screens.find(s => s.kind === "phone") ?? next;
     return next;
@@ -95,9 +95,9 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
    * Кнопка «к следующему» превращается в переход по id прямо здесь: тогда
    * обработчику всё равно, какой из способов её породил.
    */
-  const keyboardFor = (screens: Screen[], current: Screen, fallbackLabel: string) => {
+  const keyboardFor = (screens: Screen[], current: Screen, fallbackLabel: string, lead: Lead) => {
     const custom = parseButtons(current.buttons);
-    if (custom.length === 0) return nextButton(screens, current, fallbackLabel);
+    if (custom.length === 0) return nextButton(screens, current, fallbackLabel, lead);
 
     // Кнопки бывают двух видов — с переходом и со ссылкой; Telegraf хочет
     // общий тип на всю клавиатуру, поэтому собираем строки как InlineKeyboardButton
@@ -107,21 +107,28 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
         if (b.target) rows.push([Markup.button.url(b.text, b.target)]);
         continue;
       }
-      const to = destination(b.action, b.target, screens, current);
+      const to = destination(b.action, b.target, screens, current, lead);
       if (to) rows.push([Markup.button.callback(b.text, `ps:go:${to.id}`)]);
     }
     return rows.length ? Markup.inlineKeyboard(rows) : undefined;
   };
 
   /** Одна кнопка «дальше». Нет следующего блока — воронка кончилась */
-  const nextButton = (screens: Screen[], current: Screen, label: string) => {
-    const next = nextOf(screens, current);
+  const nextButton = (screens: Screen[], current: Screen, label: string, lead: Lead) => {
+    const next = nextOf(screens, current, lead);
     if (!next || !label.trim()) return undefined;
     return Markup.inlineKeyboard([[Markup.button.callback(label, `ps:go:${next.id}`)]]);
   };
 
-  const nextOf = (screens: Screen[], current: Screen) =>
-    screens[screens.findIndex(s => s.id === current.id) + 1] ?? null;
+  /**
+   * Следующий блок по порядку — из ветки этого человека. Блоки для другой
+   * роли, города или запроса пропускаются: см. inBranch
+   */
+  const nextOf = (screens: Screen[], current: Screen, lead: Lead) =>
+    screens.slice(screens.findIndex(s => s.id === current.id) + 1).find(s => inBranch(s, lead, screens)) ?? null;
+
+  /** Первый блок, который человек должен увидеть */
+  const firstOf = (screens: Screen[], lead: Lead) => screens.find(s => inBranch(s, lead, screens)) ?? screens[0];
 
   /**
    * Показ одного блока: кружок, картинка, текст, кнопки.
@@ -169,7 +176,7 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
         return;
 
       case "people":
-        await sendPeople(ctx, screens, screen, text, peopleIndex);
+        await sendPeople(ctx, lead, screens, screen, text, peopleIndex);
         return;
 
       case "phone":
@@ -184,7 +191,7 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
         return;
 
       default:
-        await sendBody(ctx, screen, text, keyboardFor(screens, screen, screen.buttonLabel));
+        await sendBody(ctx, screen, text, keyboardFor(screens, screen, screen.buttonLabel, lead));
     }
   }
 
@@ -218,9 +225,9 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
    * люди, рядом с которыми человек может оказаться. Карточки идут с фотографиями:
    * лицо читается совсем иначе, чем текст.
    */
-  async function sendPeople(ctx: Context, screens: Screen[], screen: Screen, text: string, page = 0) {
+  async function sendPeople(ctx: Context, lead: Lead, screens: Screen[], screen: Screen, text: string, page = 0) {
     const people = await loadPeople(cfg.id);
-    const button = keyboardFor(screens, screen, screen.buttonLabel);
+    const button = keyboardFor(screens, screen, screen.buttonLabel, lead);
 
     if (people.length === 0) {
       await sendBody(ctx, screen, text, button);
@@ -280,7 +287,8 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
       return;
     }
     if (source) await prisma.lead.update({ where: { id: lead.id }, data: { source } });
-    await render(ctx, { ...lead, source: source ?? lead.source }, screens, screens[0]);
+    const fresh = { ...lead, source: source ?? lead.source };
+    await render(ctx, fresh, screens, firstOf(screens, fresh));
   }
 
   bot.action(/^ps:person:([^:]+):(\d+)$/, async ctx => {
@@ -325,9 +333,11 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
       await prisma.lead.update({ where: { id: lead.id }, data: { [field]: option.label } });
 
       // У варианта своё «куда дальше»: так сценарий ветвится по ответу
-      const next = destination(option.action, option.target, screens, current);
-      if (!next) { await finish(ctx, lead, screens); return; }
-      await render(ctx, { ...lead, [field]: option.label }, screens, next);
+      // Ветка зависит от только что данного ответа — считаем уже с ним
+      const answered = { ...lead, [field]: option.label };
+      const next = destination(option.action, option.target, screens, current, answered);
+      if (!next) { await finish(ctx, answered, screens); return; }
+      await render(ctx, answered, screens, next);
     };
 
   bot.action(/^ps:role:(.+)$/, answerHandler("role"));
@@ -349,7 +359,8 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
 
     const answer = (option.answer ?? "").trim();
     // Куда ведёт этот вариант — своё назначение у каждого, так сценарий ветвится
-    const next = destination(option.action, option.target, screens, current);
+    const answered = { ...lead, request };
+    const next = destination(option.action, option.target, screens, current, answered);
 
     if (answer) {
       // После текста ответа — кнопка «дальше» с подписью блока, но ведущая
@@ -360,8 +371,8 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
       return;
     }
     // Ответ не заполнили — незачем показывать пустое сообщение, ведём дальше сами
-    if (next) await render(ctx, { ...lead, request }, screens, next);
-    else await finish(ctx, lead, screens);
+    if (next) await render(ctx, answered, screens, next);
+    else await finish(ctx, answered, screens);
   });
 
   /**
@@ -379,7 +390,7 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
     if (screens.length === 0) return;
     await presaleTransition(ctx, cfg.id, async () => {
       await say(ctx, "Этот шаг изменился — показываю знакомство с клубом заново.");
-      await renderScreen(ctx, lead, screens, screens[0]);
+      await renderScreen(ctx, lead, screens, firstOf(screens, lead));
     });
   }
 
@@ -404,7 +415,7 @@ export function registerPresale(rt: BotRuntime, deps: PresaleDeps) {
     const current = screens.find(s => s.key === lead.step);
     if (!current || current.kind !== "phone") return false;
 
-    const next = nextOf(screens, current);
+    const next = nextOf(screens, current, lead);
     if (next && next.kind === "done") {
       await render(ctx, lead, screens, next);
       return true;

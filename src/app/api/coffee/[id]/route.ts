@@ -2,6 +2,7 @@ import { denyUnlessSection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendToTelegram } from "@/lib/tg-send";
+import { notifyApp } from "@/lib/mobile/notify";
 
 /** Как обратиться к собеседнику: @username, если он есть */
 function contact(u: { username: string | null; telegramId: string | null; phone: string | null }): string {
@@ -137,6 +138,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // В анкетах отмечаем пару — бот показывает её в разделе Квантум Кофе
     await prisma.networkingProfile.updateMany({ where: { userId: match.aUserId }, data: { matchedWith: match.bUserId } });
     await prisma.networkingProfile.updateMany({ where: { userId: match.bUserId }, data: { matchedWith: match.aUserId } });
+    // И в приложение — каждому про его собеседника
+    const name = (u: { firstName: string; lastName: string | null }) => `${u.firstName}${u.lastName ? " " + u.lastName : ""}`;
+    await Promise.all([
+      notifyApp(match.aUserId, { kind: "news", title: "Квантум Кофе — есть пара!", body: `С вами хочет познакомиться ${name(match.b)}`, link: "coffee", dedupeKey: `coffee:${id}` }),
+      notifyApp(match.bUserId, { kind: "news", title: "Квантум Кофе — есть пара!", body: `С вами хочет познакомиться ${name(match.a)}`, link: "coffee", dedupeKey: `coffee:${id}` }),
+    ]);
   }
 
   return NextResponse.json({

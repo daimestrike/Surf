@@ -2,7 +2,7 @@ import type { Context } from "telegraf";
 import { prisma } from "../lib/prisma";
 import { moveLead } from "../lib/pipeline";
 import { formatUntil } from "../lib/membership";
-import { getManagerChatId } from "../lib/notify-manager";
+import { isBotManager } from "../lib/notify-manager";
 import type { BotRuntime, ManagerKeyboard } from "./types";
 import { staffByTelegram } from "./staff";
 
@@ -55,8 +55,7 @@ export function registerLeadDecisions(rt: BotRuntime) {
     const leadId = ctx.match[2];
     const from = String(ctx.from?.id ?? "");
 
-    const managerId = await getManagerChatId(cfg.id);
-    if (!managerId || from !== managerId) {
+    if (!await isBotManager(cfg.id, from)) {
       await answer(ctx, "Это решение принимает менеджер");
       return;
     }

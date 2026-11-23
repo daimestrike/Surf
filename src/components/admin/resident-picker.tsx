@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X, Check } from "lucide-react";
+import { Floating } from "@/components/ui/floating";
 
 /**
  * Выбор резидента с поиском.
@@ -55,6 +56,7 @@ export function ResidentPicker({
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
 
   const selected = residents.find(r => r.id === value) ?? null;
 
@@ -65,12 +67,15 @@ export function ResidentPicker({
 
   // Клик мимо — закрыть
   useEffect(() => {
-    const onDoc = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    // Список вынесен из поля наверх, поэтому клик по нему — тоже «не мимо»
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
+    };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  useEffect(() => { setCursor(0); }, [q]);
 
   const pick = (r: PickableResident) => {
     if (r.disabled) return;
@@ -105,7 +110,7 @@ export function ResidentPicker({
         <input
           value={q}
           autoFocus={autoFocus}
-          onChange={e => { setQ(e.target.value); setOpen(true); }}
+          onChange={e => { setQ(e.target.value); setCursor(0); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={e => {
             if (!open) return;
@@ -120,7 +125,8 @@ export function ResidentPicker({
       </div>
 
       {open && (
-        <div className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto rounded-xl border border-black/[0.08] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+        <Floating anchor={box} floatRef={pop} maxHeight={256} gap={4}
+          className="rounded-xl border border-black/[0.08] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
           {list.length === 0 ? (
             <p className="px-3 py-3 text-[12px] text-[#86868b] text-center">Никого не нашлось</p>
           ) : list.map((r, i) => (
@@ -146,7 +152,7 @@ export function ResidentPicker({
           {residents.length > 30 && list.length === 30 && (
             <p className="px-3 py-1.5 text-[11px] text-[#a1a1a6] border-t border-black/[0.05]">Показаны первые 30 — уточните запрос</p>
           )}
-        </div>
+        </Floating>
       )}
     </div>
   );

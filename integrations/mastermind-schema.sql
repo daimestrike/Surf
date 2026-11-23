@@ -24,9 +24,25 @@ CREATE TABLE IF NOT EXISTS "MastermindRegistration" (
     "cancelled" BOOLEAN NOT NULL DEFAULT false,
     "attended" BOOLEAN,
     "note" TEXT NOT NULL DEFAULT '',
+    "isGuest" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "MastermindRegistration_meetingId_fkey" FOREIGN KEY ("meetingId") REFERENCES "MastermindMeeting" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "MastermindRegistration_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "MastermindGuest" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "meetingId" TEXT NOT NULL,
+    "firstName" TEXT NOT NULL,
+    "lastName" TEXT,
+    "phone" TEXT,
+    "phoneDigits" TEXT,
+    "note" TEXT NOT NULL DEFAULT '',
+    "attended" BOOLEAN,
+    "addedBy" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "MastermindGuest_meetingId_fkey" FOREIGN KEY ("meetingId") REFERENCES "MastermindMeeting" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS "MastermindInvoice" (
@@ -71,3 +87,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS "MastermindInvoice_number_key" ON "MastermindI
 CREATE UNIQUE INDEX IF NOT EXISTS "MastermindPayment_requestId_key" ON "MastermindPayment"("requestId");
 
 CREATE INDEX IF NOT EXISTS "MastermindPayment_paidAt_idx" ON "MastermindPayment"("paidAt");
+
+CREATE INDEX IF NOT EXISTS "MastermindGuest_meetingId_idx" ON "MastermindGuest"("meetingId");

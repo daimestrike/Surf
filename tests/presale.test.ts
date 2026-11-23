@@ -470,6 +470,38 @@ test("Воронка знакомства с клубом", async t => {
     assert.deepEqual(buttons(), [`ps:go:${phone.id}`]);
   });
 
+  await t.test("ветки: блок топ-менеджера собственник пропускает, а топ-менеджер видит", async () => {
+    const screens = await loadScreens(BOT);
+    const role = screens.find(s => s.kind === "role")!;
+    const i = screens.indexOf(role);
+    const topOnly = screens[i + 1];
+    const afterBranch = screens[i + 2];
+    await prisma.presaleScreen.update({
+      where: { id: role.id },
+      data: { options: JSON.stringify([{ key: "owner", label: "Собственник" }, { key: "top", label: "Топ-менеджер" }]) },
+    });
+    await prisma.presaleScreen.update({ where: { id: topOnly.id }, data: { showIf: JSON.stringify({ kind: "role", keys: ["top"] }) } });
+
+    // Собственник: «дальше» после ответа перескакивает блок чужой ветки
+    await prisma.lead.deleteMany({});
+    await bot.handleUpdate(startUpdate());
+    await goNext(bot);
+    calls.length = 0;
+    await bot.handleUpdate(press("ps:role:owner"));
+    assert.equal((await lead())?.step, afterBranch.key, "собственник попал в блок топ-менеджера");
+
+    // Топ-менеджер: свой блок видит
+    await prisma.lead.deleteMany({});
+    await bot.handleUpdate(startUpdate());
+    await goNext(bot);
+    calls.length = 0;
+    await bot.handleUpdate(press("ps:role:top"));
+    assert.equal((await lead())?.step, topOnly.key, "топ-менеджер не увидел свой блок");
+
+    // Прибираем за собой
+    await prisma.presaleScreen.update({ where: { id: topOnly.id }, data: { showIf: "" } });
+  });
+
   await t.test("старая заявка с кодом читается по-прежнему", async () => {
     const { labelOf, ROLES } = await import("../src/lib/presale-shared");
     assert.equal(labelOf(ROLES, "owner"), "Собственник", "старый код не разрешился");
