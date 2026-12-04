@@ -14,6 +14,7 @@ import { buildPlan, type ExistingUser } from "../src/lib/import-match";
  */
 
 const FILE = "/Users/ivanpopov/Downloads/Резиденты Q2 (2).xlsx";
+const FILE2 = "/Users/ivanpopov/Downloads/Резиденты Q2 (3).xlsx";
 
 function load() {
   const buf = readFileSync(FILE);
@@ -153,5 +154,78 @@ test("Разбор таблицы резидентов", async t => {
     }]);
     assert.equal(plan.items[0].decision, "update");
     assert.ok(!(plan.items[0].changes ?? []).includes("фамилия"), "пустое поле собралось затереть фамилию");
+  });
+});
+
+/**
+ * Лист анкет «Информация о резидентах новая».
+ *
+ * Он устроен иначе, чем список по группам: колонка с именами не подписана,
+ * телефонов и ников нет вовсе, а заголовки похожи друг на друга настолько, что
+ * ФИО однажды увело себе колонку «Описание резидента» — именами стали абзацы.
+ */
+const SHEET = "Информация о резидентах новая ";
+
+test("Лист анкет резидентов", async t => {
+  if (!existsSync(FILE2)) {
+    console.log("Файл с анкетами недоступен — проверки пропущены");
+    return;
+  }
+  const buf = readFileSync(FILE2);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  const parsed = parseWorkbook(ab, SHEET);
+
+  await t.test("разбирает именно указанный лист", () => {
+    assert.equal(parsed.sheetUsed, SHEET);
+    assert.ok(parsed.sheetsSeen.length > 1);
+  });
+
+  await t.test("находит колонку имён, хотя она не подписана", () => {
+    assert.ok(parsed.people.length > 100, `людей нашли ${parsed.people.length}`);
+    const names = parsed.people.map(p => `${p.firstName} ${p.lastName ?? ""}`.trim());
+    assert.ok(names.includes("Алексей Алиферов"), "первого человека не разобрали");
+    // Именами не должны стать абзацы анкеты
+    assert.ok(parsed.people.every(p => p.firstName.length < 40), "в имя попал текст анкеты");
+  });
+
+  await t.test("похожие заголовки не достаются одному полю", () => {
+    // «Описание резидента» содержит слово «резидент» — ФИО не должно его забрать
+    assert.equal(parsed.columnMap.about, "Описание резидента");
+    assert.equal(parsed.columnMap.bizDescription, "Описание бизнеса");
+    assert.equal(parsed.columnMap.bizField, "Направление бизнеса");
+    assert.notEqual(parsed.columnMap.fullName, "Описание резидента");
+  });
+
+  await t.test("анкета и заметка Артура лежат по разным полям", () => {
+    const alif = parsed.people.find(p => p.lastName === "Алиферов")!;
+    assert.match(String(alif.about), /стратегическом видении/);
+    assert.match(String(alif.bizField), /Строительство/);
+    assert.match(String(alif.bizDescription), /АЗС|металлоконструкц/);
+    // Комментарии Артура — внутренние, в анкету резидента им нельзя
+    assert.match(String(alif.internalNote), /падел/);
+    assert.doesNotMatch(String(alif.about), /Комментари/);
+  });
+
+  await t.test("названия групп и разделов не становятся людьми", () => {
+    const texts = parsed.skipped.map(s => s.text);
+    assert.ok(texts.some(t => /^Группа /.test(t)), "заголовок группы попал в люди");
+    assert.ok(texts.some(t => /Не распределены/i.test(t)));
+    assert.ok(texts.some(t => /Вышли/i.test(t)));
+    const names = parsed.people.map(p => `${p.firstName} ${p.lastName ?? ""}`.trim());
+    assert.ok(!names.some(n => /^Группа |Модераторы|Вышли/.test(n)));
+  });
+
+  await t.test("дополняет пустое, но не трогает заполненное", () => {
+    const alif = parsed.people.find(p => p.lastName === "Алиферов")!;
+    const plan = buildPlan([alif], [{
+      id: "x", firstName: "Алексей", lastName: "Алиферов",
+      telegramId: null, username: null, phoneDigits: null,
+    }]);
+    // Контактов на листе нет — сопоставление только по имени, решает менеджер
+    assert.equal(plan.items[0].decision, "conflict");
+    assert.equal(plan.items[0].matchedBy, "name");
+    const changes = plan.items[0].changes ?? [];
+    assert.ok(changes.includes("описание бизнеса"), `в изменениях: ${changes.join(", ")}`);
+    assert.ok(changes.includes("направление"));
   });
 });

@@ -12,6 +12,12 @@ import { prisma } from "./prisma";
  */
 const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   // Ветки сценария воронки, кнопки рассылок, модерация чатов Ловцом
+  // Заявки в amoCRM: что обновлять в сделке, когда анкета меняется
+  { table: "CrmLink", column: "contactId", ddl: `ALTER TABLE "CrmLink" ADD COLUMN "contactId" TEXT` },
+  { table: "CrmLink", column: "noteId", ddl: `ALTER TABLE "CrmLink" ADD COLUMN "noteId" TEXT` },
+  { table: "CrmLink", column: "syncHash", ddl: `ALTER TABLE "CrmLink" ADD COLUMN "syncHash" TEXT` },
+  { table: "CrmLink", column: "syncedAt", ddl: `ALTER TABLE "CrmLink" ADD COLUMN "syncedAt" DATETIME` },
+  { table: "CrmLink", column: "syncError", ddl: `ALTER TABLE "CrmLink" ADD COLUMN "syncError" TEXT` },
   { table: "PresaleScreen", column: "showIf", ddl: `ALTER TABLE "PresaleScreen" ADD COLUMN "showIf" TEXT NOT NULL DEFAULT ''` },
   { table: "Broadcast", column: "buttons", ddl: `ALTER TABLE "Broadcast" ADD COLUMN "buttons" TEXT NOT NULL DEFAULT '[]'` },
   { table: "CatcherChat", column: "moderate", ddl: `ALTER TABLE "CatcherChat" ADD COLUMN "moderate" BOOLEAN NOT NULL DEFAULT false` },
@@ -25,6 +31,8 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "User", column: "isModerator", ddl: `ALTER TABLE "User" ADD COLUMN "isModerator" BOOLEAN NOT NULL DEFAULT false` },
   { table: "MastermindMeeting", column: "endDate", ddl: `ALTER TABLE "MastermindMeeting" ADD COLUMN "endDate" DATETIME` },
   { table: "AppSession", column: "rustoreToken", ddl: `ALTER TABLE "AppSession" ADD COLUMN "rustoreToken" TEXT` },
+  // Push на iPhone через Apple
+  { table: "AppSession", column: "apnsToken", ddl: `ALTER TABLE "AppSession" ADD COLUMN "apnsToken" TEXT` },
   { table: "Admin", column: "seenRelease", ddl: `ALTER TABLE "Admin" ADD COLUMN "seenRelease" TEXT NOT NULL DEFAULT ''` },
   { table: "Admin", column: "canSeeAnalytics", ddl: `ALTER TABLE "Admin" ADD COLUMN "canSeeAnalytics" BOOLEAN NOT NULL DEFAULT false` },
   // Доска задач: задача знает доску, колонку и место в ней
@@ -41,9 +49,17 @@ const COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "Event", column: "postponedFrom", ddl: `ALTER TABLE "Event" ADD COLUMN "postponedFrom" DATETIME` },
   { table: "Event", column: "statusNote", ddl: `ALTER TABLE "Event" ADD COLUMN "statusNote" TEXT NOT NULL DEFAULT ''` },
   { table: "Event", column: "walkIns", ddl: `ALTER TABLE "Event" ADD COLUMN "walkIns" INTEGER NOT NULL DEFAULT 0` },
+  // Пришли без записи — поимённо: резидент или гость, отмеченный после начала
+  { table: "EventRegistration", column: "walkIn", ddl: `ALTER TABLE "EventRegistration" ADD COLUMN "walkIn" BOOLEAN NOT NULL DEFAULT false` },
+  { table: "EventGuest", column: "walkIn", ddl: `ALTER TABLE "EventGuest" ADD COLUMN "walkIn" BOOLEAN NOT NULL DEFAULT false` },
+  // Открытые мероприятия: гости записываются сами через клубного бота
+  { table: "Event", column: "isOpen", ddl: `ALTER TABLE "Event" ADD COLUMN "isOpen" BOOLEAN NOT NULL DEFAULT false` },
+  { table: "EventGuest", column: "telegramId", ddl: `ALTER TABLE "EventGuest" ADD COLUMN "telegramId" TEXT` },
+  { table: "EventGuest", column: "username", ddl: `ALTER TABLE "EventGuest" ADD COLUMN "username" TEXT` },
   // Рассылки: несколько картинок альбомом
   { table: "Broadcast", column: "images", ddl: `ALTER TABLE "Broadcast" ADD COLUMN "images" TEXT NOT NULL DEFAULT '[]'` },
   // Аналитика: секрет ссылки для Google Таблиц
+  { table: "BotSettings", column: "membershipDigest", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "membershipDigest" BOOLEAN NOT NULL DEFAULT false` },
   { table: "BotSettings", column: "sheetsExportToken", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "sheetsExportToken" TEXT NOT NULL DEFAULT ''` },
   // Ловец: своя Google Таблица заявок
   { table: "BotSettings", column: "googleEmail", ddl: `ALTER TABLE "BotSettings" ADD COLUMN "googleEmail" TEXT NOT NULL DEFAULT ''` },
@@ -337,6 +353,66 @@ const TABLES: Array<{ table: string; ddl: string[] }> = [
     "updatedBy" TEXT NOT NULL DEFAULT '',
     "updatedAt" DATETIME NOT NULL
 )`] },
+  // Турнир: отдельный бот с модулем «Турнир», заявки и оплата взносов
+  { table: "Tournament", ddl: [`CREATE TABLE IF NOT EXISTS "Tournament" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "title" TEXT NOT NULL,
+    "date" DATETIME NOT NULL,
+    "place" TEXT NOT NULL DEFAULT '',
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "poster" TEXT,
+    "welcomeText" TEXT NOT NULL DEFAULT '',
+    "notEntrepreneurText" TEXT NOT NULL DEFAULT '',
+    "categoryBText" TEXT NOT NULL DEFAULT '',
+    "racketText" TEXT NOT NULL DEFAULT '',
+    "kidsText" TEXT NOT NULL DEFAULT '',
+    "doneText" TEXT NOT NULL DEFAULT '',
+    "paymentText" TEXT NOT NULL DEFAULT '',
+    "paidText" TEXT NOT NULL DEFAULT '',
+    "chatUrl" TEXT NOT NULL DEFAULT '',
+    "channelUrl" TEXT NOT NULL DEFAULT '',
+    "feeResident" INTEGER NOT NULL DEFAULT 2500,
+    "feeGuest" INTEGER NOT NULL DEFAULT 4000,
+    "qrResident" TEXT,
+    "qrGuest" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+)`] },
+  { table: "TournamentEntry", ddl: [`CREATE TABLE IF NOT EXISTS "TournamentEntry" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "tournamentId" TEXT NOT NULL,
+    "botId" TEXT NOT NULL,
+    "telegramId" TEXT NOT NULL,
+    "username" TEXT,
+    "tgName" TEXT NOT NULL DEFAULT '',
+    "fullName" TEXT NOT NULL DEFAULT '',
+    "phone" TEXT,
+    "phoneDigits" TEXT,
+    "entrepreneur" BOOLEAN,
+    "category" TEXT,
+    "categoryAgreed" BOOLEAN,
+    "partner" TEXT,
+    "partnerInfo" TEXT NOT NULL DEFAULT '',
+    "racket" BOOLEAN,
+    "kids" BOOLEAN,
+    "step" TEXT NOT NULL DEFAULT 'name',
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "statusReason" TEXT NOT NULL DEFAULT '',
+    "residentId" TEXT,
+    "fee" INTEGER,
+    "receiptFileId" TEXT,
+    "receiptFile" TEXT,
+    "receiptType" TEXT,
+    "receiptAt" DATETIME,
+    "submittedAt" DATETIME,
+    "paidAt" DATETIME,
+    "note" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "TournamentEntry_tournamentId_fkey" FOREIGN KEY ("tournamentId") REFERENCES "Tournament" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+)`,
+    `CREATE INDEX IF NOT EXISTS "TournamentEntry_status_idx" ON "TournamentEntry"("status")`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "TournamentEntry_tournamentId_telegramId_key" ON "TournamentEntry"("tournamentId", "telegramId")`] },
 ];
 
 let done: Promise<void> | null = null;

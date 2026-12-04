@@ -117,6 +117,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       isThisWeek: body.isThisWeek,
       isThisMonth: body.isThisMonth,
       showInBot: body.showInBot,
+      isOpen: typeof body.isOpen === "boolean" ? body.isOpen : undefined,
       isActive: body.isActive,
       walkIns,
       ...statusData,

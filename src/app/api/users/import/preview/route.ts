@@ -21,16 +21,25 @@ export async function POST(req: NextRequest) {
   const file = form.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "Файл не найден" }, { status: 400 });
 
+  // Лист можно выбрать: в рабочей книге нужные анкеты лежат не первым листом,
+  // и угадывать за менеджера, какой из шести ему нужен, неправильно
+  const sheet = String(form.get("sheet") ?? "").trim() || undefined;
+
   let parsed;
   try {
-    parsed = parseWorkbook(await file.arrayBuffer());
+    parsed = parseWorkbook(await file.arrayBuffer(), sheet);
   } catch (e) {
     return NextResponse.json({ error: `Не удалось прочитать файл: ${(e as Error).message}` }, { status: 400 });
   }
 
   if (parsed.people.length === 0) {
     return NextResponse.json(
-      { error: `Не нашли ни одной строки с человеком. Листы в файле: ${parsed.sheetsSeen.join(", ")}` },
+      {
+        error: parsed.sheetUsed
+          ? `На листе «${parsed.sheetUsed}» не нашли ни одной строки с человеком. Выберите другой лист.`
+          : `Лист не найден. В файле: ${parsed.sheetsSeen.join(", ")}`,
+        sheetsSeen: parsed.sheetsSeen,
+      },
       { status: 400 }
     );
   }

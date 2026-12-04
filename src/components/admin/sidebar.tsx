@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Route, SquareKanban, UsersRound, BarChart3,
   LayoutDashboard, Users, Calendar, BookOpen,
-  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug, Search, Smartphone } from "lucide-react";
+  MessageSquare, Image, LogOut, Sparkles, ClipboardList, ChevronLeft, ChevronRight, ChevronDown, Bell, ShieldCheck, Hash, Settings, Menu, X, Wallet, Coffee, ListChecks, Plug, Search, Smartphone, Trophy } from "lucide-react";
 import { openSearch, searchShortcut, openAppShare } from "@/components/admin/search-events";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
@@ -39,6 +39,7 @@ const nav = [
   { href: "/users",       label: "Резиденты",       icon: Users },
   { href: "/club-groups", label: "Группы",          icon: UsersRound },
   { href: "/events",      label: "Мероприятия",     icon: Calendar },
+  { href: "/tournaments", label: "Турниры",         icon: Trophy },
   { href: "/mastermind",  label: "Мастермайнд",     icon: UsersRound },
   { href: "/coffee",      label: "Квантум Кофе",    icon: Coffee },
   { href: "/broadcasts",  label: "Рассылки",        icon: Bell },

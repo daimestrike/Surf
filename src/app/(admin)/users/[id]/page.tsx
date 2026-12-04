@@ -32,6 +32,7 @@ import {
   membershipState, membershipLabel, formatUntil, toUntilInput, months as monthsWord,
 } from "@/lib/membership";
 import { notify, ask } from "@/components/ui/feedback";
+import { ResidentInterests } from "@/components/admin/people-interests";
 import { formatBirthday, daysUntilBirthday, turningAge, whenText, yearsText } from "@/lib/birthday";
 
 /**
@@ -530,6 +531,8 @@ export default function UserCardPage({ params }: { params: Promise<{ id: string 
 
       </>}
 
+      {/* Мероприятия: на что ходит, как часто без записи и с неявками; без раздела «Мероприятия» блока нет */}
+      {tab === "history" && <ResidentInterests userId={card.id} />}
       {tab === "history" && (
         <div className="grid lg:grid-cols-2 gap-4 items-start">
         {/* ── Лента событий ── */}

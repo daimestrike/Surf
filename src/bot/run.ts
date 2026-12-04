@@ -4,6 +4,8 @@ import http from "http";
 import { runScheduledBroadcasts, recoverStuckBroadcasts } from "@/lib/broadcast-engine";
 import { buildMembershipDigestWithActions } from "@/lib/membership-digest";
 import { renewalKeyboard } from "./renewals";
+import { attendanceKeyboard } from "./attendance";
+import { buildAttendanceAsks } from "@/lib/attendance-reminder";
 import {
   finishOnboarding, sendResidentTasks, sendTaskDigest, sendPaymentReminders,
   sendGroupMeetingReminders, sendMeetingReminders, sendEventReminders,
@@ -17,6 +19,7 @@ import { getManagerChatIds, recordNotifyResult, explainTelegramError } from "@/l
 import { prisma } from "@/lib/prisma";
 import { ensureSchema } from "@/lib/schema-guard";
 import { syncCatcherSheet } from "@/lib/catcher-sheet";
+import { syncLeadsToCrm } from "@/lib/crm/service";
 import { makeInviteCode } from "@/lib/invite";
 import { loadBotConfigs, register, all, get, primary, settingsFingerprint, type RunningBot } from "./registry";
 
@@ -370,12 +373,33 @@ function startScheduler() {
       try {
         const club = primary();
         if (!club) return;
+        // Сводку можно выключить в «Воронка → Настройки»; по умолчанию не шлём
+        const settings = await prisma.botSettings.findUnique({ where: { id: "singleton" }, select: { membershipDigest: true } });
+        if (!settings?.membershipDigest) return;
         const digest = await buildMembershipDigestWithActions();
         if (!digest) return; // продлевать некого — не будим менеджера пустой сводкой
         // Под сводкой — «🔔 напомнить» и «✅ продлено» по каждому, кого реально продлевают
         await notifyManager(club.bot, club.cfg, digest.text, undefined, renewalKeyboard(digest.actions));
       } catch (e) {
         console.error("Membership digest error:", (e as Error).message);
+      }
+    },
+    { timezone: "Europe/Moscow" }
+  );
+
+  // «Кто пришёл?» — утром после мероприятия менеджеру клубного бота: участники
+  // без отметки с кнопками «был / не пришёл». Участникам ничего не уходит
+  cron.schedule(
+    "30 10 * * *",
+    async () => {
+      try {
+        const club = primary();
+        if (!club) return;
+        for (const ask of await buildAttendanceAsks()) {
+          await notifyManager(club.bot, club.cfg, ask.text, undefined, attendanceKeyboard(ask));
+        }
+      } catch (e) {
+        console.error("Attendance reminder error:", (e as Error).message);
       }
     },
     { timezone: "Europe/Moscow" }
@@ -397,6 +421,8 @@ function startScheduler() {
   cron.schedule("0 9 * * *", job("внедрение завершено", finishOnboarding), { timezone: "Europe/Moscow" });
   // Google Таблица ловца: этап и ответственный меняются в воронке — подтягиваем.
   // Без подключённого Google ничего не делает
+  // Новые заявки — сделками в amoCRM; изменилась анкета — обновляем сделку. Без amoCRM ничего не делает
+  cron.schedule("* * * * *", job("заявки в amoCRM", async () => { const r = await syncLeadsToCrm(); return r.created + r.updated; }), { timezone: "Europe/Moscow" });
   cron.schedule("*/5 * * * *", job("таблица ловца", async () => { const r = await syncCatcherSheet(); return r.added + r.updated; }), { timezone: "Europe/Moscow" });
   cron.schedule("5 9 * * *", job("дайджест задач", sendTaskDigest), { timezone: "Europe/Moscow" });
   // Напоминания резидентам об оплате — вместе со сводкой менеджеру, если включены

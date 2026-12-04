@@ -125,6 +125,15 @@ test("доступ к мероприятиям позволяет выбрать
   assert.equal("money" in reportData, false);
   assert.equal("funnel" in reportData, false);
   assert.deepEqual(reportData.people.byAction.map((a: { key: string }) => a.key), ["eventRegistration", "eventAttendance"]);
+  // Свой период «с … по …», как в общей аналитике
+  const ranged = request("/api/events/analytics?from=2025-01-01&to=2025-03-31", assistantToken);
+  const rangedResponse = await invoke(ranged, () => eventAnalytics.GET(ranged));
+  assert.equal(rangedResponse.status, 200);
+  const rangedData = await rangedResponse.json();
+  assert.deepEqual(rangedData.range, { from: "2025-01-01", to: "2025-03-31", custom: true });
+  assert.deepEqual(rangedData.byMonth.map((m: { key: string }) => m.key), ["2025-01", "2025-02", "2025-03"]);
+  const backwards = request("/api/events/analytics?from=2025-03-01&to=2025-01-01", assistantToken);
+  assert.equal((await invoke(backwards, () => eventAnalytics.GET(backwards))).status, 400);
   assert.equal((await invoke(req, () => analytics.GET(req))).status, 403);
 
 });

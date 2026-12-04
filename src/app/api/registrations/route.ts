@@ -36,8 +36,13 @@ export async function POST(req: NextRequest) {
   const userIds: string[] = Array.isArray(body.userIds)
     ? [...new Set<string>(body.userIds.map((v: unknown) => String(v)))]
     : [];
-  const status: Status = STATUSES.includes(body.status) ? body.status : "paid";
-  const notify = body.notify !== false;
+  // Пришёл без записи: вносят после начала — сразу «был», мест не занимает,
+  // уведомление «вы записаны» человеку ни к чему
+  const walkIn = body.walkIn === true;
+  const status: Status = walkIn ? "paid" : STATUSES.includes(body.status) ? body.status : "paid";
+  const notify = !walkIn && body.notify !== false;
+  // Менеджер осознанно записывает сверх лимита мест
+  const overLimit = body.overLimit === true;
 
   if (!eventId) return NextResponse.json({ error: "Не указано мероприятие" }, { status: 400 });
   if (userIds.length === 0) return NextResponse.json({ error: "Не выбрано ни одного резидента" }, { status: 400 });
@@ -61,6 +66,13 @@ export async function POST(req: NextRequest) {
           return false;
         }
         const reg = byUser.get(u.id);
+        if (walkIn) {
+          if (reg?.status === "paid" && reg.attended === true) {
+            skipped.push({ name: name(u), reason: reg.walkIn ? "уже среди пришедших без записи" : "записывался и уже отмечен «был»" });
+            return false;
+          }
+          return true;
+        }
         if (reg && reg.status === status) {
           skipped.push({ name: name(u), reason: status === "paid" ? "уже в списке участников" : "уже ждёт подтверждения" });
           return false;
@@ -68,9 +80,9 @@ export async function POST(req: NextRequest) {
         return true;
       });
 
-      if (status === "paid") {
+      if (status === "paid" && !walkIn) {
         const adding = willChange.filter(u => byUser.get(u.id)?.status !== "paid").length;
-        await ensureEventSeats(tx, event, adding);
+        await ensureEventSeats(tx, event, adding, overLimit);
       }
 
       const added: string[] = [];
@@ -78,6 +90,18 @@ export async function POST(req: NextRequest) {
 
       for (const user of willChange) {
         const reg = byUser.get(user.id);
+        if (walkIn) {
+          // Записывался (даже если не подтвердили или отклонили) — это не «без записи»:
+          // просто отмечаем, что пришёл. Иначе — новая запись с пометкой walkIn
+          if (reg) {
+            await tx.eventRegistration.update({ where: { id: reg.id }, data: { status: "paid", attended: true } });
+            updated.push(`${name(user)} — записывался, отмечен «был»`);
+          } else {
+            await tx.eventRegistration.create({ data: { userId: user.id, eventId, status: "paid", attended: true, walkIn: true } });
+            added.push(name(user));
+          }
+          continue;
+        }
         if (reg) {
           // Заявка уже была — например, человек нажал в боте и ждал подтверждения.
           // Второй записи быть не может: пара «резидент + мероприятие» уникальна
@@ -93,7 +117,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     if (!(error instanceof RegistrationError)) throw error;
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
   }
   const { event, willChange, skipped, added, updated } = result;
 

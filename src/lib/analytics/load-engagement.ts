@@ -6,8 +6,8 @@ export async function loadEngagement(from: Date, to: Date, monthKeys: string[], 
   const [users, leads, registrations, guests, mastermind, messages, answers, coffee, membership, paidStages, contacts] = await Promise.all([
     prisma.user.findMany({ select: { id: true, telegramId: true, phoneDigits: true, isStaff: true, isDuplicate: true, stage: true, status: true, paidUntil: true, createdAt: true } }),
     prisma.lead.findMany({ select: { id: true, userId: true, telegramId: true, phoneDigits: true, createdAt: true, status: true } }),
-    prisma.eventRegistration.findMany({ where: { status: { in: ["paid", "pending"] }, OR: [{ createdAt: period }, { event: { date: period } }] }, select: { id: true, userId: true, status: true, attended: true, createdAt: true, event: { select: { date: true } } } }),
-    prisma.eventGuest.findMany({ where: { createdAt: { lte: to } }, select: { id: true, phoneDigits: true, createdAt: true, status: true, attended: true, event: { select: { date: true } } } }),
+    prisma.eventRegistration.findMany({ where: { status: { in: ["paid", "pending"] }, OR: [{ createdAt: period }, { event: { date: period } }] }, select: { id: true, userId: true, status: true, attended: true, walkIn: true, createdAt: true, event: { select: { date: true } } } }),
+    prisma.eventGuest.findMany({ where: { createdAt: { lte: to } }, select: { id: true, phoneDigits: true, createdAt: true, status: true, attended: true, walkIn: true, event: { select: { date: true } } } }),
     scope === "all" ? prisma.mastermindRegistration.findMany({ where: { cancelled: false, OR: [{ createdAt: period }, { meeting: { date: period } }] }, select: { id: true, userId: true, attended: true, createdAt: true, meeting: { select: { date: true } } } }) : Promise.resolve([]),
     scope === "all" ? prisma.dialogMessage.findMany({ where: { createdAt: period, fromBot: false, fromAdmin: false }, select: { id: true, createdAt: true, dialog: { select: { userId: true } } } }) : Promise.resolve([]),
     scope === "all" ? prisma.surveyAnswer.findMany({ where: { createdAt: period }, select: { id: true, createdAt: true, response: { select: { userId: true, telegramId: true } } } }) : Promise.resolve([]),
@@ -18,15 +18,17 @@ export async function loadEngagement(from: Date, to: Date, monthKeys: string[], 
   ]);
   const activities: Activity[] = [];
   let confirmedSeats = 0, unmarked = 0;
+  // Пришёл без записи — посещение есть, а записи не было: «записью» не считаем,
+  // и в подтверждённые места (основу полноты отметок) он не идёт
   for (const r of registrations) {
-    activities.push({ kind: "eventRegistration", ref: r.id, at: r.createdAt, userId: r.userId });
-    if (r.status === "paid" && r.event.date >= from && r.event.date <= to) { confirmedSeats++; if (r.attended === null) unmarked++; }
+    if (!r.walkIn) activities.push({ kind: "eventRegistration", ref: r.id, at: r.createdAt, userId: r.userId });
+    if (!r.walkIn && r.status === "paid" && r.event.date >= from && r.event.date <= to) { confirmedSeats++; if (r.attended === null) unmarked++; }
     if (r.status === "paid" && r.attended === true) activities.push({ kind: "eventAttendance", ref: r.id, at: r.event.date, userId: r.userId });
   }
   for (const g of guests) {
     if (!["pending", "paid"].includes(g.status)) continue;
-    activities.push({ kind: "eventRegistration", ref: g.id, at: g.createdAt, guestId: g.id });
-    if (g.status === "paid" && g.event.date >= from && g.event.date <= to) { confirmedSeats++; if (g.attended === null) unmarked++; }
+    if (!g.walkIn) activities.push({ kind: "eventRegistration", ref: g.id, at: g.createdAt, guestId: g.id });
+    if (!g.walkIn && g.status === "paid" && g.event.date >= from && g.event.date <= to) { confirmedSeats++; if (g.attended === null) unmarked++; }
     if (g.status === "paid" && g.attended === true) activities.push({ kind: "eventAttendance", ref: g.id, at: g.event.date, guestId: g.id });
   }
   for (const r of mastermind) {

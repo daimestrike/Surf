@@ -17,7 +17,7 @@ interface MenuItem {
   enabled: boolean;
 }
 
-type ModuleKey = "club" | "sales" | "catcher";
+type ModuleKey = "club" | "sales" | "catcher" | "tournament";
 
 interface BotItem {
   id: string;
@@ -44,12 +44,14 @@ const MODULE_LABEL: Record<ModuleKey, string> = {
   club: "Клуб",
   sales: "Продажи",
   catcher: "Ловец заявок",
+  tournament: "Турнир",
 };
 
 const MODULE_HINT: Record<ModuleKey, string> = {
   club: "Мероприятия, база знаний, Квантум Кофе, фотоальбомы, диалог с менеджером. Отвечает только резидентам из базы.",
   sales: "Тарифы, заявки и чеки от людей вне клуба. Оплативший становится резидентом и получает ссылку в клубного бота.",
   catcher: "Сидит в чатах и группах и молча ловит заявки: интерес к клубу (распознаёт ИИ), обращения к боту, запросы на вступление в группу. Заявки — в Воронку → «Новые», менеджеру — уведомление. В группы не пишет.",
+  tournament: "Регистрация на турнир (падел и т.п.): анкета, реквизиты по кнопке организатора, чеки и подтверждение оплаты. Тексты, взносы и QR — в разделе «Турниры». Ставьте отдельному боту, без других модулей.",
 };
 
 const MENU_HINT: Record<string, string> = {
@@ -530,7 +532,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-medium text-[#636366] block">Что бот будет уметь</label>
-                  {(["club", "sales", "catcher"] as ModuleKey[]).map(m => (
+                  {(["club", "sales", "catcher", "tournament"] as ModuleKey[]).map(m => (
                     <label key={m} className="flex items-start gap-2 cursor-pointer py-1">
                       <input
                         type="checkbox"
@@ -616,7 +618,7 @@ export default function SettingsPage() {
           {active === "main" && (
             <>
               <Section icon={Boxes} title="Что умеет бот">
-                {(["club", "sales", "catcher"] as ModuleKey[]).map(m => (
+                {(["club", "sales", "catcher", "tournament"] as ModuleKey[]).map(m => (
                   <label key={m} className="flex items-start gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"

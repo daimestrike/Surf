@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
       isThisWeek: body.isThisWeek || false,
       isThisMonth: body.isThisMonth || false,
       showInBot: body.showInBot ?? true,
+      isOpen: body.isOpen === true,
     },
     include: { category: true },
   });

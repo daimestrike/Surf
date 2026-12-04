@@ -41,11 +41,12 @@ export interface Plan {
 }
 
 /** Поля, которые импорт может дописать в карточку */
-const FIELDS = ["lastName", "phone", "username", "telegramId", "bizField", "about", "internalNote", "mmGroup"] as const;
+const FIELDS = ["lastName", "phone", "username", "telegramId", "bizField", "bizDescription", "about", "internalNote", "mmGroup"] as const;
 
 const LABELS: Record<string, string> = {
   lastName: "фамилия", phone: "телефон", username: "ник", telegramId: "Telegram ID",
-  bizField: "направление", about: "описание", internalNote: "заметка", mmGroup: "группа ММ",
+  bizField: "направление", bizDescription: "описание бизнеса", about: "описание",
+  internalNote: "заметка", mmGroup: "группа ММ",
 };
 
 export function buildPlan(people: ParsedPerson[], existing: ExistingUser[]): Plan {

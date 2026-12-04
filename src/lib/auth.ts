@@ -105,6 +105,14 @@ export async function hasSectionAccess(session: { id: string; role: string } | n
   return !!admin && sectionsFor(admin).includes(section);
 }
 
+/** Доступ, если открыт хотя бы один из разделов — для общего, вроде загрузки картинок */
+export async function denyUnlessAnySection(...sections: SectionKey[]): Promise<NextResponse | null> {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!sections.some(s => session.sections.includes(s))) return NextResponse.json({ error: "Доступ к разделу закрыт супер-администратором" }, { status: 403 });
+  return null;
+}
+
 export async function denyUnlessSection(section: SectionKey): Promise<NextResponse | null> {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

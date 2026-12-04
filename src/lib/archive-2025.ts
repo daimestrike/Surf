@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 import { nameKey, splitName } from "./import-parse";
 
 /**
- * Перенос мероприятий 2025 года из таблицы «Календарь мероприятий Q».
+ * Перенос мероприятий 2025 и 2026 годов из таблицы «Календарь мероприятий Q».
  *
  * Аналитика считается по живым данным — мероприятиям и отметкам «пришёл», а
  * до осени 2026 их в системе почти нет: всё велось в таблице. Здесь таблица
@@ -15,6 +15,13 @@ import { nameKey, splitName } from "./import-parse";
  *  - «Меро QB (копия) (копия)» — июнь;
  *  - «СтарыйКалендарь» — сетка по дням, июль–декабрь: только даты и названия.
  *
+ * За 2026 год:
+ *  - «Записи QC» — открытые мероприятия, январь–апрель;
+ *  - «Записи QB» — колонки после «ЯНВАРЬ», по месяцам; дата и время — во
+ *    второй строке («10.02 - 12:00») или в названии («Экскурсия 23.01»);
+ *  - «Посещения» — отметки «пришёл» у резидентов, февраль–июль. Это уже не
+ *    запись, а приход: где колонка заполнена, она главнее списка.
+ *
  * Списки — это записи, а не отметки о приходе: отдельной отметки в таблице
  * нет. Поэтому всё с «?», «не точно», «отмена» считаем сомнительным и по
  * умолчанию не переносим. Деньги не переносим вовсе — так решили.
@@ -23,7 +30,10 @@ import { nameKey, splitName } from "./import-parse";
  * (scripts/archive-2025.ts preview), его правят руками, потом apply.
  */
 
-export type ArchiveSource = "QC" | "QB" | "QB-июнь" | "Календарь";
+export type ArchiveSource = "QC" | "QB" | "QB-июнь" | "Календарь" | "Посещения";
+export const ARCHIVE_YEARS = [2025, 2026] as const;
+export type ArchiveYear = typeof ARCHIVE_YEARS[number];
+export const isArchiveYear = (y: unknown): y is ArchiveYear => ARCHIVE_YEARS.includes(Number(y) as ArchiveYear);
 
 export interface ArchivePerson {
   /** Как записано в ячейке */
@@ -37,6 +47,8 @@ export interface ArchivePerson {
   /** Что убрали из ячейки и стоит знать: «оплачено», «+1», «от Максима» */
   note: string;
   cell: string;
+  /** Отмечен «пришёл» на листе «Посещения» */
+  attended?: boolean;
 }
 
 export interface ArchiveCandidate {
@@ -51,13 +63,16 @@ export interface ArchiveCandidate {
   people: ArchivePerson[];
   /** Что стоит проверить: «дата взята из календаря» */
   notes: string[];
+  /** Колонка без даты: в какие дни искать такое же мероприятие (месяц листа) */
+  span?: [string, string];
+  /** Почему по умолчанию не переносим: «в таблице: отмена» */
+  off?: string;
 }
 
 export interface ArchiveSkip { cell: string; text: string; why: string }
 
 export interface ArchiveParse { candidates: ArchiveCandidate[]; skipped: ArchiveSkip[] }
 
-const YEAR = 2025;
 const pad = (n: number) => String(n).padStart(2, "0");
 /**
  * Граница слова для кириллицы: \b в JavaScript понимает только латиницу, и
@@ -99,7 +114,7 @@ const MONTHS: Array<[RegExp, number]> = [
 const monthOf = (word: string) => MONTHS.find(([re]) => re.test(word.toLowerCase()))?.[1] ?? null;
 
 /** Дата из названия: «2 АВГ САНТОРИНИ», «29 окт Онлайн…», «6.11 УПРАВЛЕНЧЕСКИ…» */
-export function dateInTitle(title: string, year = YEAR): { date: string; rest: string } | null {
+export function dateInTitle(title: string, year: number = 2025): { date: string; rest: string } | null {
   const t = flat(title);
   let m = /^(\d{1,2})\s+([А-Яа-яЁё]{3,})\.?\s*(.*)$/.exec(t);
   if (m) {
@@ -108,7 +123,20 @@ export function dateInTitle(title: string, year = YEAR): { date: string; rest: s
   }
   m = /^(\d{1,2})\.(\d{1,2})\.?\s+(.*)$/.exec(t);
   if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return { date: iso(year, Number(m[2]), Number(m[1])), rest: m[3] };
+  // В конце: «Экскурсия 23.01», «IT безопасность⏎27.01»
+  m = /^(.*?)\s*(\d{1,2})\.(\d{1,2})\.?$/.exec(t);
+  if (m && m[1] && Number(m[3]) >= 1 && Number(m[3]) <= 12) return { date: iso(year, Number(m[3]), Number(m[2])), rest: m[1] };
   return null;
+}
+
+/** Вторая строка «Записей QB» 2026 года: «10.02 - 12:00», «25.06 - ?» или число Excel */
+export function dateRow(text: string, year: number): { date: string; time: string | null } | null {
+  const t = flat(text);
+  const serial = usDate(t);
+  if (serial) return serial.startsWith(`${year}-`) ? { date: serial, time: null } : null;
+  const m = /^(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?(?:\s*[-–]\s*(\d{1,2})[:.](\d{2}))?/.exec(t);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[1]) < 1 || Number(m[1]) > 31) return null;
+  return { date: iso(year, Number(m[2]), Number(m[1])), time: m[3] ? `${pad(Number(m[3]))}:${m[4]}` : null };
 }
 
 /** Время из текста: «(13:00-18:00)», «10:00» */
@@ -212,12 +240,12 @@ function collect(grid: Grid, sheet: string, col: number, fromRow: number, source
 }
 
 /** «Записи QC»: строка 1 — дата, строка 2 — название, списки — с 46-й строки */
-function parseQC(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
+function parseQC(grid: Grid, skipped: ArchiveSkip[], year: number): ArchiveCandidate[] {
   const sheet = "Записи QC";
   const out: ArchiveCandidate[] = [];
   for (let c = 1; c < (grid[0]?.length ?? 0); c++) {
     const date = usDate(grid[0][c]);
-    if (!date || !date.startsWith(`${YEAR}-`)) continue;
+    if (!date || !date.startsWith(`${year}-`)) continue;
     const title = flat(grid[1][c]);
     if (!title) { skipped.push({ cell: ref(sheet, 0, c), text: grid[0][c], why: "дата без названия — похоже на колонку сумм соседнего мероприятия" }); continue; }
     out.push({ date, time: null, titles: [title], sources: ["QC"], refs: [ref(sheet, 0, c)], people: collect(grid, sheet, c, 45, "QC", skipped), notes: [] });
@@ -226,7 +254,8 @@ function parseQC(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
 }
 
 /** «Записи QB»: 2025 — колонки до «ЯНВАРЬ»; дата — в названии */
-function parseQB(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
+function parseQB(grid: Grid, skipped: ArchiveSkip[], year: number): ArchiveCandidate[] {
+  if (year === 2026) return parseQB2026(grid, skipped);
   const sheet = "Записи QB";
   const out: ArchiveCandidate[] = [];
   const end = grid[0].findIndex(v => /^январь/i.test(v.trim()));
@@ -240,15 +269,82 @@ function parseQB(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
   return out;
 }
 
+const monthSpan = (year: number, month: number): [string, string] =>
+  [iso(year, month, 1), iso(year, month, new Date(Date.UTC(year, month, 0)).getUTCDate())];
+const monthMarker = (text: string) => { const i = MONTH_NAMES.indexOf(flat(text).toLowerCase()); return i >= 0 ? i + 1 : 0; };
+
+/**
+ * «Записи QB» 2026: после «ЯНВАРЬ» — блоки по месяцам («ФЕВРАЛЬ», «МАРТ»…).
+ * У мероприятия три колонки: номер, люди (с названием в шапке), сумма.
+ * Строка 2 — дата и время, списки — с 3-й строки
+ */
+function parseQB2026(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
+  const sheet = "Записи QB", year = 2026;
+  const out: ArchiveCandidate[] = [];
+  const start = grid[0].findIndex(v => /^январь/i.test(v.trim()));
+  if (start < 0) return out;
+  let month = 0;
+  for (let c = start; c < grid[0].length; c++) {
+    const head = flat(grid[0][c]);
+    const marker = monthMarker(head);
+    if (marker) {
+      // Следующий «ЯНВАРЬ» — это уже 2027 год
+      if (marker < month) break;
+      month = marker;
+      continue;
+    }
+    if (!head || /^\d+$/.test(head) || !month) continue;
+    const row = flat(grid[1]?.[c] ?? "");
+    const fromRow = dateRow(row, year);
+    const fromTitle = dateInTitle(grid[0][c].replace(/\n/g, " "), year);
+    const date = fromRow?.date ?? fromTitle?.date ?? null;
+    const title = flat((fromTitle?.rest || head).replace(/\bQB\s+и\s+QW\b/gi, " ")) || head;
+    const notes: string[] = [];
+    if (date && Number(date.slice(5, 7)) !== month) notes.push(`дата ${date.slice(8)}.${date.slice(5, 7)} — в блоке «${MONTH_NAMES[month - 1]}»`);
+    out.push({
+      date, time: fromRow?.time ?? null, titles: [title], sources: ["QB"], refs: [ref(sheet, 0, c)],
+      people: collect(grid, sheet, c, 2, "QB", skipped), notes, span: monthSpan(year, month),
+      off: /отмен/i.test(row) ? "в таблице: отмена" : undefined,
+    });
+  }
+  return out;
+}
+
+/**
+ * «Посещения»: строка 2 — названия по месяцам, ниже — резиденты и галочки
+ * «пришёл». Дат нет: колонку приклеиваем к мероприятию того же месяца с
+ * похожим названием. Пустую колонку (ни одной галочки) не берём — её не заполняли
+ */
+function parseVisits(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
+  const sheet = "Посещения", year = 2026;
+  const out: ArchiveCandidate[] = [];
+  let month = 0;
+  for (let c = 1; c < (grid[1]?.length ?? 0); c++) {
+    const head = flat(grid[1][c]);
+    const marker = monthMarker(head);
+    if (marker) { month = marker; continue; }
+    if (!head || !month) continue;
+    const people: ArchivePerson[] = [];
+    for (let r = 2; r < grid.length; r++) {
+      if (!/^true$/i.test(grid[r][c].trim())) continue;
+      const name = flat(grid[r][0]);
+      if (name) people.push({ raw: name, name, companion: false, doubtful: "", note: "отмечен в «Посещениях»", cell: ref(sheet, r, c), attended: true });
+    }
+    if (!people.length) { skipped.push({ cell: ref(sheet, 1, c), text: head, why: "в «Посещениях» ни одной отметки — колонку не заполняли" }); continue; }
+    out.push({ date: null, time: null, titles: [head], sources: ["Посещения"], refs: [ref(sheet, 1, c)], people, notes: [], span: monthSpan(year, month) });
+  }
+  return out;
+}
+
 /** «Меро QB (копия) (копия)»: июнь, строка 1 — дата (не у всех), 2 — название */
-function parseQBJune(grid: Grid, skipped: ArchiveSkip[]): ArchiveCandidate[] {
+function parseQBJune(grid: Grid, skipped: ArchiveSkip[], year = 2025): ArchiveCandidate[] {
   const sheet = "Меро QB (копия) (копия)";
   const out: ArchiveCandidate[] = [];
   for (let c = 0; c < (grid[0]?.length ?? 0); c++) {
     const title = flat(grid[1]?.[c] ?? "");
     if (!title) continue;
     const date = usDate(grid[0][c]);
-    out.push({ date: date?.startsWith(`${YEAR}-`) ? date : null, time: null, titles: [title], sources: ["QB-июнь"], refs: [ref(sheet, 1, c)], people: collect(grid, sheet, c, 2, "QB-июнь", skipped), notes: [] });
+    out.push({ date: date?.startsWith(`${year}-`) ? date : null, time: null, titles: [title], sources: ["QB-июнь"], refs: [ref(sheet, 1, c)], people: collect(grid, sheet, c, 2, "QB-июнь", skipped), notes: [] });
   }
   return out;
 }
@@ -260,7 +356,7 @@ const MONTH_NAMES = ["январь", "февраль", "март", "апрель
  * подписи — июль 2025 (1 июля — вторник, как в таблице). В первой и последней
  * неделе есть дни соседних месяцев — их берём только в своём блоке
  */
-function parseCalendar(grid: Grid): ArchiveCandidate[] {
+function parseCalendar(grid: Grid, YEAR = 2025): ArchiveCandidate[] {
   const sheet = "СтарыйКалендарь";
   const out: ArchiveCandidate[] = [];
   let year = YEAR, month = 7;
@@ -295,7 +391,7 @@ function parseCalendar(grid: Grid): ArchiveCandidate[] {
 
 // ─── Сведение ────────────────────────────────────────────────────────────────
 
-const GENERIC = new Set(["бизне", "встре", "онлай", "вебин", "мероп", "квант", "quant", "встреч", "тема", "резид", "клуба", "клуб"]);
+const GENERIC = new Set(["бизне", "встре", "онлай", "вебин", "мероп", "квант", "quant", "black", "встреч", "тема", "резид", "клуба", "клуб"]);
 /** Сокращения в таблице и полные слова в панели: «ДР КВАНТУМ» — «День рождения клуба» */
 const SYNONYM: Record<string, string> = { "др": "рожде", "нг": "новог", "мм": "масте", "бз": "завтр", "бэ": "экску" };
 /** Основы слов названия для сравнения: «Бизнес-завтрак с Катей Омар» → завтр, катей, омар */
@@ -304,7 +400,7 @@ export function titleStems(title: string): Set<string> {
     .filter(w => w.length >= 4 || ["бз", "бэ", "мм", "нг", "кс", "др"].includes(w))
     .map(w => SYNONYM[w] ?? w.slice(0, 5)).filter(w => !GENERIC.has(w)));
 }
-const GENERIC4 = new Set(["бизн", "встр", "онла", "веби", "меро", "кван", "quan", "клуб", "рези", "тема", "мастер", "масте"]);
+const GENERIC4 = new Set(["бизн", "встр", "онла", "веби", "меро", "кван", "quan", "blac", "клуб", "рези", "тема", "мастер", "масте"]);
 const shortStems = (title: string) => new Set([...titleStems(title)].map(w => w.slice(0, 4)).filter(w => w.length === 4 && !GENERIC4.has(w)));
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter(x => b.has(x)).length;
 
@@ -337,37 +433,92 @@ const SPAN: Partial<Record<ArchiveSource, [string, string]>> = { "QB": ["2025-08
  * в календаре, если за месяцы листа нашлось ровно одно с похожим названием.
  * Иначе остаётся без даты: её впишут в предпросмотре руками
  */
+const absorb = (twin: ArchiveCandidate, c: ArchiveCandidate, note: string) => {
+  for (const t of c.titles) if (!twin.titles.includes(t)) twin.titles.push(t);
+  for (const s of c.sources) if (!twin.sources.includes(s)) twin.sources.push(s);
+  twin.refs.push(...c.refs);
+  twin.people.push(...c.people);
+  twin.notes.push(note);
+};
+const undatedNote = (twins: ArchiveCandidate[]) =>
+  twins.length ? `в таблице нет даты; похожие: ${twins.map(t => `${t.date} ${t.titles[0]}`).join("; ")}` : "в таблице нет даты — впишите, иначе не переносится";
+
 export function attachUndated(list: ArchiveCandidate[]): ArchiveCandidate[] {
   const out = list.filter(c => c.date);
-  for (const c of list.filter(x => !x.date)) {
-    const span = SPAN[c.sources[0]];
+  for (const c of list.filter(x => !x.date && x.sources[0] !== "Посещения")) {
+    const span = c.span ?? SPAN[c.sources[0]];
     const stems = titleStems(c.titles.join(" "));
     const twins = span ? out.filter(o => o.date! >= span[0] && o.date! <= span[1] && overlap(titleStems(o.titles.join(" ")), stems) > 0) : [];
-    if (twins.length !== 1) {
-      out.push({ ...c, notes: [...c.notes, twins.length ? `в таблице нет даты; похожие: ${twins.map(t => `${t.date} ${t.titles[0]}`).join("; ")}` : "в таблице нет даты — впишите, иначе не переносится"] });
-      continue;
-    }
-    const twin = twins[0];
-    for (const t of c.titles) if (!twin.titles.includes(t)) twin.titles.push(t);
-    for (const s of c.sources) if (!twin.sources.includes(s)) twin.sources.push(s);
-    twin.refs.push(...c.refs);
-    twin.people.push(...c.people);
-    twin.notes.push(`список «${c.titles[0]}» был без даты — дата взята отсюда`);
+    if (twins.length !== 1) { out.push({ ...c, notes: [...c.notes, undatedNote(twins)] }); continue; }
+    absorb(twins[0], c, `список «${c.titles[0]}» был без даты — дата взята отсюда`);
   }
+  out.push(...attachVisits(out, list.filter(x => !x.date && x.sources[0] === "Посещения")));
   return out.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
 }
 
-export function parseArchiveWorkbook(buffer: ArrayBuffer | Buffer): ArchiveParse {
+/**
+ * Колонки «Посещений» — к мероприятиям месяца. Сначала по названию: «Экскурсия
+ * в Догму» — к «Бизнес-экскурсии ДОГМА», опечатки прощаются («Печорин» и
+ * «Печерин»). Колонки идут по порядку дат, поэтому одинаковые («Падел с
+ * Quantum Black» дважды в марте) разводим по соседям: колонка между ужином
+ * 3 марта и завтраком 10-го — это тренировка 6-го. Каждому мероприятию — одна
+ * колонка. Что не приклеилось — остаётся без даты, её можно вписать руками
+ */
+function attachVisits(dated: ArchiveCandidate[], visits: ArchiveCandidate[]): ArchiveCandidate[] {
+  const taken = new Set<ArchiveCandidate>();
+  const at: Array<string | null> = visits.map(() => null);
+  const score = (v: ArchiveCandidate, o: ArchiveCandidate) => {
+    const mine = [...titleStems(v.titles.join(" "))], theirs = [...titleStems(o.titles.join(" "))];
+    return mine.filter(a => theirs.some(b => close(a, b))).length * 2 + overlap(shortStems(v.titles.join(" ")), shortStems(o.titles.join(" ")));
+  };
+  const pool = (v: ArchiveCandidate, i: number, bounded: boolean) => {
+    let [lo, hi] = v.span!;
+    if (bounded) {
+      for (let j = i - 1; j >= 0; j--) if (at[j] && visits[j].span![0] === v.span![0]) { lo = at[j]!; break; }
+      for (let j = i + 1; j < visits.length; j++) if (at[j] && visits[j].span![0] === v.span![0]) { hi = at[j]!; break; }
+    }
+    return dated.filter(o => !taken.has(o) && o.date! >= lo && o.date! <= hi);
+  };
+  const best = (v: ArchiveCandidate, list: ArchiveCandidate[]) => {
+    const top = Math.max(0, ...list.map(o => score(v, o)));
+    return top ? list.filter(o => score(v, o) === top) : [];
+  };
+  const attach = (i: number, twin: ArchiveCandidate, note = "") => {
+    absorb(twin, visits[i], `отметки «пришёл» — из «Посещений» («${visits[i].titles[0]}»)${note}`);
+    taken.add(twin);
+    at[i] = twin.date;
+  };
+  visits.forEach((v, i) => { const twins = best(v, pool(v, i, false)); if (twins.length === 1) attach(i, twins[0]); });
+  for (let changed = true; changed;) {
+    changed = false;
+    visits.forEach((v, i) => {
+      if (at[i]) return;
+      const near = pool(v, i, true);
+      const twins = best(v, near);
+      if (twins.length === 1) { attach(i, twins[0]); changed = true; }
+      else if (!twins.length && near.length === 1) { attach(i, near[0], " — названия разные, приклеено по соседним колонкам: проверьте"); changed = true; }
+    });
+  }
+  return visits.filter((_, i) => !at[i]).map(v => ({ ...v, notes: [...v.notes, undatedNote(best(v, pool(v, visits.indexOf(v), true)))] }));
+}
+
+export function parseArchiveWorkbook(buffer: ArrayBuffer | Buffer, year: ArchiveYear = 2025): ArchiveParse {
   const wb = XLSX.read(buffer, { type: "buffer", cellDates: false });
   const skipped: ArchiveSkip[] = [];
   const sheet = (name: string) => (wb.Sheets[name] ? gridOf(wb.Sheets[name]) : null);
-  const qc = sheet("Записи QC"), qb = sheet("Записи QB"), june = sheet("Меро QB (копия) (копия)"), cal = sheet("СтарыйКалендарь");
+  const qc = sheet("Записи QC"), qb = sheet("Записи QB");
   const all = [
-    ...(qc ? parseQC(qc, skipped) : []),
-    ...(qb ? parseQB(qb, skipped) : []),
-    ...(june ? parseQBJune(june, skipped) : []),
-    ...(cal ? parseCalendar(cal) : []),
+    ...(qc ? parseQC(qc, skipped, year) : []),
+    ...(qb ? parseQB(qb, skipped, year) : []),
   ];
+  if (year === 2025) {
+    const june = sheet("Меро QB (копия) (копия)"), cal = sheet("СтарыйКалендарь");
+    all.push(...(june ? parseQBJune(june, skipped) : []), ...(cal ? parseCalendar(cal) : []));
+  } else {
+    // «Календарь26» — план с пометками, списков в нём нет; даты есть в самих «Записях»
+    const visits = sheet("Посещения");
+    all.push(...(visits ? parseVisits(visits, skipped) : []));
+  }
   return { candidates: attachUndated(mergeCandidates(all)), skipped };
 }
 

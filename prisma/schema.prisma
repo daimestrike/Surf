@@ -236,13 +236,17 @@ model Event {
   isThisMonth     Boolean   @default(false)
   isActive        Boolean   @default(true)
   showInBot       Boolean   @default(true)
+  /// Открытое мероприятие: в клубном боте на него может записаться кто угодно —
+  /// не резидент записывается гостем (EventGuest с telegramId). Включает сотрудник
+  isOpen          Boolean   @default(false)
   /// active — идёт по плану, postponed — перенесено (date уже новая, старая
   /// в postponedFrom), cancelled — отменено. Отменённые не считаются проведёнными
   status          String    @default("active")
   postponedFrom   DateTime?
   /// Причина отмены или переноса — для отчёта
   statusNote      String    @default("")
-  /// Сколько человек пришло без записи — считают на входе по факту
+  /// Сколько человек пришло без записи и без имени — счётчик на входе.
+  /// Известных по имени вносят поимённо (EventRegistration/EventGuest.walkIn)
   walkIns         Int       @default(0)
   /// Мероприятие из таблицы 2025 года («Перенос 2025» в аналитике): отметки
   /// «пришёл» у него из списков записи, поэтому в процент явки оно не идёт.
@@ -304,10 +308,16 @@ model EventGuest {
   status      String   @default("paid")
   /// Пришёл ли — как у резидентов
   attended    Boolean?
+  /// Пришёл без записи: внесли после начала, «был» сразу. Места не занимает,
+  /// в явку записавшихся не идёт — считается отдельно, поимённо
+  walkIn      Boolean  @default(false)
   /// Фактическая оплата, ₽ — как у резидентов. Пусто — цена мероприятия
   paidAmount  Int?
-  /// Имя администратора, который записал гостя
+  /// Имя администратора, который записал гостя. «бот» — записался сам на открытое мероприятие
   addedBy     String   @default("")
+  /// Telegram гостя, записавшегося через бота: «вы уже записаны» и напоминания
+  telegramId  String?
+  username    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -325,6 +335,9 @@ model EventRegistration {
   /// Пришёл ли на мероприятие. null — не отмечали, true — был, false — не пришёл.
   /// Без этого аналитика посещаемости считала бы записи, а не людей в зале
   attended    Boolean?
+  /// Пришёл без записи — как у гостей: места не занимает, в явку не идёт.
+  /// Видно, кто часто приходит, не записавшись
+  walkIn      Boolean  @default(false)
   /// Сколько человек фактически заплатил, ₽. Пусто — цена мероприятия. Нужно для
   /// скидок, оплаты частями и исправления ошибок в выручке
   paidAmount  Int?
@@ -908,6 +921,9 @@ model BotSettings {
   /// Напоминать записавшимся о мероприятии: накануне вечером и за два часа.
   /// Отдельным резидентам можно выключить — User.eventRemindersOff
   remindEventParticipants     Boolean   @default(true)
+  /// Утренняя сводка о продлениях менеджеру в клубный бот (10:00). Выключена:
+  /// просили не присылать — сроки видно в панели
+  membershipDigest            Boolean   @default(false)
   /// Сколько дней длится внедрение нового резидента
   onboardingDays              Int       @default(14)
   /// Реквизиты клуба для договора и счёта — текстом
@@ -1516,13 +1532,21 @@ model CrmConnection {
 
 /// Заявка, переданная в CRM. Повторная отправка в ту же CRM не создает вторую сделку
 model CrmLink {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   leadId     String
   provider   String
   externalId String
   url        String
-  createdBy  String   @default("")
-  createdAt  DateTime @default(now())
+  createdBy  String    @default("")
+  createdAt  DateTime  @default(now())
+  /// amoCRM: контакт и примечание с анкетой — их правим, когда анкета меняется
+  contactId  String?
+  noteId     String?
+  /// Отпечаток переданной анкеты: изменился — сделку пора обновить
+  syncHash   String?
+  syncedAt   DateTime?
+  /// Последняя ошибка обновления. Пусто — всё дошло
+  syncError  String?
 
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
@@ -1535,19 +1559,20 @@ model CrmLink {
 /// утечка базы не даёт войти чужим токеном. Связь с User без relation —
 /// чтобы не трогать модель резидента ради служебной таблицы.
 model AppSession {
-  id          String    @id @default(cuid())
-  userId      String
-  refreshHash String    @unique
-  deviceName  String    @default("")
-  platform    String    @default("android")
-  appVersion  String    @default("")
+  id           String    @id @default(cuid())
+  userId       String
+  refreshHash  String    @unique
+  deviceName   String    @default("")
+  platform     String    @default("android")
+  appVersion   String    @default("")
   /// Токен push (FCM / RuStore) — заполнится, когда подключим push
-  pushToken   String?
+  pushToken    String?
   rustoreToken String? // push через RuStore — телефоны без сервисов Google
-  createdAt   DateTime  @default(now())
-  lastSeenAt  DateTime  @default(now())
-  expiresAt   DateTime
-  revokedAt   DateTime?
+  apnsToken    String? // push на iPhone через Apple; «dev:» — сборка из Xcode (песочница)
+  createdAt    DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
 
   @@index([userId])
 }
@@ -1624,28 +1649,28 @@ model MemberContact {
 /// прав: админ группы видит всё, участник с включённой Group Privacy — только
 /// команды и обращения к себе. Это и показываем в панели
 model CatcherChat {
-  id        String   @id @default(cuid())
-  botId     String
-  chatId    String
-  title     String
-  type      String
-  isAdmin   Boolean  @default(false)
-  isActive  Boolean  @default(true)
+  id              String   @id @default(cuid())
+  botId           String
+  chatId          String
+  title           String
+  type            String
+  isAdmin         Boolean  @default(false)
+  isActive        Boolean  @default(true)
   /// Можно выключить ловлю в конкретном чате, не удаляя бота из него
-  enabled   Boolean  @default(true)
+  enabled         Boolean  @default(true)
   /// Удалять рекламу и спам. Нужны права админа «удалять сообщения».
   /// По умолчанию выключено: без явного решения бот в чате ничего не делает
-  moderate     Boolean @default(false)
+  moderate        Boolean  @default(false)
   /// Свои стоп-слова через запятую: сообщение с ними удаляется сразу, без ИИ
-  stopWords    String  @default("")
+  stopWords       String   @default("")
   /// Правила чата: бот отвечает ими на /rules и показывает новичкам
-  rules        String  @default("")
+  rules           String   @default("")
   /// Показывать правила каждому, кто вступил в чат
-  rulesOnJoin  Boolean @default(false)
+  rulesOnJoin     Boolean  @default(false)
   /// Сообщать менеджеру об удалённом и о повторных нарушителях
-  notifyIncidents Boolean @default(true)
-  addedAt   DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  notifyIncidents Boolean  @default(true)
+  addedAt         DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@unique([botId, chatId])
 }
@@ -1737,4 +1762,83 @@ model CatcherIncident {
 
   @@index([botId, chatId, createdAt])
   @@index([userId, createdAt])
+}
+
+/// Турнир (падел и т.п.): отдельный бот с модулем «Турнир» принимает заявки,
+/// организатор шлёт реквизиты и подтверждает оплату. Пустые тексты — значения
+/// по умолчанию из src/lib/tournament.ts
+model Tournament {
+  id                  String            @id @default(cuid())
+  title               String
+  date                DateTime
+  place               String            @default("")
+  /// Бот берёт активный турнир; активных несколько — ближайший по дате
+  isActive            Boolean           @default(true)
+  /// Афиша — картинка в приветствии
+  poster              String?
+  welcomeText         String            @default("")
+  notEntrepreneurText String            @default("")
+  categoryBText       String            @default("")
+  racketText          String            @default("")
+  kidsText            String            @default("")
+  doneText            String            @default("")
+  paymentText         String            @default("")
+  paidText            String            @default("")
+  /// Закрытый чат участников и открытый канал клуба
+  chatUrl             String            @default("")
+  channelUrl          String            @default("")
+  feeResident         Int               @default(2500)
+  feeGuest            Int               @default(4000)
+  /// QR для оплаты: для резидента и для гостя (нет гостевого — берём резидентский)
+  qrResident          String?
+  qrGuest             String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  entries             TournamentEntry[]
+}
+
+/// Заявка на турнир. Шаг анкеты хранится здесь же: перезапуск бота не теряет заполненное
+model TournamentEntry {
+  id             String     @id @default(cuid())
+  tournamentId   String
+  tournament     Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  /// Каким ботом принята — им же и отвечаем
+  botId          String
+  telegramId     String
+  username       String?
+  tgName         String     @default("")
+  fullName       String     @default("")
+  phone          String?
+  phoneDigits    String?
+  entrepreneur   Boolean?
+  /// D, D+, C, C+, B, B+ или unknown
+  category       String?
+  /// Согласие на условия для B/B+ (суммарный рейтинг пары ≤ 7.0)
+  categoryAgreed Boolean?
+  /// yes — есть напарник, self — найдёт сам, help — нужна помощь
+  partner        String?
+  partnerInfo    String     @default("")
+  racket         Boolean?
+  kids           Boolean?
+  /// Шаг анкеты: name, phone, entrepreneur, category, categoryB, partner, partnerInfo, racket, kids, done
+  step           String     @default("name")
+  /// draft, new, awaiting_payment, receipt, paid, rejected, cancelled
+  status         String     @default("draft")
+  /// Почему отказ: не предприниматель, не согласен с условиями категории, отменено
+  statusReason   String     @default("")
+  /// Резидент клуба — нашли по Telegram или телефону
+  residentId     String?
+  fee            Int?
+  receiptFileId  String?
+  receiptFile    String?
+  receiptType    String?
+  receiptAt      DateTime?
+  submittedAt    DateTime?
+  paidAt         DateTime?
+  note           String     @default("")
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([tournamentId, telegramId])
+  @@index([status])
 }

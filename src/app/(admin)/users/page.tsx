@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCards } from "@/components/admin/pipeline/card-provider";
-import { SquareKanban } from "lucide-react";
+import { SquareKanban, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InviteLink } from "@/components/ui/invite-link";
 import { Input } from "@/components/ui/input";
@@ -273,6 +273,7 @@ export default function UsersPage() {
   const [importResult, setImportResult] = useState<{ created: number; updated: number; skipped: number; errors?: string[] } | null>(null);
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
   const [choices, setChoices] = useState<Record<number, "create" | "update" | "skip">>({});
   const [applying, setApplying] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -526,9 +527,17 @@ export default function UsersPage() {
    */
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
+    setImportFile(file);
+    await previewSheet(file);
+    e.target.value = "";
+  };
+
+  /** Разбор книги. Лист не указан — система выберет сама по составу колонок */
+  const previewSheet = async (file: File, sheet?: string) => {
     setImporting(true); setImportResult(null);
     try {
       const fd = new FormData(); fd.append("file", file);
+      if (sheet) fd.append("sheet", sheet);
       const r = await fetch("/api/users/import/preview", { method: "POST", body: fd });
       const data = await r.json().catch(() => null);
       if (!r.ok) { notify(`Не удалось разобрать файл\n\n${data?.error ?? `HTTP ${r.status}`}`); return; }
@@ -542,7 +551,6 @@ export default function UsersPage() {
     } finally {
       // Без finally кнопка навсегда залипала в состоянии «Импорт…»
       setImporting(false);
-      e.target.value = "";
     }
   };
 
@@ -691,7 +699,7 @@ export default function UsersPage() {
         решение по спорным строкам должен принимать человек, а не догадка.
       */}
       {preview && (
-        <Modal open onClose={() => setPreview(null)} title="Что будет импортировано" width="lg">
+        <Modal open onClose={() => { setPreview(null); setImportFile(null); }} title="Что будет импортировано" width="lg">
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               <Stat n={preview.counts.create} label="завести" tone="bg-emerald-50 text-emerald-800" />
@@ -704,9 +712,23 @@ export default function UsersPage() {
               )}
             </div>
 
+            {/* Лист выбирает менеджер: в рабочей книге нужные данные лежат
+                не первым листом, и угадывать за него неправильно */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] text-[#6e6e73] shrink-0">Лист:</span>
+              <select
+                value={preview.sheetUsed}
+                disabled={importing || !importFile}
+                onChange={e => importFile && previewSheet(importFile, e.target.value)}
+                className="h-8 rounded-[10px] border border-black/10 bg-white px-2 text-[12px] text-[#1d1d1f] outline-none max-w-full"
+              >
+                {preview.sheetsSeen.map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+              {importing && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#86868b]" />}
+            </div>
+
             <p className="text-[12px] text-[#6e6e73]">
-              Лист «{preview.sheetUsed}» из {preview.sheetsSeen.length}. Колонки:{" "}
-              {Object.entries(preview.columnMap).map(([, name]) => name).join(", ") || "не распознаны"}
+              Колонки: {Object.entries(preview.columnMap).map(([, name]) => name).join(", ") || "не распознаны"}
             </p>
 
             {preview.collapsed.length > 0 && (
@@ -759,7 +781,7 @@ export default function UsersPage() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setPreview(null)}>Отмена</Button>
+              <Button variant="outline" onClick={() => { setPreview(null); setImportFile(null); }}>Отмена</Button>
               <Button onClick={applyImport} disabled={applying}>
                 {applying ? "Импортируем…" : "Импортировать"}
               </Button>

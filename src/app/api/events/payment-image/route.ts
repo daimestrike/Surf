@@ -1,4 +1,4 @@
-import { denyUnlessSection, getSession } from "@/lib/auth";
+import { denyUnlessAnySection, getSession } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { writeFile, unlink } from "fs/promises";
 import { randomUUID } from "crypto";
@@ -9,7 +9,7 @@ import path from "path";
 
 /** Загрузка обложки мероприятия */
 export async function POST(req: NextRequest) {
-  const sectionDenied = await denyUnlessSection("events");
+  const sectionDenied = await denyUnlessAnySection("events", "tournaments");
   if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
 
 /** Удаление ранее загруженной картинки — вызывается, когда админ её убирает */
 export async function DELETE(req: NextRequest) {
-  const sectionDenied = await denyUnlessSection("events");
+  const sectionDenied = await denyUnlessAnySection("events", "tournaments");
   if (sectionDenied) return sectionDenied;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronDown, Download, Loader2, RotateCcw, Upload } from "lucide-react";
 import { PageHelp } from "@/components/ui/page-help";
 import { Stat } from "@/components/admin/charts";
@@ -13,6 +14,7 @@ import { ResidentPicker, type PickableResident } from "@/components/admin/reside
 import { useIsSuperAdmin } from "@/components/admin/role-context";
 import { cn } from "@/lib/utils";
 import type { ArchivePreview, PreviewEvent, PreviewPerson } from "@/lib/archive-2025-review";
+import { ARCHIVE_YEARS, isArchiveYear, type ArchiveYear } from "@/lib/archive-2025";
 
 type Data = ArchivePreview & { residents: PickableResident[] };
 type Filter = "all" | "check" | "in" | "out";
@@ -25,8 +27,8 @@ const FILTERS: Array<{ key: Filter; label: string }> = [
 ];
 
 type Loaded = { data: Data } | { error: string };
-async function fetchPreview(): Promise<Loaded> {
-  const r = await fetch("/api/analytics/archive-2025");
+async function fetchPreview(year: ArchiveYear): Promise<Loaded> {
+  const r = await fetch(`/api/analytics/archive-2025?year=${year}`);
   const body = await r.json().catch(() => null);
   return r.ok ? { data: body } : { error: body?.error ?? "Не удалось загрузить" };
 }
@@ -35,7 +37,8 @@ const fmtDay = (iso: string) => iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateS
 const fmtAt = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
 
 /**
- * Перенос мероприятий 2025 года из старой таблицы в аналитику.
+ * Перенос мероприятий 2025 и 2026 годов из старой таблицы в аналитику.
+ * Год — вкладкой (?year=2026); у каждого года свои отметки и свой перенос.
  *
  * Сначала просмотр: что переносится, кто узнан резидентом, кто станет гостем.
  * Отметки сохраняются сразу и видны всем, кто открывает страницу. Кнопка
@@ -43,6 +46,8 @@ const fmtAt = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "2-d
  */
 export default function Archive2025Page() {
   const superAdmin = useIsSuperAdmin();
+  const yearParam = useSearchParams().get("year");
+  const [year, setYear] = useState<ArchiveYear>(isArchiveYear(yearParam) ? (Number(yearParam) as ArchiveYear) : 2025);
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("check");
@@ -50,9 +55,18 @@ export default function Archive2025Page() {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "apply" | "rollback">("");
 
-  const show = useCallback((res: Loaded) => { if ("error" in res) setError(res.error); else { setD(res.data); setError(""); } }, []);
-  const load = useCallback(() => fetchPreview().then(show), [show]);
-  useEffect(() => { fetchPreview().then(show); }, [show]);
+  // Ответ за другой год (вкладку успели переключить) не показываем
+  const show = useCallback((res: Loaded) => {
+    if ("error" in res) setError(res.error);
+    else if (res.data.year === year) { setD(res.data); setError(""); }
+  }, [year]);
+  const load = useCallback(() => fetchPreview(year).then(show), [show, year]);
+  useEffect(() => { fetchPreview(year).then(show); }, [show, year]);
+  const pickYear = (y: ArchiveYear) => {
+    if (y === year) return;
+    setD(null); setOpen(null); setYear(y);
+    window.history.replaceState(null, "", `?year=${y}`);
+  };
 
   const save = useCallback(async (kind: "event" | "person", key: string, patch: Record<string, unknown> | null) => {
     const r = await fetch("/api/analytics/archive-2025", { method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -71,8 +85,28 @@ export default function Archive2025Page() {
     (e.include && (!!e.check || (peopleOf.get(e.key) ?? []).some(p => p.check && p.include))) || (!e.include && !!e.date && e.residents + e.guests > 0 && !!e.check),
   [peopleOf]);
 
-  if (error) return <p className="text-[13px] text-red-600">{error}</p>;
-  if (!d) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div>;
+  const header = (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-2.5 mr-auto min-w-0">
+        <Link href="/analytics" className="page-icon" aria-label="Назад в аналитику"><ArrowLeft className="h-4 w-4" /></Link>
+        <h1 className="page-title">Перенос {year}</h1>
+        <PageHelp title={`Перенос ${year}`} description={`Мероприятия ${year} года из таблицы «Календарь мероприятий Q» — в аналитику.`} sections={year === 2026 ? HELP_2026 : HELP} />
+      </div>
+      <div className="flex rounded-lg bg-black/5 p-0.5 text-[12px]" role="tablist" aria-label="Год">
+        {ARCHIVE_YEARS.map(y => (
+          <button key={y} role="tab" aria-selected={y === year} onClick={() => pickYear(y)}
+            className={cn("px-3 h-7 rounded-md", y === year ? "bg-white shadow-sm text-[#1d1d1f]" : "text-[#6e6e73] hover:text-[#1d1d1f]")}>
+            {y}
+          </button>
+        ))}
+      </div>
+      <a href={`/api/analytics/archive-2025?format=xlsx&year=${year}`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
+        <Download className="h-3.5 w-3.5" />Excel
+      </a>
+    </div>
+  );
+  if (error) return <div className="space-y-4">{header}<p className="text-[13px] text-red-600">{error}</p></div>;
+  if (!d) return <div className="space-y-4">{header}<div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#86868b]" /></div></div>;
 
   const yes = d.events.filter(e => e.include);
   const residents = yes.reduce((n, e) => n + e.residents, 0), guests = yes.reduce((n, e) => n + e.guests, 0);
@@ -89,9 +123,9 @@ export default function Archive2025Page() {
 
   const apply = async () => {
     const again = !!d.applied;
-    if (!(await ask(`${again ? "Перенести заново" : "Перенести в аналитику"}? ${yes.length} мероприятий, ${residents} резидентов и ${guests} гостей появятся в аналитике и в разделе «Мероприятия» как прошедшие. ${again ? "Прошлый перенос сначала уберётся, потом запишется заново по текущим отметкам. " : ""}В боте они не покажутся, резидентам ничего не отправится. Перед переносом делается копия базы.`, { confirm: again ? "Перенести заново" : "Перенести" }))) return;
+    if (!(await ask(`${again ? "Перенести заново" : "Перенести в аналитику"} ${year} год? ${yes.length} мероприятий, ${residents} резидентов и ${guests} гостей появятся в аналитике и в разделе «Мероприятия» как прошедшие. ${again ? "Прошлый перенос сначала уберётся, потом запишется заново по текущим отметкам. " : ""}В боте они не покажутся, резидентам ничего не отправится. Перед переносом делается копия базы.`, { confirm: again ? "Перенести заново" : "Перенести" }))) return;
     setBusy("apply");
-    const r = await fetch("/api/analytics/archive-2025", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "apply" }) });
+    const r = await fetch("/api/analytics/archive-2025", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "apply", year }) });
     const body = await r.json().catch(() => null);
     setBusy("");
     if (r.ok) notify(`Готово: перенесено ${body.applied.counts.events + body.applied.counts.linked} мероприятий, ${body.applied.counts.residents} резидентов, ${body.applied.counts.guests} гостей`, "success");
@@ -100,9 +134,9 @@ export default function Archive2025Page() {
   };
 
   const rollback = async () => {
-    if (!(await ask("Откатить перенос? Перенесённые мероприятия, записи резидентов и гости из таблицы уберутся из панели и аналитики. Отметки на этой странице останутся — перенести можно будет снова.", { confirm: "Откатить", danger: true }))) return;
+    if (!(await ask(`Откатить перенос ${year} года? Перенесённые мероприятия, записи резидентов и гости из таблицы уберутся из панели и аналитики. Отметки на этой странице останутся — перенести можно будет снова. Другой год не затрагивается.`, { confirm: "Откатить", danger: true }))) return;
     setBusy("rollback");
-    const r = await fetch("/api/analytics/archive-2025", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rollback" }) });
+    const r = await fetch("/api/analytics/archive-2025", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rollback", year }) });
     setBusy("");
     notify(r.ok ? "Перенос откачен" : (await r.json().catch(() => null))?.error ?? "Не получилось откатить");
     await load();
@@ -110,19 +144,10 @@ export default function Archive2025Page() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2.5 mr-auto min-w-0">
-          <Link href="/analytics" className="page-icon" aria-label="Назад в аналитику"><ArrowLeft className="h-4 w-4" /></Link>
-          <h1 className="page-title">Перенос 2025</h1>
-          <PageHelp title="Перенос 2025" description="Мероприятия 2025 года из таблицы «Календарь мероприятий Q» — в аналитику." sections={HELP} />
-        </div>
-        <a href="/api/analytics/archive-2025?format=xlsx" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
-          <Download className="h-3.5 w-3.5" />Excel
-        </a>
-      </div>
+      {header}
 
       {!d.available ? (
-        <div className="surface p-4 text-[13px] text-[#4a4a4f]">Таблица 2025 года ещё не загружена на сервер.</div>
+        <div className="surface p-4 text-[13px] text-[#4a4a4f]">Таблица мероприятий ещё не загружена на сервер.</div>
       ) : (
         <>
           <div className={cn("surface p-4 flex flex-wrap items-center gap-3", d.changedSinceApply && "ring-1 ring-amber-300")}>
@@ -159,7 +184,7 @@ export default function Archive2025Page() {
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Stat label="Мероприятий" value={yes.length} hint={`из ${d.events.length} в таблице · ${yes.filter(e => e.linkId).length} уже в панели`} />
-            <Stat label="Резидентов" value={residents} tone="good" hint="запись с отметкой «пришёл»" />
+            <Stat label="Резидентов" value={residents} tone="good" hint={year === 2026 ? "по «Посещениям», где они заполнены" : "запись с отметкой «пришёл»"} />
             <Stat label="Гостей" value={guests} hint="без карточек, гостями мероприятия" />
             <Stat label="Проверить" value={toCheck} tone={toCheck ? "warn" : undefined} hint="мероприятий с неуверенными совпадениями" />
           </div>
@@ -180,7 +205,7 @@ export default function Archive2025Page() {
           <div className="surface divide-y divide-black/[0.06] overflow-hidden">
             {shown.length === 0 && <p className="p-4 text-[13px] text-[#6e6e73]">{filter === "check" ? "Проверять больше нечего." : "Ничего не нашлось."}</p>}
             {shown.map(e => (
-              <EventRow key={e.key} e={e} people={peopleOf.get(e.key) ?? []} data={d} open={open === e.key}
+              <EventRow key={e.key} e={e} year={year} people={peopleOf.get(e.key) ?? []} data={d} open={open === e.key}
                 onToggle={() => setOpen(open === e.key ? null : e.key)} save={save} />
             ))}
           </div>
@@ -190,8 +215,8 @@ export default function Archive2025Page() {
   );
 }
 
-function EventRow({ e, people, data, open, onToggle, save }: {
-  e: PreviewEvent; people: PreviewPerson[]; data: Data; open: boolean; onToggle: () => void;
+function EventRow({ e, year, people, data, open, onToggle, save }: {
+  e: PreviewEvent; year: ArchiveYear; people: PreviewPerson[]; data: Data; open: boolean; onToggle: () => void;
   save: (kind: "event" | "person", key: string, patch: Record<string, unknown> | null) => Promise<void>;
 }) {
   const unsure = people.filter(p => p.check && p.include).length;
@@ -231,7 +256,7 @@ function EventRow({ e, people, data, open, onToggle, save }: {
             <label className="text-[11px] text-[#6e6e73] space-y-1">
               <span>Дата и время (МСК)</span>
               <span className="flex gap-1.5">
-                <input type="date" min="2025-01-01" max="2025-12-31" value={e.date} disabled={!!e.linkId}
+                <input type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={e.date} disabled={!!e.linkId}
                   onChange={ev => save("event", e.key, { date: ev.target.value })}
                   className="h-9 flex-1 min-w-0 rounded-xl border border-black/10 bg-white/80 px-2 text-[13px] text-[#1d1d1f] disabled:opacity-50" />
                 <input type="time" value={e.time} placeholder="19:00" disabled={!!e.linkId}
@@ -286,6 +311,7 @@ function PersonRow({ p, residents, save }: {
         <p className="text-[13px] text-[#1d1d1f]">
           {p.name}
           {p.match && <span className={cn("ml-1.5 rounded-full px-1.5 py-px text-[10px]", MATCH_TONE[p.match] ?? "bg-black/5 text-[#4a4a4f]")}>{p.match}</span>}
+          {p.attended && <span className="ml-1.5 rounded-full px-1.5 py-px text-[10px] bg-emerald-50 text-emerald-700" title="Отмечен «пришёл» на листе «Посещения»">пришёл</span>}
           {p.edited && <button className="ml-1.5 text-[10px] text-[#86868b] underline" onClick={() => save("person", p.key, null)}>как было</button>}
         </p>
         <p className="text-[11px] text-[#86868b]">
@@ -318,4 +344,13 @@ const HELP = [
   { icon: "🔍", title: "Что проверить", body: "Фильтр «Проверить» показывает мероприятия, где что-то неуверенно: дата в таблице расходится с заведённым в панели мероприятием или человек узнан только по имени или фамилии. «Резидент / Гость» переключается у каждого человека, карточку можно выбрать вручную." },
   { icon: "🚫", title: "Что не переносится по умолчанию", body: "Люди с «?», «не точно», «отмена» и из списков «Не пришли». Встречи групп мастермайнда и Random Coffee. Мероприятия только из календаря, без списка людей. Мероприятия без даты — впишите дату, и они станут доступны." },
   { icon: "↩️", title: "Перенести заново и откатить", body: "Отметки можно править и после переноса: «Перенести заново» уберёт прошлый перенос и запишет по текущим отметкам, без дублей. «Откатить» уберёт всё перенесённое. Перед каждым переносом делается копия базы." },
+];
+
+const HELP_2026 = [
+  { icon: "📋", title: "Что это", body: "Мероприятия 2026 года из той же таблицы: «Записи QC» (январь–апрель), «Записи QB» (по месяцам, дата и время — во второй строке) и лист «Посещения» с галочками «пришёл» у резидентов (февраль–июль). У 2025 и 2026 годов свои отметки и свой перенос — друг друга они не трогают." },
+  { icon: "✅", title: "«Посещения» главнее списков", body: "Где колонка «Посещений» заполнена, резидент с галочкой переносится с отметкой «пришёл», даже если в списке записи у него стоял «?». Резидент из списка без галочки по умолчанию не переносится. Гости берутся из списков записи, как в 2025 году. Колонку «Посещений» приклеиваем к мероприятию того же месяца по названию, а одинаковые («Падел с Quantum Black») — по соседним колонкам." },
+  { icon: "📊", title: "Как это видно в аналитике", body: "Так же, как 2025 год: мероприятия, участники, вовлечённость — считают перенесённое, процент явки — нет. Деньги не переносятся." },
+  { icon: "🗓", title: "С сентября — панель", body: "С сентября 2026 мероприятия ведут в панели, поэтому из таблицы они по умолчанию не переносятся, чтобы не задвоить. Если какого-то мероприятия в панели нет — включите его вручную." },
+  { icon: "🚫", title: "Что ещё не переносится по умолчанию", body: "Отменённые («отмена» в строке даты), без даты, люди с «?» и «не точно» (если их нет в «Посещениях»). Колонки «Посещений», которые не удалось приклеить к мероприятию, показаны без даты — впишите дату, и они перенесутся отдельным мероприятием." },
+  { icon: "↩️", title: "Перенести заново и откатить", body: "Как в 2025 году: «Перенести заново» убирает прошлый перенос этого года и пишет заново, «Откатить» убирает всё перенесённое за этот год. Перед каждым переносом делается копия базы." },
 ];

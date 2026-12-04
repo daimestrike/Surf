@@ -7,6 +7,8 @@ import { registerSales } from "./sales";
 import { registerCatcher } from "./catcher";
 import { registerModerationActions } from "./chat-moderation";
 import { registerRenewals } from "./renewals";
+import { registerAttendance } from "./attendance";
+import { registerTournament } from "./tournament";
 import { deliverToManagers } from "../lib/notify-manager";
 import type { BotConfig, BotRuntime, ManagerKeyboard } from "./types";
 import { fitTelegramHtml, splitTelegramHtml } from "../lib/tg-html";
@@ -66,8 +68,11 @@ export function createBot(cfg: BotConfig): Telegraf {
   // Кнопки продлений под утренней сводкой — раньше проверки доступа клуба:
   // нажимает менеджер, и его нажатие не должно уйти в сценарий «незнакомца»
   if (cfg.modules.includes("club")) registerRenewals(rt);
+  // «Кто пришёл?» после мероприятия — тоже кнопки менеджера
+  if (cfg.modules.includes("club")) registerAttendance(rt);
   if (cfg.modules.includes("club")) registerClub(rt);
   if (cfg.modules.includes("sales")) registerSales(rt);
+  if (cfg.modules.includes("tournament")) registerTournament(rt);
 
   return bot;
 }

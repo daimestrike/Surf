@@ -8,6 +8,7 @@ export const SECTIONS = [
   { key: "users", href: "/users", label: "Резиденты" },
   { key: "club_groups", href: "/club-groups", label: "Группы" },
   { key: "events", href: "/events", label: "Мероприятия" },
+  { key: "tournaments", href: "/tournaments", label: "Турниры" },
   { key: "mastermind", href: "/mastermind", label: "Мастермайнд" },
   { key: "coffee", href: "/coffee", label: "Квантум Кофе" },
   { key: "broadcasts", href: "/broadcasts", label: "Рассылки" },

@@ -4,12 +4,16 @@ import { prisma } from "@/lib/prisma";
 import {
   ArchiveError, applyArchive, buildArchivePreview, previewWorkbook, resetArchiveEdit, rollbackArchive, saveArchiveEdit,
 } from "@/lib/archive-2025-review";
+import { isArchiveYear, type ArchiveYear } from "@/lib/archive-2025";
 
 /**
- * Перенос 2025 года в аналитику.
- * GET — предпросмотр (?format=xlsx — он же в Excel), PATCH — отметка по
- * мероприятию или человеку, POST — перенести или откатить (только супер-админ)
+ * Перенос 2025 и 2026 годов в аналитику. Год — ?year= (GET) или year в теле
+ * (POST), по умолчанию 2025. GET — предпросмотр (?format=xlsx — он же в
+ * Excel), PATCH — отметка по мероприятию или человеку (год — в ключе),
+ * POST — перенести или откатить (только супер-админ)
  */
+
+const yearOf = (v: unknown): ArchiveYear => (isArchiveYear(v) ? (Number(v) as ArchiveYear) : 2025);
 
 async function actor() {
   const session = await getSession();
@@ -28,11 +32,12 @@ export async function GET(req: NextRequest) {
   const denied = await denyUnlessAnalytics();
   if (denied) return denied;
   try {
-    const preview = await buildArchivePreview();
+    const year = yearOf(req.nextUrl.searchParams.get("year"));
+    const preview = await buildArchivePreview(year);
     if (req.nextUrl.searchParams.get("format") === "xlsx") {
       return new NextResponse(new Uint8Array(previewWorkbook(preview)), { headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent("Перенос 2025 — предпросмотр.xlsx")}`,
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`Перенос ${year} — предпросмотр.xlsx`)}`,
       } });
     }
     // Для выбора резидента вручную: все карточки, включая вышедших
@@ -61,8 +66,9 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
   try {
     const body = await req.json().catch(() => ({}));
-    if (body.action === "apply") return NextResponse.json({ ok: true, applied: await applyArchive(await actor()) });
-    if (body.action === "rollback") return NextResponse.json({ ok: true, rolledBack: await rollbackArchive() });
+    const year = yearOf(body.year);
+    if (body.action === "apply") return NextResponse.json({ ok: true, applied: await applyArchive(await actor(), year) });
+    if (body.action === "rollback") return NextResponse.json({ ok: true, rolledBack: await rollbackArchive(year) });
     return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
   } catch (error) { return fail(error); }
 }

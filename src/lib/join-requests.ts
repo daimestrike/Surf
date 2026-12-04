@@ -121,6 +121,31 @@ export async function approveJoinRequest(
   return { ok: true, user, matchedCard: !!card, notified: sent.ok, notifyError: sent.ok ? undefined : sent.error };
 }
 
+/**
+ * Впустить в клуб человека, записанного гостем на открытое мероприятие.
+ * Гость не может сам подать заявку — всё, что он пишет боту, уходит менеджеру
+ * как вопрос гостя. Поэтому кнопка под его сообщением: заявку заводим из
+ * гостевой записи (имя, @username, телефон) и сразу одобряем обычным путём —
+ * с поиском заведённой карточки и сообщением «Доступ открыт».
+ */
+export async function admitGuest(telegramId: string, opts: { botId?: string } = {}): Promise<ApproveResult> {
+  const guest = await prisma.eventGuest.findFirst({ where: { telegramId }, orderBy: { createdAt: "desc" } });
+  if (!guest) return { ok: false, error: "Гость не найден" };
+  const profile = {
+    firstName: guest.firstName,
+    lastName: guest.lastName,
+    ...(guest.username ? { username: guest.username } : {}),
+    ...(guest.phone ? { phone: guest.phone } : {}),
+  };
+  // Отклонённую раньше заявку тоже открываем: менеджер решил впустить сейчас
+  const request = await prisma.joinRequest.upsert({
+    where: { telegramId },
+    update: { ...profile, status: "new" },
+    create: { telegramId, ...profile, status: "new" },
+  });
+  return approveJoinRequest(request.id, opts);
+}
+
 export async function rejectJoinRequest(id: string): Promise<{ ok: boolean; error?: string }> {
   const request = await prisma.joinRequest.findUnique({ where: { id } });
   if (!request) return { ok: false, error: "Заявка не найдена" };

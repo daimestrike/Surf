@@ -105,10 +105,10 @@ export default function AnalyticsPage() {
           <PageHelp title="Аналитика" description="Цифры по клубу: воронка, мероприятия, посещаемость, резиденты и группы." sections={HELP} />
         </div>
         <PeriodPicker value={period} onChange={setPeriod} />
-        {/* Мероприятия 2025 года из старой таблицы: просмотр и перенос */}
+        {/* Мероприятия 2025–2026 годов из старой таблицы: просмотр и перенос */}
         <Link href="/analytics/archive-2025"
           className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">
-          <History className="h-3.5 w-3.5" />Перенос 2025
+          <History className="h-3.5 w-3.5" />Перенос 2025–2026
         </Link>
         <button onClick={() => setExporting(true)}
           className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-black/10 bg-white/70 text-[12px] text-[#333] hover:bg-white">

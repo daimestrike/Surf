@@ -18,13 +18,14 @@ import { photoSource } from "../lib/uploads";
 import { downloadTelegramFile } from "../lib/tg-download";
 import { isBotManager } from "../lib/notify-manager";
 import { handleStartCode, handleSharedPhone, handleKnownUsername, upsertJoinRequest, phoneKeyboard, saveKnownPhone, type BindResult, type DuplicateCard } from "./onboarding";
-import { approveJoinRequest, rejectJoinRequest, START_BUTTON_DATA } from "../lib/join-requests";
+import { approveJoinRequest, rejectJoinRequest, admitGuest, START_BUTTON_DATA } from "../lib/join-requests";
 import { proposeMatches } from "../lib/coffee";
 import { searchResidents } from "../lib/resident-search";
 import { startAction, type MenuAction } from "../lib/broadcast-buttons";
 import { formatUntil } from "../lib/membership";
 import type { BotRuntime } from "./types";
 import { registerSurveys } from "./surveys";
+import { createGuestMode } from "./guest-events";
 
 /**
  * Всё, что бот умеет для резидентов клуба: мероприятия, база знаний,
@@ -163,6 +164,9 @@ export function registerClub(rt: BotRuntime) {
     );
   }
 
+  /** Гостевой режим: незнакомец видит открытые мероприятия и записывается гостем */
+  const guest = createGuestMode(rt);
+
   async function welcomeStranger(ctx: Context) {
     const from = ctx.from!;
 
@@ -225,6 +229,8 @@ export function registerClub(rt: BotRuntime) {
       "Если вас в нём нет, заявку посмотрит менеджер.",
       phoneKeyboard
     );
+    // Не резидент — всё равно может прийти гостем на открытые мероприятия
+    await guest.offer(ctx);
 
     const request = await upsertJoinRequest(from);
     if (request.status === "new") await notifyJoinRequest(from);
@@ -289,6 +295,8 @@ export function registerClub(rt: BotRuntime) {
       await ctx.reply("⛔ Ваш доступ заблокирован. Обратитесь к администратору.");
       return;
     }
+    // Незнакомец записывается гостем на открытое мероприятие и делится номером для записи
+    if (!existing && await guest.contact(ctx, contact.phone_number)) return;
     if (existing) {
       const { duplicate } = await saveKnownPhone(existing.id, contact.phone_number);
       await ctx.reply("Спасибо, номер сохранён 👌", await mainMenu());
@@ -435,6 +443,23 @@ export function registerClub(rt: BotRuntime) {
     await finish(ctx, note + (res.notified === false ? `\n⚠️ Сообщение человеку не дошло: ${esc(res.notifyError ?? "")}` : ""));
   });
 
+  // «Впустить в клуб» под сообщением гостя открытого мероприятия
+  bot.action(/^jg:(\d+)$/, async (ctx) => {
+    if (!await isBotManager(cfg.id, ctx.from?.id)) {
+      try { await ctx.answerCbQuery("Это решение принимает менеджер"); } catch { /* не беда */ }
+      return;
+    }
+    const res = await admitGuest(ctx.match[1], { botId: cfg.id });
+    try { await ctx.answerCbQuery(res.ok ? "Впустили" : res.error ?? "Не вышло"); } catch { /* не беда */ }
+    if (!res.ok) return;
+    const note = res.alreadyExisted
+      ? "✅ Уже резидент"
+      : res.matchedCard
+        ? "✅ Впустили в клуб — заполнили заведённую карточку"
+        : "✅ Впустили в клуб — карточка резидента создана";
+    await finish(ctx, note + (res.notified === false ? `\n⚠️ Сообщение человеку не дошло: ${esc(res.notifyError ?? "")}` : ""));
+  });
+
   /**
    * Дописывает итог к уведомлению и убирает кнопки: иначе менеджер видит
    * заявку нерешённой и жмёт второй раз.
@@ -478,6 +503,8 @@ export function registerClub(rt: BotRuntime) {
       const user = await findOrNull(telegramId);
 
       if (!user) {
+        // Гость: открытые мероприятия, запись, вопросы менеджеру
+        if (await guest.handle(ctx)) return;
         await welcomeStranger(ctx);
         return;
       }
@@ -1162,6 +1189,9 @@ export function registerClub(rt: BotRuntime) {
   bot.action(/^ev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], false));
   // Кнопка под рассылкой: карточку шлём новым сообщением — правка заменила бы текст рассылки
   bot.action(/^bev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], true));
+  // Кнопки гостевого режима, если человек тем временем стал резидентом
+  bot.action(/^gev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], false));
+  bot.action(/^greg:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], true));
 
   /** Ответ на нажатие кнопки; при переходе по ссылке t.me/бот?start=… нажатия нет */
   async function answerTap(ctx: Context, text?: string, alert = false) {

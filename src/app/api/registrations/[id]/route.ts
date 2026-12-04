@@ -36,10 +36,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   let result;
   try {
-    result = await changeRegistrationStatus(id, status);
+    result = await changeRegistrationStatus(id, status, body.overLimit === true);
   } catch (error) {
     if (!(error instanceof RegistrationError)) throw error;
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
   }
   const reg = result.registration;
   if (!result.changed) return NextResponse.json(reg);
