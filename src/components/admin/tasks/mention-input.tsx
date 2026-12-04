@@ -3,6 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { AtSign, FileText, Filter, Hash, CalendarDays, UserRound, Users, Zap, Megaphone, UsersRound, Briefcase, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Floating } from "@/components/ui/floating";
 import { REF_KIND_LABEL, type RefKind, type RefOption } from "@/lib/task-refs";
 import type { Ref } from "@/lib/task-ref-format";
 
@@ -33,6 +34,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
   autoFocus?: boolean;
 }>(function MentionInput({ value, refs, onChange, placeholder, rows = 3, className, onSubmit, autoFocus }, ref) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState<{ start: number; text: string } | null>(null);
   const [options, setOptions] = useState<RefOption[]>([]);
   const [active, setActive] = useState(0);
@@ -110,7 +112,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
 
 
   return (
-    <div className="relative">
+    <div className="relative" ref={wrap}>
       <textarea
         ref={area}
         value={value}
@@ -124,7 +126,8 @@ export const MentionInput = forwardRef<MentionInputHandle, {
         className={cn("w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13px] leading-relaxed text-[#111] placeholder:text-[#86868b] focus:outline-none focus:ring-2 focus:ring-black/10 resize-y", className)}
       />
       {query && options.length > 0 && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border border-black/[0.08] bg-white p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+        <Floating anchor={wrap} maxHeight={288} gap={4}
+          className="rounded-xl border border-black/[0.08] bg-white p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
           {options.map((o, i) => {
             // Группы подряд: сотрудники, резиденты, действия… с подписью над первой
             const head = i === 0 || options[i - 1].kind !== o.kind ? REF_KIND_LABEL[o.kind] : null;
@@ -141,7 +144,7 @@ export const MentionInput = forwardRef<MentionInputHandle, {
               </div>
             );
           })}
-        </div>
+        </Floating>
       )}
     </div>
   );

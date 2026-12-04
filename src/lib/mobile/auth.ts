@@ -237,6 +237,11 @@ export async function revokeSession(refreshToken: string): Promise<void> {
 
 /** Резидент из заголовка Authorization. Заблокированный — 403, как в боте */
 export async function requireResident(req: Request) {
+  return (await requireResidentSession(req)).user;
+}
+
+/** Резидент и его вход (сеанс) — для того, что привязано к телефону, например push-токена */
+export async function requireResidentSession(req: Request) {
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) throw new ApiError(401, "unauthorized", "Нужно войти в приложение.");
@@ -261,7 +266,7 @@ export async function requireResident(req: Request) {
   if (Date.now() - session.lastSeenAt.getTime() > 5 * 60_000) {
     prisma.appSession.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   }
-  return user;
+  return { user, sessionId: session.id };
 }
 
 export type Resident = Awaited<ReturnType<typeof requireResident>>;

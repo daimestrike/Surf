@@ -3,7 +3,8 @@ import { prisma } from "./prisma";
 import { hasSeatLimit, seatsLeft } from "./event-input";
 
 export class RegistrationError extends Error {
-  constructor(message: string, public readonly status = 409) {
+  /** code "seats" — не хватило мест: панель предложит записать сверх лимита */
+  constructor(message: string, public readonly status = 409, public readonly code = "") {
     super(message);
     this.name = "RegistrationError";
   }
@@ -37,19 +38,25 @@ export async function withEventSeats<T>(
   }
 }
 
+/**
+ * Хватит ли мест. overLimit — менеджер в панели осознанно записывает сверх
+ * лимита (на мероприятие на 10 мест записались 10, двое не придут, ещё двое
+ * придут без записи): проверку пропускаем. Бот лимит соблюдает всегда
+ */
 export async function ensureEventSeats(
   tx: Prisma.TransactionClient,
   event: Pick<Event, "id" | "maxParticipants">,
-  adding = 1
+  adding = 1,
+  overLimit = false
 ) {
-  if (adding <= 0 || !hasSeatLimit(event.maxParticipants)) return;
+  if (overLimit || adding <= 0 || !hasSeatLimit(event.maxParticipants)) return;
   const [residents, guests] = await Promise.all([
-    tx.eventRegistration.count({ where: { eventId: event.id, status: "paid" } }),
-    tx.eventGuest.count({ where: { eventId: event.id, status: "paid" } }),
+    tx.eventRegistration.count({ where: { eventId: event.id, status: "paid", walkIn: false } }),
+    tx.eventGuest.count({ where: { eventId: event.id, status: "paid", walkIn: false } }),
   ]);
   const left = seatsLeft(event.maxParticipants, residents + guests) ?? 0;
   if (adding > left) {
-    throw new RegistrationError(`Мест не хватит: свободно ${left} из ${event.maxParticipants}, требуется ${adding}.`);
+    throw new RegistrationError(`Мест не хватит: свободно ${left} из ${event.maxParticipants}, требуется ${adding}.`, 409, "seats");
   }
 }
 
@@ -80,14 +87,14 @@ export async function registerForEvent(userId: string, eventId: string, db = pri
 export type EventRegistrationResult = Awaited<ReturnType<typeof registerForEvent>>;
 
 /** Подтверждение менеджером или платёжным обработчиком под той же блокировкой. */
-export async function changeRegistrationStatus(id: string, status: string) {
+export async function changeRegistrationStatus(id: string, status: string, overLimit = false) {
   const ref = await prisma.eventRegistration.findUnique({ where: { id }, select: { eventId: true } });
   if (!ref) throw new RegistrationError("Заявка не найдена", 404);
   return withEventSeats(ref.eventId, async (tx, event) => {
     const current = await tx.eventRegistration.findUnique({ where: { id }, include: { user: true, event: true } });
     if (!current) throw new RegistrationError("Заявка не найдена", 404);
     if (current.status === status) return { registration: current, changed: false };
-    if (status === "paid") await ensureEventSeats(tx, event);
+    if (status === "paid") await ensureEventSeats(tx, event, 1, overLimit);
     const registration = await tx.eventRegistration.update({
       where: { id }, data: { status }, include: { user: true, event: true },
     });

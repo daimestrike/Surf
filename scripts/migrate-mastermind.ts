@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-const TABLES = new Set(["MastermindMeeting", "MastermindRegistration", "MastermindInvoice", "MastermindPayment"]);
+const TABLES = new Set(["MastermindMeeting", "MastermindRegistration", "MastermindGuest", "MastermindInvoice", "MastermindPayment"]);
 type Column = { name: string; type: string; notnull: number | bigint; dflt_value: string | null; pk: number | bigint };
 type ExpectedColumn = { name: string; type: string; required: boolean; defaultValue: string | null; primary: boolean };
 type ForeignKey = { table: string; from: string; to: string; on_update: string; on_delete: string };

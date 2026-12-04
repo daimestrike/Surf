@@ -7,6 +7,7 @@ import { countTakenSeats } from "@/lib/seats";
 import { sendToTelegram, sendPhotoToTelegram } from "@/lib/tg-send";
 import { uploadPath, isUploadedImage } from "@/lib/uploads";
 import { existsSync } from "fs";
+import { notifyApp } from "@/lib/mobile/notify";
 
 /** Обложка для отправки: внешняя ссылка или путь к нашему файлу на диске */
 function coverSource(imageUrl: string | null): { url?: string; path?: string } | null {
@@ -74,6 +75,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     ? await sendPhotoToTelegram(chatId, cover, text)
     : await sendToTelegram(chatId, text);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 502 });
+
+  // Анонс в группах — заодно уведомление всем в приложении. Анонсируют часто
+  // в несколько групп подряд: ключ не даст прислать его дважды
+  const members = await prisma.user.findMany({ where: { status: "active", stage: { not: "left" }, isDuplicate: false }, select: { id: true } });
+  await notifyApp(members.map(m => m.id), {
+    kind: "news",
+    title: `Новое мероприятие: ${event.title}`,
+    body: `${formatMsk(event.date, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}${event.location ? ` · ${event.location}` : ""}`,
+    link: `event:${id}`,
+    dedupeKey: `announce:${id}`,
+  });
 
   return NextResponse.json({ ok: true });
 }

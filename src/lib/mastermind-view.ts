@@ -7,6 +7,8 @@ export interface MastermindInvoiceView {
 }
 export interface MastermindRegistrationView {
   id: string; userId: string; cancelled: boolean; attended: boolean | null; note: string;
+  /** Резидент из другой группы, приглашённый на эту встречу */
+  isGuest: boolean;
   user: { id: string; firstName: string; lastName: string | null; phone: string | null; username: string | null; bizField: string | null };
   invoice: MastermindInvoiceView | null;
 }
@@ -15,16 +17,25 @@ export interface MastermindMeetingView {
   isActive: boolean; previousId: string | null;
   group: { id: string; name: string; isActive: boolean };
   registrations: MastermindRegistrationView[];
+  guests: MastermindGuestView[];
+}
+/** Гость не из клуба */
+export interface MastermindGuestView {
+  id: string; firstName: string; lastName: string | null; phone: string | null; note: string; attended: boolean | null; addedBy: string;
+}
+export interface MastermindResidentView {
+  id: string; firstName: string; lastName: string | null; username: string | null; phone: string | null; bizField: string | null;
 }
 export interface MastermindGroupView {
   id: string; name: string; kind: string; isActive: boolean;
   memberships: Array<{ user: { id: string; firstName: string; lastName: string | null } }>;
 }
 export interface MastermindData {
-  meetings: MastermindMeetingView[]; groups: MastermindGroupView[]; canManagePayments: boolean;
+  meetings: MastermindMeetingView[]; groups: MastermindGroupView[]; residents: MastermindResidentView[]; canManagePayments: boolean;
 }
 export function mastermindStats(meetings: MastermindMeetingView[]) {
   const registrations = meetings.flatMap(m => m.registrations.filter(r => !r.cancelled));
+  const outsiders = meetings.flatMap(m => m.guests ?? []);
   const invoices = registrations.flatMap(r => r.invoice ? [r.invoice] : []);
   const paidMinor = invoices.reduce((s, i) => s + i.paidMinor, 0);
   const invoicedMinor = invoices.reduce((s, i) => s + i.amountMinor, 0);
@@ -33,9 +44,11 @@ export function mastermindStats(meetings: MastermindMeetingView[]) {
     uniqueResidents: new Set(registrations.map(r => r.userId)).size,
     invoices: invoices.length, paidMinor, invoicedMinor, debtMinor: invoicedMinor - paidMinor,
     withoutInvoice: registrations.filter(r => !r.invoice).length,
-    attended: registrations.filter(r => r.attended === true).length,
-    absent: registrations.filter(r => r.attended === false).length,
-    unmarked: registrations.filter(r => r.attended === null).length,
+    /** Гости: резиденты других групп и люди не из клуба */
+    guests: registrations.filter(r => r.isGuest).length + outsiders.length,
+    attended: registrations.filter(r => r.attended === true).length + outsiders.filter(g => g.attended === true).length,
+    absent: registrations.filter(r => r.attended === false).length + outsiders.filter(g => g.attended === false).length,
+    unmarked: registrations.filter(r => r.attended === null).length + outsiders.filter(g => g.attended === null).length,
   };
 }
 const MSK = "Europe/Moscow";

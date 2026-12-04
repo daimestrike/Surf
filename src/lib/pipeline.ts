@@ -19,6 +19,7 @@
 
 import { APP_LEAD_NO_TELEGRAM, isAppLead, realTelegramId } from "./app-lead";
 import { prisma } from "./prisma";
+import { parseManagerIds } from "./notify-manager";
 import { phoneDigits } from "./invite";
 import { extendedUntil, formatUntil, membershipState } from "./membership";
 import { mskParts } from "./msk";
@@ -519,11 +520,13 @@ export async function assign(
 /** Личное уведомление сотруднику (User.isStaff). Нет Telegram ID — уходит общему менеджеру клубного бота */
 export async function notifyAdmin(staffId: string | null, text: string): Promise<{ ok: boolean; error?: string }> {
   const admin = staffId ? await prisma.user.findUnique({ where: { id: staffId }, select: { telegramId: true } }) : null;
-  let chatId = admin?.telegramId?.trim() ?? "";
-  if (!chatId) {
-    const club = await prisma.bot.findFirst({ where: { isPrimary: true } });
-    chatId = club?.managerTelegramId?.trim() ?? "";
-  }
-  if (!chatId) return { ok: false, error: "Некому отправить: ни у сотрудника, ни у бота нет Telegram ID" };
-  return sendToTelegram(chatId, text);
+  const own = admin?.telegramId?.trim() ?? "";
+  if (own) return sendToTelegram(own, text);
+  const club = await prisma.bot.findFirst({ where: { isPrimary: true }, select: { managerTelegramId: true } });
+  const ids = parseManagerIds(club?.managerTelegramId);
+  if (!ids.length) return { ok: false, error: "Некому отправить: ни у сотрудника, ни у бота нет Telegram ID" };
+  let last: { ok: boolean; error?: string } = { ok: false };
+  let any = false;
+  for (const id of ids) { last = await sendToTelegram(id, text); any ||= last.ok; }
+  return any ? { ok: true } : last;
 }

@@ -6,9 +6,10 @@ import { BotVideoActions } from "@/components/admin/video-notes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Bot, Bell, Cpu, Key, AlertTriangle, Database, Download, Send, LayoutGrid, Eye, EyeOff, ChevronUp, ChevronDown, Plus, Power, Trash2, Boxes, Coffee, Radar, Sheet, ExternalLink, RefreshCw, Video } from "lucide-react";
+import { Check, Bot, Bell, Cpu, Key, AlertTriangle, Database, Download, Send, LayoutGrid, Eye, EyeOff, ChevronUp, ChevronDown, Plus, Power, Trash2, Boxes, Coffee, Radar, Sheet, ExternalLink, RefreshCw, Video, ShieldCheck } from "lucide-react";
 import { ask } from "@/components/ui/feedback";
 import { PageIcon } from "@/components/admin/page-icon";
+import { ChatModeration, CatcherIncidents, type Incident, type ModerationChat } from "@/components/admin/catcher-moderation";
 
 interface MenuItem {
   key: string;
@@ -16,7 +17,7 @@ interface MenuItem {
   enabled: boolean;
 }
 
-type ModuleKey = "club" | "sales" | "catcher";
+type ModuleKey = "club" | "sales" | "catcher" | "tournament";
 
 interface BotItem {
   id: string;
@@ -43,12 +44,14 @@ const MODULE_LABEL: Record<ModuleKey, string> = {
   club: "Клуб",
   sales: "Продажи",
   catcher: "Ловец заявок",
+  tournament: "Турнир",
 };
 
 const MODULE_HINT: Record<ModuleKey, string> = {
   club: "Мероприятия, база знаний, Квантум Кофе, фотоальбомы, диалог с менеджером. Отвечает только резидентам из базы.",
   sales: "Тарифы, заявки и чеки от людей вне клуба. Оплативший становится резидентом и получает ссылку в клубного бота.",
   catcher: "Сидит в чатах и группах и молча ловит заявки: интерес к клубу (распознаёт ИИ), обращения к боту, запросы на вступление в группу. Заявки — в Воронку → «Новые», менеджеру — уведомление. В группы не пишет.",
+  tournament: "Регистрация на турнир (падел и т.п.): анкета, реквизиты по кнопке организатора, чеки и подтверждение оплаты. Тексты, взносы и QR — в разделе «Турниры». Ставьте отдельному боту, без других модулей.",
 };
 
 const MENU_HINT: Record<string, string> = {
@@ -149,10 +152,12 @@ export default function SettingsPage() {
   const [addBusy, setAddBusy] = useState(false);
   const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  /** «123,456» и «123, 456» — одно и то же: не пугаем «не сохранено» из-за пробела */
+  const normIds = (v: string) => v.split(/[\s,;]+/).filter(Boolean).join(",");
   /** Что изменено и не сохранено — по вкладкам, чтобы показать точку на вкладке */
   const dirtyBy: Record<TabKey, boolean> = {
     main: !!form && !!settings && (form.displayName !== settings.displayName || !sameModules(form.modules, settings.modules)),
-    notify: !!form && !!settings && form.managerTelegramId !== settings.managerTelegramId,
+    notify: !!form && !!settings && normIds(form.managerTelegramId) !== normIds(settings.managerTelegramId),
     ai: !!form && !!settings && (form.aiModel !== settings.aiModel || form.aiPromptExtra !== settings.aiPromptExtra || form.coffeePrompt !== settings.coffeePrompt),
     menu: !!form && !!settings && JSON.stringify(form.menu) !== JSON.stringify(settings.menu),
     video: false,
@@ -382,7 +387,7 @@ export default function SettingsPage() {
           // Удачная проверка непохоже что настройка применена — если ID ещё не сохранён
           text: managerUnsaved
             ? "Дошло. Но этот ID пока не сохранён — нажмите «Сохранить»"
-            : "Сообщение отправлено — проверьте Telegram",
+            : "Сообщение отправлено каждому получателю — проверьте Telegram",
         }
       : { ok: false, text: await reasonOf(res) });
     setTesting(false);
@@ -527,7 +532,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-medium text-[#636366] block">Что бот будет уметь</label>
-                  {(["club", "sales", "catcher"] as ModuleKey[]).map(m => (
+                  {(["club", "sales", "catcher", "tournament"] as ModuleKey[]).map(m => (
                     <label key={m} className="flex items-start gap-2 cursor-pointer py-1">
                       <input
                         type="checkbox"
@@ -613,7 +618,7 @@ export default function SettingsPage() {
           {active === "main" && (
             <>
               <Section icon={Boxes} title="Что умеет бот">
-                {(["club", "sales", "catcher"] as ModuleKey[]).map(m => (
+                {(["club", "sales", "catcher", "tournament"] as ModuleKey[]).map(m => (
                   <label key={m} className="flex items-start gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -729,22 +734,24 @@ export default function SettingsPage() {
           {active === "notify" && (
             <Section icon={Bell} title="Кому бот пишет">
               <InfoBox>
-                Бот пишет в Telegram этому человеку, когда резидент прислал <strong>чек оплаты</strong>, оставил{" "}
+                Бот пишет в Telegram этим людям, когда резидент прислал <strong>чек оплаты</strong>, оставил{" "}
                 <strong>заявку на участие</strong>, нажал <strong>«Связаться с менеджером»</strong>, запросил{" "}
                 <strong>Квантум Кофе</strong>, отправил <strong>файл в диалог</strong> или когда бот сам понял, что
-                {" "}<strong>нужен живой человек</strong>. У каждого бота получатель свой.
+                {" "}<strong>нужен живой человек</strong>. У каждого бота получатели свои. Кнопки под уведомлением
+                («Принять в клуб», продления) работают у любого из получателей.
               </InfoBox>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#636366] block">Telegram ID менеджера</label>
+                <label className="text-[11px] font-medium text-[#636366] block">Telegram ID получателей</label>
                 <Input
                   value={form.managerTelegramId}
-                  onChange={e => setForm(f => (f ? { ...f, managerTelegramId: e.target.value.replace(/\D/g, "") } : f))}
-                  placeholder="248300794"
+                  onChange={e => setForm(f => (f ? { ...f, managerTelegramId: e.target.value.replace(/[^\d,\s]/g, "") } : f))}
+                  placeholder="248300794, 895985611"
                   className="font-mono"
                 />
                 <p className="text-[11px] text-[#86868b]">
-                  Только цифры, не username. Сейчас уведомления идут на:{" "}
+                  Только цифры, не username. Несколько человек — через запятую; каждый должен хотя бы раз написать
+                  этому боту, иначе Telegram не даст боту написать первым. Сейчас уведомления идут на:{" "}
                   <span className="text-[#636366] font-mono">{settings.managerTelegramId || "никуда — получатель не указан"}</span>
                 </p>
 
@@ -767,7 +774,7 @@ export default function SettingsPage() {
                     <AlertTriangle className="h-3.5 w-3.5 text-red-500 shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-[12px] text-red-700 font-medium">Уведомление не дошло</p>
-                      <p className="text-[12px] text-red-600 mt-0.5">{settings.notifyError}</p>
+                      <p className="text-[12px] text-red-600 mt-0.5 whitespace-pre-line">{settings.notifyError}</p>
                       {settings.notifyErrorAt && (
                         <p className="text-[11px] text-red-400 mt-0.5">
                           {new Date(settings.notifyErrorAt).toLocaleString("ru-RU")}
@@ -1125,9 +1132,8 @@ function BackupSection({ dbPath }: { dbPath: string }) {
   );
 }
 
-interface CatcherChatRow {
-  chatId: string; title: string; type: string;
-  isAdmin: boolean; isActive: boolean; enabled: boolean; leads: number;
+interface CatcherChatRow extends ModerationChat {
+  type: string; enabled: boolean; leads: number;
 }
 
 /**
@@ -1137,8 +1143,9 @@ interface CatcherChatRow {
  * ловец молчал бы, и было бы непонятно почему
  */
 function CatcherChats({ botId, username }: { botId: string; username: string }) {
-  const [data, setData] = useState<{ canReadAllGroups: boolean; chats: CatcherChatRow[] } | null>(null);
+  const [data, setData] = useState<{ canReadAllGroups: boolean; chats: CatcherChatRow[]; incidents: Incident[] } | null>(null);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/bots/${botId}/chats`);
@@ -1166,7 +1173,8 @@ function CatcherChats({ botId, username }: { botId: string; username: string }) 
         <p className="font-medium text-[#444] mb-1">Как подключить чат</p>
         Добавьте {username ? <strong>@{username}</strong> : "бота"} в группу или чат и сделайте админом — тогда он видит все сообщения
         и запросы на вступление. Без прав админа он видит только обращения к себе, если в BotFather не выключить
-        <strong> Bot Settings → Group Privacy</strong>. В группу бот ничего не пишет.
+        <strong> Bot Settings → Group Privacy</strong>. В группу бот ничего не пишет — пока в «Порядке в чате» не включить
+        чистку рекламы или правила.
       </InfoBox>
       {data && (
         <p className={`text-[12px] ${data.canReadAllGroups ? "text-emerald-700" : "text-[#6e6e73]"}`}>
@@ -1194,10 +1202,25 @@ function CatcherChats({ botId, username }: { botId: string; username: string }) 
                 <input type="checkbox" checked={c.enabled} disabled={!c.isActive} onChange={() => toggle(c)} />
                 ловить
               </label>
+              <button type="button" onClick={() => setOpen(open === c.chatId ? null : c.chatId)}
+                className={`shrink-0 flex items-center gap-1 h-7 px-2 rounded-lg text-[12px] border ${
+                  c.moderate || c.rules ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-black/10 text-[#3f3f44] hover:bg-black/[0.04]"}`}>
+                <ShieldCheck className="h-3.5 w-3.5" />Порядок{c.incidentsWeek > 0 ? ` · ${c.incidentsWeek}` : ""}
+              </button>
             </div>
           ))}
         </div>
       )}
+      {open && data?.chats.find(c => c.chatId === open) && (() => {
+        const c = data.chats.find(x => x.chatId === open)!;
+        return (
+          <div>
+            <p className="text-[12px] font-medium text-[#3f3f44] mb-1.5">Порядок в чате «{c.title}»</p>
+            <ChatModeration key={`${c.chatId}:${c.stopWords}:${c.rules}`} botId={botId} chat={c} onSaved={load} />
+          </div>
+        );
+      })()}
+      {data && <CatcherIncidents incidents={data.incidents} />}
     </Section>
   );
 }

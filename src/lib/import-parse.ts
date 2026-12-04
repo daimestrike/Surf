@@ -39,8 +39,12 @@ const COLUMNS: Record<string, string[]> = {
   phone: ["телефон", "тел", "phone", "номер", "мобильный"],
   username: ["тг", "телеграм", "telegram", "username", "тг резидентов", "ник"],
   telegramId: ["telegram id", "telegramid", "telegram_id", "tg id"],
-  bizField: ["направление", "сфера", "бизнес", "направление бизнеса"],
-  about: ["описание", "о резиденте", "о себе"],
+  bizField: ["направление", "сфера", "направление бизнеса"],
+  // «Описание бизнеса» и «Описание резидента» — разные поля карточки. Порядок
+  // в словаре важен: точное совпадение ищется раньше вхождения, иначе оба
+  // столбца достались бы одному полю
+  bizDescription: ["описание бизнеса", "о бизнесе", "чем занимается"],
+  about: ["описание резидента", "описание", "о резиденте", "о себе"],
   // «Комментарий» в рабочих таблицах — заметки менеджера: телефоны ассистентов,
   // как с человеком связываться. Это внутреннее, и в анкету резидента такое
   // попадать не должно: оттуда оно ушло бы в тексты знакомств Квантум Кофе
@@ -59,6 +63,7 @@ export interface ParsedPerson {
   username: string | null;
   telegramId: string | null;
   bizField: string | null;
+  bizDescription: string | null;
   about: string | null;
   /** Заметка менеджера — резидентам не показывается */
   internalNote: string | null;
@@ -132,27 +137,79 @@ export function nameKey(full: string): string {
 function looksLikeSection(text: string): string | null {
   const t = clean(text);
   if (!t) return "пустая строка";
-  if (/^(группа|без группы|модератор|старые резиденты|итого|всего)/i.test(t)) return "заголовок раздела";
+  if (/^(группа|без |не распределен|вышли|ушли|модератор|потенциальн|амбассадор|старые|новые|итого|всего|список)/i.test(t)) {
+    return "заголовок раздела";
+  }
   // Полностью заглавными людей не пишут
   if (t.length > 2 && t === t.toUpperCase() && /[А-ЯЁA-Z]/.test(t)) return "заголовок раздела";
   if (!/[А-Яа-яЁёA-Za-z]/.test(t)) return "не имя";
   return null;
 }
 
-/** Ищет колонку по словарю синонимов */
+/**
+ * Раскладывает заголовки по полям карточки.
+ *
+ * Поодиночке искать нельзя: «Описание резидента» содержит слово «резидент»,
+ * и колонка ФИО уводила себе анкету — именами становились абзацы текста.
+ * Поэтому считаем совпадения для всех пар «поле ↔ заголовок» и раздаём жадно,
+ * от самого уверенного: точное совпадение сильнее вхождения, длинный синоним
+ * сильнее короткого, и каждый заголовок достаётся только одному полю.
+ */
+function mapColumns(headers: string[]): Record<string, number> {
+  type Hit = { field: string; col: number; score: number };
+  const hits: Hit[] = [];
+
+  headers.forEach((raw, col) => {
+    const h = clean(raw).toLowerCase();
+    if (!h) return;
+    for (const [field, words] of Object.entries(COLUMNS)) {
+      for (const w of words) {
+        if (h === w) hits.push({ field, col, score: 1000 + w.length });
+        else if (w.length >= 3 && h.length >= 3 && h.includes(w)) hits.push({ field, col, score: w.length });
+      }
+    }
+  });
+
+  hits.sort((a, b) => b.score - a.score);
+  const idx: Record<string, number> = {};
+  const taken = new Set<number>();
+  for (const field of Object.keys(COLUMNS)) idx[field] = -1;
+  for (const hit of hits) {
+    if (idx[hit.field] >= 0 || taken.has(hit.col)) continue;
+    idx[hit.field] = hit.col;
+    taken.add(hit.col);
+  }
+  return idx;
+}
+
+/** Есть ли у листа колонка под это поле — для оценки листа */
 function findColumn(headers: string[], field: string): number {
-  const wanted = COLUMNS[field] ?? [];
-  for (let i = 0; i < headers.length; i++) {
-    const h = clean(headers[i]).toLowerCase();
-    if (!h) continue;
-    if (wanted.some(w => h === w)) return i;
+  return mapColumns(headers)[field] ?? -1;
+}
+
+/**
+ * Колонка с именами, у которой нет заголовка.
+ *
+ * На листе анкет первый столбец подписан пусто — там просто идут фамилии.
+ * Ищем столбец, где больше половины значений выглядят как «Имя Фамилия».
+ */
+function guessNameColumn(rows: unknown[][]): number {
+  const limit = Math.min(rows.length, 40);
+  let best = -1, bestScore = 0;
+
+  for (let col = 0; col < 6; col++) {
+    let names = 0, filled = 0;
+    for (let r = 1; r < limit; r++) {
+      const v = clean(rows[r]?.[col]);
+      if (!v) continue;
+      filled++;
+      if (/^[А-ЯЁA-Z][а-яёa-z-]+\s+[А-ЯЁA-Z][а-яёa-z-]+$/.test(v)) names++;
+    }
+    if (filled < 3) continue;
+    const score = names / filled;
+    if (score > 0.5 && score > bestScore) { bestScore = score; best = col; }
   }
-  // Точного совпадения нет — пробуем вхождение, но только для длинных названий
-  for (let i = 0; i < headers.length; i++) {
-    const h = clean(headers[i]).toLowerCase();
-    if (h.length >= 3 && wanted.some(w => w.length >= 3 && h.includes(w))) return i;
-  }
-  return -1;
+  return best;
 }
 
 /** Насколько лист похож на список людей: по нему выбираем главный */
@@ -162,6 +219,8 @@ function scoreSheet(rows: unknown[][]): number {
   let score = 0;
   if (findColumn(headers, "fullName") >= 0) score += 10;
   if (findColumn(headers, "firstName") >= 0) score += 8;
+  // Колонка имён без заголовка — лист анкет выглядит именно так
+  if (findColumn(headers, "fullName") < 0 && guessNameColumn(rows) >= 0) score += 7;
   if (findColumn(headers, "phone") >= 0) score += 5;
   if (findColumn(headers, "username") >= 0) score += 5;
   // Длинный лист с людьми ценнее короткого справочника
@@ -194,7 +253,11 @@ function readMastermind(rows: unknown[][]): Map<string, string> {
   return out;
 }
 
-export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
+/**
+ * @param sheetName — разобрать именно этот лист. Не указан — выбираем сами
+ *   по составу колонок: в рабочей книге список людей редко идёт первым.
+ */
+export function parseWorkbook(buffer: ArrayBuffer, sheetName?: string): ParseResult {
   const wb = XLSX.read(buffer, { type: "array" });
   const sheetsSeen = wb.SheetNames;
 
@@ -203,8 +266,9 @@ export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
     rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, blankrows: false }) as unknown[][],
   }));
 
-  // Главный лист выбираем сами: в рабочей книге список людей редко идёт первым
-  const main = sheets.slice().sort((a, b) => scoreSheet(b.rows) - scoreSheet(a.rows))[0];
+  const main = sheetName
+    ? sheets.find(x => x.name === sheetName)
+    : sheets.slice().sort((a, b) => scoreSheet(b.rows) - scoreSheet(a.rows))[0];
   if (!main || main.rows.length < 2) {
     return { people: [], skipped: [], sheetUsed: "", sheetsSeen, columnMap: {} };
   }
@@ -214,11 +278,16 @@ export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
   const mastermind = mmSheet ? readMastermind(mmSheet.rows) : new Map<string, string>();
 
   const headers = (main.rows[0] ?? []).map(clean);
-  const idx: Record<string, number> = {};
-  for (const field of Object.keys(COLUMNS)) idx[field] = findColumn(headers, field);
+  const idx = mapColumns(headers);
+
+  // Столбец с именами может быть не подписан — тогда ищем его по содержимому
+  if (idx.fullName < 0 && idx.firstName < 0) {
+    const guessed = guessNameColumn(main.rows);
+    if (guessed >= 0) idx.fullName = guessed;
+  }
 
   const columnMap: Record<string, string> = {};
-  for (const [field, i] of Object.entries(idx)) if (i >= 0) columnMap[field] = headers[i] || `колонка ${i + 1}`;
+  for (const [field, i] of Object.entries(idx)) if (i >= 0) columnMap[field] = headers[i] || `столбец ${i + 1} (без заголовка)`;
 
   const people: ParsedPerson[] = [];
   const skipped: ParseResult["skipped"] = [];
@@ -272,6 +341,7 @@ export function parseWorkbook(buffer: ArrayBuffer): ParseResult {
       username,
       telegramId: idx.telegramId >= 0 ? (clean(row[idx.telegramId]).match(/^\d{5,}$/)?.[0] ?? null) : null,
       bizField: idx.bizField >= 0 ? clean(row[idx.bizField]) || null : null,
+      bizDescription: idx.bizDescription >= 0 ? clean(row[idx.bizDescription]) || null : null,
       about: idx.about >= 0 ? clean(row[idx.about]) || null : null,
       internalNote: idx.internalNote >= 0 ? clean(row[idx.internalNote]) || null : null,
       mmGroup: mastermind.get(nameKey(source)) ?? null,
@@ -315,6 +385,7 @@ export function mergeDuplicates(people: ParsedPerson[]): {
     seen.username ??= p.username;
     seen.telegramId ??= p.telegramId;
     seen.bizField ??= p.bizField;
+    seen.bizDescription ??= p.bizDescription;
     seen.about ??= p.about;
     seen.internalNote ??= p.internalNote;
     seen.birthday ??= p.birthday;

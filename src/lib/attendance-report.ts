@@ -20,8 +20,8 @@ export interface ReportEvent {
   walkIns: number;
   category: { name: string };
   /** counts — запись резидента: сотрудники и дубли карточек в посещения резидентов не идут */
-  registrations: Array<{ userId: string; status: string; attended: boolean | null; counts?: boolean; name?: string }>;
-  guests: Array<{ status: string; attended: boolean | null }>;
+  registrations: Array<{ userId: string; status: string; attended: boolean | null; counts?: boolean; name?: string; walkIn?: boolean }>;
+  guests: Array<{ status: string; attended: boolean | null; walkIn?: boolean }>;
 }
 
 export interface ReportRow {
@@ -34,7 +34,10 @@ export interface ReportRow {
   residentsCame: number;
   guestsRegistered: number;
   guestsCame: number;
+  /** Без записи: поимённые (резиденты и гости) и счётчик «ещё без имени» */
   walkIns: number;
+  /** Из них резидентов клуба, внесённых поимённо */
+  residentsWalkIn: number;
   /** Все пришедшие: резиденты + гости + без записи */
   total: number;
   /** Отмечали ли посещаемость. Нет — строка в средние и конверсию не идёт */
@@ -124,12 +127,19 @@ export function buildAttendanceReport(
     if (ev.status === "cancelled" || !inRange(ev.date, start, end)) continue;
     if (ev.date > now) { upcoming++; continue; }
 
-    const regs = ev.registrations.filter(r => r.status === "paid");
-    const guests = ev.guests.filter(g => g.status === "paid");
+    // Записавшиеся — основа конверсии; пришедшие без записи считаются отдельно
+    const paidRegs = ev.registrations.filter(r => r.status === "paid");
+    const regs = paidRegs.filter(r => !r.walkIn);
+    const guests = ev.guests.filter(g => g.status === "paid" && !g.walkIn);
     const residentRegs = regs.filter(r => r.counts !== false);
     const residentsCame = residentRegs.filter(r => r.attended === true);
     const guestsCame = guests.filter(g => g.attended === true).length;
-    for (const r of residentsCame) {
+    const walkInResidents = paidRegs.filter(r => r.walkIn && r.counts !== false && r.attended !== false);
+    const walkInNamed = paidRegs.filter(r => r.walkIn && r.attended !== false).length
+      + ev.guests.filter(g => g.status === "paid" && g.walkIn && g.attended !== false).length;
+    const walkIns = walkInNamed + ev.walkIns;
+    // Посещения резидента — и по записи, и без неё
+    for (const r of [...residentsCame, ...walkInResidents]) {
       unique.add(r.userId);
       const v = visitsBy.get(r.userId) ?? { name: r.name ?? "", visits: 0 };
       v.visits++;
@@ -139,7 +149,7 @@ export function buildAttendanceReport(
     // Отметки по записавшимся — основа конверсии. Для средних хватает и счётчика
     // «без записи»: значит, на входе людей считали
     const marksTaken = regs.some(r => r.attended !== null) || guests.some(g => g.attended !== null);
-    const marked = marksTaken || ev.walkIns > 0;
+    const marked = marksTaken || walkIns > 0;
     const registered = residentRegs.length + guests.length;
     rows.push({
       id: ev.id,
@@ -151,8 +161,9 @@ export function buildAttendanceReport(
       residentsCame: residentsCame.length,
       guestsRegistered: guests.length,
       guestsCame,
-      walkIns: ev.walkIns,
-      total: residentsCame.length + guestsCame + ev.walkIns,
+      walkIns,
+      residentsWalkIn: walkInResidents.length,
+      total: residentsCame.length + guestsCame + walkIns,
       marked,
       conversion: marksTaken ? pct(residentsCame.length + guestsCame, registered) : null,
     });
@@ -169,7 +180,7 @@ export function buildAttendanceReport(
   const base = new Set(residents.map(r => r.id));
   const reached = [...unique].filter(id => base.has(id)).length;
   const inactiveList = residents.filter(r => !unique.has(r.id)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
-  const residentVisits = rows.reduce((s, r) => s + r.residentsCame, 0);
+  const residentVisits = rows.reduce((s, r) => s + r.residentsCame + r.residentsWalkIn, 0);
   const top = rows.filter(r => r.marked).sort((a, b) => b.total - a.total)[0];
   const markedCount = rows.filter(r => r.marked).length;
 
@@ -185,7 +196,7 @@ export function buildAttendanceReport(
     held: rows.length,
     marked: markedRows.length,
     upcoming,
-    residentVisits: sum(rows, "residentsCame"),
+    residentVisits,
     guestVisits: sum(rows, "guestsCame"),
     walkIns: sum(rows, "walkIns"),
     totalVisits: sum(rows, "total"),

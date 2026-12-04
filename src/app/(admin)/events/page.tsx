@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
-import { Plus, Edit2, Trash2, X, Calendar, Bot, BotOff, Sparkles, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Download, Megaphone, CalendarDays, ClipboardList, UserPlus, Search, MessageSquare } from "lucide-react";
+import { Plus, Edit2, Trash2, X, Calendar, Bot, BotOff, Sparkles, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Download, Megaphone, CalendarDays, ClipboardList, UserPlus, Search, MessageSquare, Ticket } from "lucide-react";
 import { toMskInputValue, formatMsk } from "@/lib/msk";
 import { PageHelp } from "@/components/ui/page-help";
 import { type GoogleEvent } from "@/components/admin/google-calendar-view";
@@ -18,6 +18,7 @@ import { ProofView, type ProofFields } from "@/components/ui/proof-view";
 import { Tip } from "@/components/ui/tip";
 import { EventsAnalytics } from "@/components/admin/events-analytics";
 import { AddParticipants } from "@/components/admin/add-participants";
+import { WalkInQuick } from "@/components/admin/walk-in-quick";
 import { useIsSuperAdmin } from "@/components/admin/role-context";
 import Link from "next/link";
 import { notify, ask, undoable } from "@/components/ui/feedback";
@@ -37,14 +38,21 @@ interface Event {
   paymentImage: string | null;
   calendarLink: string | null; isThisWeek: boolean; isThisMonth: boolean;
   isActive: boolean; showInBot: boolean; category: { name: string };
+  /** Открытое: в боте может записаться кто угодно — гостем */
+  isOpen: boolean;
   status: string; postponedFrom: string | null; statusNote: string; walkIns: number;
   guests: Array<{
     id: string; firstName: string; lastName: string | null; phone: string | null;
     note: string; status: string; addedBy: string; attended: boolean | null;
+    /** Пришёл без записи — внесли после начала */
+    walkIn: boolean;
+    /** Записался сам через бота на открытое мероприятие */
+    telegramId: string | null; username: string | null;
   }>;
   registrations: Array<ProofFields & {
     status: string;
     attended: boolean | null;
+    walkIn: boolean;
     userId: string;
     user: { firstName: string; lastName: string | null; username: string | null; telegramId: string | null };
   }>;
@@ -64,7 +72,7 @@ const emptyForm = {
   isFree: false, price: "",
   paymentImage: "",
   paymentLink: "", calendarLink: "",
-  isThisWeek: false, isThisMonth: false, showInBot: true,
+  isThisWeek: false, isThisMonth: false, showInBot: true, isOpen: false,
   // active | postponed | cancelled — меняется только у существующего мероприятия
   status: "active", statusNote: "",
 };
@@ -229,6 +237,26 @@ function DayMark({ date, isToday, count }: { date: Date; isToday: boolean; count
 }
 
 /** Заметки об одном участнике — лента у резидента и у гостя общая */
+/**
+ * Подтвердить участие, а мест не хватает — спросить, записать ли сверх лимита.
+ * Бывает часто: записались все десять, двое не придут, ещё двое придут без записи
+ */
+async function patchOverLimit(url: string, body: Record<string, unknown>): Promise<Response> {
+  const send = (extra: Record<string, unknown> = {}) =>
+    fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...extra }) });
+  const res = await send();
+  if (res.status !== 409) return res;
+  const data = await res.clone().json().catch(() => null);
+  if (data?.code !== "seats" || !await ask(`Записать сверх лимита? ${data.error} Место добавится сверх нормы — лимит в мероприятии не меняется.`, { confirm: "Записать сверх лимита" })) return res;
+  return send({ overLimit: true });
+}
+
+/** Конец сегодняшнего дня по Москве — миллисекунды */
+function endOfTodayMsk(): number {
+  const msk = new Date(Date.now() + 3 * 3600_000);
+  return Date.UTC(msk.getUTCFullYear(), msk.getUTCMonth(), msk.getUTCDate() + 1) - 3 * 3600_000;
+}
+
 function notesFor(ev: Event, who: { kind: "reg" | "guest"; id: string }): EventNote[] {
   return ev.notes.filter(n => (who.kind === "reg" ? n.registrationId === who.id : n.guestId === who.id));
 }
@@ -238,9 +266,10 @@ function notesFor(ev: Event, who: { kind: "reg" | "guest"; id: string }): EventN
  * Считаем по подтверждённым участникам — ожидающие оплаты в зал ещё не идут.
  */
 function attendanceOf(ev: Event) {
+  // Явка — среди записавшихся: пришедшие без записи считаются отдельно
   const all = [
-    ...ev.registrations.filter(r => r.status === "paid").map(r => r.attended),
-    ...ev.guests.filter(g => g.status === "paid").map(g => g.attended),
+    ...ev.registrations.filter(r => r.status === "paid" && !r.walkIn).map(r => r.attended),
+    ...ev.guests.filter(g => g.status === "paid" && !g.walkIn).map(g => g.attended),
   ];
   const came = all.filter(a => a === true).length;
   const missed = all.filter(a => a === false).length;
@@ -281,7 +310,8 @@ function NoteInput({ onSubmit }: { onSubmit: (text: string) => Promise<boolean> 
 
 export default function EventsPage() {
   const isSuper = useIsSuperAdmin();
-  const [view, setView] = useState<"list" | "analytics">(useSearchParams().get("view") === "analytics" ? "analytics" : "list");
+  const viewParam = useSearchParams().get("view");
+  const [view, setView] = useState<"list" | "past" | "analytics">(viewParam === "analytics" || viewParam === "past" ? viewParam : "list");
   const [events, setEvents] = useState<Event[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -323,6 +353,9 @@ export default function EventsPage() {
       после записи список перечитывается, и окно должно увидеть новых участников */
   const [addingToId, setAddingToId] = useState<string | null>(null);
   const addingTo = events.find(e => e.id === addingToId) ?? null;
+  // «Пришли без записи» — то же окно, но каждому сразу «был»
+  const [walkInToId, setWalkInToId] = useState<string | null>(null);
+  const walkInTo = events.find(e => e.id === walkInToId) ?? null;
   const [announceChatId, setAnnounceChatId] = useState("");
   const [announcing, setAnnouncing] = useState(false);
   const [announceOk, setAnnounceOk] = useState(false);
@@ -334,13 +367,19 @@ export default function EventsPage() {
   const [showGoogleUrlForm, setShowGoogleUrlForm] = useState(false);
   const [savingGoogleUrl, setSavingGoogleUrl] = useState(false);
 
-  /** Прошедшие мероприятия свёрнуты: их вдвое больше, чем предстоящих */
-  const [showPast, setShowPast] = useState(false);
-
   /**
    * Собирает ленту из готовых карточек. Саму карточку рисует переданная
    * функция — здесь только раскладка по датам, поведение не меняется.
    */
+  /** Сколько прошедших — для вкладки. Те же правила, что в ленте: строка Google, повторяющая наше мероприятие, не считается */
+  const pastCount = (() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const club = new Set(events.map(e => `${new Date(e.date).toDateString()}|${e.title.trim().toLowerCase()}`));
+    return events.filter(e => new Date(e.date) < todayStart).length
+      + googleEvents.filter(ge => new Date(ge.start) < todayStart && !club.has(`${new Date(ge.start).toDateString()}|${ge.title.trim().toLowerCase()}`)).length;
+  })();
+
   const renderFeed = (renderCard: (ev: Event) => React.ReactNode) => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -400,31 +439,36 @@ export default function EventsPage() {
 
     return (
       <>
-        {words.length > 0 && items.length === 0 && (
+        {words.length > 0 && (view === "past" ? past.length === 0 : items.length === 0) && (
           <div className="text-center py-10 text-[13px] text-[#86868b]">
             По запросу «{search}» ничего не нашлось
           </div>
         )}
 
-        {upcoming.length > 0
-          ? section(upcoming)
-          : items.length > 0 && (
-              <div className="text-center py-10 text-[13px] text-[#86868b]">
-                Ближайших мероприятий нет — всё, что есть, уже прошло
-              </div>
+        {/* Прошедшие — своей вкладкой: их вдвое больше, чем предстоящих, и в общем списке они мешали */}
+        {view === "past" ? (
+          past.length > 0
+            ? section(past)
+            : words.length === 0 && (
+                <div className="text-center py-10 text-[13px] text-[#86868b]">Прошедших мероприятий пока нет</div>
+              )
+        ) : (
+          <>
+            {upcoming.length > 0
+              ? section(upcoming)
+              : words.length === 0 && items.length > 0 && (
+                  <div className="text-center py-10 text-[13px] text-[#86868b]">
+                    Ближайших мероприятий нет — всё, что есть, уже прошло
+                  </div>
+                )}
+            {/* Ищут чаще старое: если нашлось только в прошедших — подсказываем, где */}
+            {words.length > 0 && past.length > 0 && (
+              <button type="button" onClick={() => setView("past")}
+                className="w-full rounded-xl border border-dashed border-black/[0.12] py-3 text-[13px] text-[#545458] hover:text-[#1d1d1f] hover:border-black/25 transition-colors">
+                Ещё {past.length} в прошедших — показать
+              </button>
             )}
-
-        {past.length > 0 && (
-          <div className="pt-4">
-            <button
-              onClick={() => setShowPast(v => !v)}
-              className="flex items-center gap-1.5 text-[13px] font-medium text-[#545458] hover:text-[#1d1d1f] transition-colors"
-            >
-              {showPast ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              Прошедшие · {past.length}
-            </button>
-            {(showPast || words.length > 0) && <div className="space-y-2.5 mt-2.5">{section(past, true)}</div>}
-          </div>
+          </>
         )}
       </>
     );
@@ -514,11 +558,7 @@ export default function EventsPage() {
 
   const confirmReg = async (id: string, status: "paid" | "rejected") => {
     setConfirmingId(id);
-    const res = await fetch(`/api/registrations/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
+    const res = await patchOverLimit(`/api/registrations/${id}`, { status });
     await checkOk(res, status === "paid" ? "Не удалось подтвердить заявку" : "Не удалось отклонить заявку");
     await load();
     setConfirmingId(null);
@@ -541,11 +581,7 @@ export default function EventsPage() {
   };
 
   const confirmGuest = async (ev: Event, guestId: string) => {
-    const res = await fetch(`/api/events/${ev.id}/guests/${guestId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "paid" }),
-    });
+    const res = await patchOverLimit(`/api/events/${ev.id}/guests/${guestId}`, { status: "paid" });
     if (!await checkOk(res, "Не удалось подтвердить гостя")) return;
     await load();
   };
@@ -654,8 +690,9 @@ export default function EventsPage() {
   const exportParticipants = (ev: Event) => {
     const paid = ev.registrations.filter(r => r.status === "paid");
     const paidGuests = ev.guests.filter(g => g.status === "paid");
+    const mark = (a: boolean | null) => (a === true ? "был" : a === false ? "не пришёл" : "");
     const rows = [
-      ["№", "Имя", "Фамилия", "Username", "Telegram ID", "Телефон", "Кто"],
+      ["№", "Имя", "Фамилия", "Username", "Telegram ID", "Телефон", "Кто", "Запись", "Был"],
       ...paid.map((r, i) => [
         i + 1,
         r.user.firstName,
@@ -664,6 +701,8 @@ export default function EventsPage() {
         r.user.telegramId ?? "",
         "",
         "резидент",
+        r.walkIn ? "без записи" : "записался",
+        mark(r.attended),
       ]),
       // Гости идут в том же файле: на входе список нужен целиком
       ...paidGuests.map((g, i) => [
@@ -674,6 +713,8 @@ export default function EventsPage() {
         "",
         g.phone || "",
         g.note ? `гость · ${g.note}` : "гость",
+        g.walkIn ? "без записи" : "записался",
+        mark(g.attended),
       ]),
     ];
     const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -718,7 +759,7 @@ export default function EventsPage() {
         calendarLink: "",
         isThisWeek: data.isThisWeek || false,
         isThisMonth: data.isThisMonth || false,
-        showInBot: true,
+        showInBot: true, isOpen: false,
         status: "active", statusNote: "",
       });
       setShowAi(false);
@@ -739,7 +780,7 @@ export default function EventsPage() {
       paymentImage: ev.paymentImage || "",
       paymentLink: ev.paymentLink || "",
       calendarLink: ev.calendarLink || "", isThisWeek: ev.isThisWeek,
-      isThisMonth: ev.isThisMonth, showInBot: ev.showInBot,
+      isThisMonth: ev.isThisMonth, showInBot: ev.showInBot, isOpen: ev.isOpen,
       status: ev.status || "active", statusNote: ev.statusNote || "",
     });
     setShowForm(true);
@@ -752,7 +793,7 @@ export default function EventsPage() {
       date: toMskInputValue(ge.start), location: ge.location || "",
       limitSeats: false, maxParticipants: "12", imageUrl: "", isFree: false, price: "", paymentImage: "",
       paymentLink: "", calendarLink: "",
-      isThisWeek: false, isThisMonth: false, showInBot: true,
+      isThisWeek: false, isThisMonth: false, showInBot: true, isOpen: false,
       status: "active", statusNote: "",
     });
     setShowForm(true);
@@ -788,6 +829,31 @@ export default function EventsPage() {
   };
 
   // Быстрый toggle «показывать в боте» прямо из карточки
+  /** Открыть мероприятие для гостей в боте или закрыть обратно */
+  const toggleOpen = async (ev: Event) => {
+    setToggling(ev.id);
+    const res = await fetch(`/api/events/${ev.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isOpen: !ev.isOpen }),
+    });
+    if (await checkOk(res, "Не удалось изменить запись гостей")) notify(ev.isOpen ? "Гости больше не смогут записаться в боте" : "Теперь в боте может записаться кто угодно — гостем");
+    await load();
+    setToggling(null);
+  };
+
+  /** Ссылка для гостей: открывает это мероприятие в клубном боте */
+  const [botUsername, setBotUsername] = useState("");
+  useEffect(() => {
+    fetch("/api/events/guest-link").then(r => (r.ok ? r.json() : null)).then(d => setBotUsername(d?.username ?? "")).catch(() => {});
+  }, []);
+  const copyGuestLink = async (ev: Event) => {
+    if (!botUsername) { notify("Не знаю @username клубного бота — он появится после перезапуска бота"); return; }
+    const link = `https://t.me/${botUsername}?start=ev_${ev.id}`;
+    try { await navigator.clipboard.writeText(link); notify("Ссылка для гостей скопирована"); }
+    catch { window.prompt("Скопируйте ссылку:", link); }
+  };
+
   const toggleBotVisibility = async (ev: Event) => {
     setToggling(ev.id);
     const res = await fetch(`/api/events/${ev.id}`, {
@@ -811,7 +877,7 @@ export default function EventsPage() {
               title="Мероприятия"
             description="Лента мероприятий клуба: ближайшие сверху, сгруппированы по дням. Отсюда же они попадают в бота и в анонсы для групп."
             sections={[
-              { icon: "📆", title: "Как читать ленту", body: "Слева от карточек — число и день недели. Сегодняшний день выделен чёрным. Если в один день несколько мероприятий, они стоят под одной датой и рядом появляется пометка «2 шт.» — так видно накладки. Прошедшие свёрнуты внизу под кнопкой «Прошедшие»." },
+              { icon: "📆", title: "Как читать ленту", body: "Слева от карточек — число и день недели. Сегодняшний день выделен чёрным. Если в один день несколько мероприятий, они стоят под одной датой и рядом появляется пометка «2 шт.» — так видно накладки. Прошедшие — на своей вкладке «Прошедшие», свежие сверху." },
               { icon: "🖼", title: "Обложка", body: "Загрузите картинку в форме мероприятия — бот покажет её резиденту в карточке и приложит к анонсу в группе. Без картинки в списке стоит плашка с первой буквой названия." },
               { icon: "🎟", title: "Стоимость и бесплатные", body: "Сумма — отдельное поле, не надо писать её в описании: бот и ассистент называют её резиденту. Тумблер «Участие бесплатное» убирает реквизиты, а резидент записывается сразу — без чека и без вашего подтверждения." },
               { icon: "🤖", title: "Кнопки у карточки", body: "Зелёный робот — мероприятие видно резидентам в боте, серый перечёркнутый — скрыто (карточка тогда с пунктирной рамкой). Рупор — отправить анонс в группу. Карандаш — изменить, корзина — удалить. Наведите на любую, чтобы прочитать подсказку." },
@@ -832,7 +898,10 @@ export default function EventsPage() {
       </div>
 
       <div className="flex gap-1 border-b border-black/[0.06]" role="group" aria-label="Вкладки мероприятий">
-        <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "list" ? "border-[#111] font-medium" : "border-transparent text-[#636366]"}`}>Список мероприятий</button>
+        <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "list" ? "border-[#111] font-medium" : "border-transparent text-[#636366]"}`}>Ближайшие</button>
+        <button type="button" onClick={() => setView("past")} aria-pressed={view === "past"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "past" ? "border-[#111] font-medium" : "border-transparent text-[#636366]"}`}>
+          Прошедшие{pastCount > 0 ? <span className="ml-1 text-[#86868b] font-normal">{pastCount}</span> : null}
+        </button>
         <button type="button" onClick={() => setView("analytics")} aria-pressed={view === "analytics"} className={`px-4 py-2 text-[13px] border-b-2 ${view === "analytics" ? "border-[#111] font-medium" : "border-transparent text-[#636366]"}`}>Аналитика</button>
       </div>
       {view === "analytics" ? <EventsAnalytics /> : <>
@@ -1022,6 +1091,7 @@ export default function EventsPage() {
               </div>
               <div className="sm:col-span-2 flex flex-wrap gap-5 pt-1">
                 <Toggle checked={form.showInBot} onChange={(v) => setForm({ ...form, showInBot: v })} label="Показывать в боте" />
+                <Toggle checked={form.isOpen} onChange={(v) => setForm({ ...form, isOpen: v })} label="Открытое — гости запишутся сами в боте" />
                 <Toggle checked={form.isThisWeek} onChange={(v) => setForm({ ...form, isThisWeek: v })} label="На этой неделе" />
                 <Toggle checked={form.isThisMonth} onChange={(v) => setForm({ ...form, isThisMonth: v })} label="На этот месяц" />
               </div>
@@ -1132,9 +1202,14 @@ export default function EventsPage() {
         <div className="space-y-2.5">
           {renderFeed((ev) => {
             // Гость занимает место наравне с резидентом
-            const paidGuests = ev.guests.filter((g) => g.status === "paid").length;
+            // Пришедшие без записи мест не занимают — они отдельным списком
+            const paidGuests = ev.guests.filter((g) => g.status === "paid" && !g.walkIn).length;
             const pendingGuests = ev.guests.filter((g) => g.status !== "paid");
-            const paid = ev.registrations.filter((r) => r.status === "paid").length + paidGuests;
+            const paid = ev.registrations.filter((r) => r.status === "paid" && !r.walkIn).length + paidGuests;
+            const walkInRegs = ev.registrations.filter((r) => r.status === "paid" && r.walkIn);
+            const walkInGuests = ev.guests.filter((g) => g.walkIn);
+            // Список «без записи» открыт с дня мероприятия: на входе вносят ещё до начала
+            const started = ev.status !== "cancelled" && new Date(ev.date).getTime() <= endOfTodayMsk();
             const limited = ev.maxParticipants > 0;
             const spots = ev.maxParticipants - paid;
             const fill = limited ? Math.min(100, Math.round((paid / ev.maxParticipants) * 100)) : 0;
@@ -1185,9 +1260,32 @@ export default function EventsPage() {
                               ev.isFree ? "бесплатно" : ev.price > 0 ? `${ev.price.toLocaleString("ru-RU")} ₽` : null,
                             ].filter(Boolean).join(" · ")}
                           </p>
+                          {ev.isOpen && ev.status !== "cancelled" && (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 font-medium">
+                                <Ticket className="h-3 w-3" />Открытое — гости записываются в боте
+                              </span>
+                              <button type="button" onClick={() => copyGuestLink(ev)} className="text-[#545458] hover:text-[#111] underline underline-offset-2">
+                                ссылка для гостей
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          <Tip text={ev.isOpen ? "Закрыть запись для гостей" : "Открыть для гостей: в боте сможет записаться кто угодно"}>
+                            <button
+                              onClick={() => toggleOpen(ev)}
+                              disabled={isToggling}
+                              aria-label={ev.isOpen ? "Закрыть для гостей" : "Открыть для гостей"}
+                              aria-pressed={ev.isOpen}
+                              className={`w-8 h-8 flex items-center justify-center rounded-[9px] transition-colors ${
+                                ev.isOpen ? "text-violet-600 bg-violet-50 hover:bg-violet-100" : "text-[#a1a1a6] hover:bg-black/[0.05]"
+                              } ${isToggling ? "opacity-50" : ""}`}
+                            >
+                              <Ticket className="h-4 w-4" />
+                            </button>
+                          </Tip>
                           <Tip text={ev.showInBot ? "Скрыть от резидентов в боте" : "Показать резидентам в боте"}>
                             <button
                               onClick={() => toggleBotVisibility(ev)}
@@ -1298,11 +1396,6 @@ export default function EventsPage() {
 
                       <div>
 
-                        {/* Пришли без записи — считают на входе, после начала */}
-                        {ev.status !== "cancelled" && new Date(ev.date) <= new Date() && (
-                          <WalkIns ev={ev} onSaved={load} />
-                        )}
-
                         {/* Список участников */}
                         {expandedParticipants.has(ev.id) && (paid > 0 || ev.guests.length > 0) && (
                           <div className="mt-2 space-y-1">
@@ -1336,7 +1429,7 @@ export default function EventsPage() {
                               );
                             })()}
                             {ev.registrations
-                              .filter(r => r.status === "paid")
+                              .filter(r => r.status === "paid" && !r.walkIn)
                               .map((r, i) => (
                                 <div key={r.id} className="text-[12px] text-[#3a3a3c] bg-black/3 rounded-[7px] px-2.5 py-1.5">
                                   <div className="flex items-center gap-2">
@@ -1371,8 +1464,8 @@ export default function EventsPage() {
 
                             {/* Гости — люди не из клуба. Нумерация продолжает
                                 общий список: на входе он один */}
-                            {ev.guests.map((g, i) => {
-                              const number = ev.registrations.filter(r => r.status === "paid").length + i + 1;
+                            {ev.guests.filter(g => !g.walkIn).map((g, i) => {
+                              const number = ev.registrations.filter(r => r.status === "paid" && !r.walkIn).length + i + 1;
                               const waiting = g.status !== "paid";
                               return (
                                 <div key={g.id} className={`text-[12px] rounded-[7px] px-2.5 py-1.5 ${
@@ -1386,8 +1479,9 @@ export default function EventsPage() {
                                     </span>
                                     <span className="font-medium flex-1 truncate">
                                       {g.firstName} {g.lastName || ""}
-                                      <span className="ml-1.5 text-[10px] uppercase tracking-wide text-[#86868b]">гость</span>
+                                      <span className="ml-1.5 text-[10px] uppercase tracking-wide text-[#86868b]">гость{g.addedBy === "бот" ? " · сам через бота" : ""}</span>
                                     </span>
+                                    {g.username && <span className="text-[#86868b] shrink-0">@{g.username}</span>}
                                     {g.phone && <span className="text-[#86868b] shrink-0">{g.phone}</span>}
                                     {!waiting && <AttendMark ev={ev} who={{ kind: "guest", id: g.id }} value={g.attended} />}
                                     <NotesMark ev={ev} who={{ kind: "guest", id: g.id }} />
@@ -1412,6 +1506,60 @@ export default function EventsPage() {
                                 </div>
                               );
                             })}
+                          </div>
+                        )}
+
+                        {/* Пришли без записи — второй список, открывается с начала мероприятия.
+                            Поимённо: видно, кто приходит, не записавшись, и как часто */}
+                        {started && (
+                          <div className="mt-2 rounded-[9px] border border-dashed border-black/10 px-2.5 py-2 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                              <span className="text-[10px] uppercase tracking-wide text-[#86868b] font-medium">
+                                Пришли без записи{walkInRegs.length + walkInGuests.length + ev.walkIns > 0 ? ` · ${walkInRegs.length + walkInGuests.length + ev.walkIns}` : ""}
+                              </span>
+                              <WalkInQuick eventId={ev.id} registrations={ev.registrations} onSaved={load} />
+                              <button
+                                onClick={() => setWalkInToId(ev.id)}
+                                className="text-[12px] text-[#545458] hover:text-[#1d1d1f] underline underline-offset-2 transition-colors"
+                              >
+                                несколько сразу
+                              </button>
+                              <WalkIns ev={ev} onSaved={load} />
+                            </div>
+                            {walkInRegs.map(r => (
+                              <div key={r.id} className="text-[12px] text-[#3a3a3c] bg-black/3 rounded-[7px] px-2.5 py-1.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] shrink-0" title="Был">✓</span>
+                                  <span className="font-medium flex-1">{r.user.firstName} {r.user.lastName || ""}</span>
+                                  {r.user.username && <span className="text-[#86868b]">@{r.user.username}</span>}
+                                  <NotesMark ev={ev} who={{ kind: "reg", id: r.id }} />
+                                  <button onClick={() => deleteReg(r.id)} title="Убрать из пришедших"
+                                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-red-100 transition-colors shrink-0">
+                                    <X className="h-3 w-3 text-red-400" />
+                                  </button>
+                                </div>
+                                {openNotes.has(`reg:${r.id}`) && <NotesPanel ev={ev} who={{ kind: "reg", id: r.id }} />}
+                              </div>
+                            ))}
+                            {walkInGuests.map(g => (
+                              <div key={g.id} className="text-[12px] text-[#3a3a3c] bg-black/3 rounded-[7px] px-2.5 py-1.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] shrink-0" title="Был">✓</span>
+                                  <span className="font-medium flex-1 truncate">
+                                    {g.firstName} {g.lastName || ""}
+                                    <span className="ml-1.5 text-[10px] uppercase tracking-wide text-[#86868b]">гость</span>
+                                  </span>
+                                  {g.phone && <span className="text-[#86868b] shrink-0">{g.phone}</span>}
+                                  <NotesMark ev={ev} who={{ kind: "guest", id: g.id }} />
+                                  <button onClick={() => deleteGuest(ev, g.id)} title="Убрать из пришедших"
+                                    className="w-5 h-5 flex items-center justify-center rounded hover:bg-red-100 transition-colors shrink-0">
+                                    <X className="h-3 w-3 text-red-400" />
+                                  </button>
+                                </div>
+                                {g.note && <p className="pl-7 text-[11px] text-[#86868b] truncate">{g.note}</p>}
+                                {openNotes.has(`guest:${g.id}`) && <NotesPanel ev={ev} who={{ kind: "guest", id: g.id }} />}
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -1545,13 +1693,21 @@ export default function EventsPage() {
         onClose={() => setAddingToId(null)}
         onDone={load}
       />
+      <AddParticipants
+        walkIn
+        event={walkInTo}
+        registrations={walkInTo?.registrations ?? []}
+        guests={walkInTo?.guests ?? []}
+        onClose={() => setWalkInToId(null)}
+        onDone={load}
+      />
       </>}
     </div>
   );
 }
 
 /**
- * Счётчик «пришли без записи». Сохраняем с задержкой: на входе жмут «+»
+ * Счётчик пришедших без записи, чьих имён не знаем (известных вносят поимённо). Сохраняем с задержкой: на входе жмут «+»
  * по одному на человека, и запрос на каждое нажатие не нужен.
  */
 function WalkIns({ ev, onSaved }: { ev: Event; onSaved: () => void }) {
@@ -1578,15 +1734,15 @@ function WalkIns({ ev, onSaved }: { ev: Event; onSaved: () => void }) {
   };
 
   return (
-    <div className="mt-2 flex items-center gap-2 text-[12px] text-[#545458]">
-      <span>Пришли без записи</span>
+    <div className="flex items-center gap-2 text-[12px] text-[#545458]" title="Если имён не знаете — просто сколько человек пришло без записи">
+      <span>ещё без имени</span>
       <div className="flex items-center rounded-lg border border-black/10 bg-white/80">
         <button type="button" onClick={() => change(value - 1)} disabled={value === 0} aria-label="Меньше"
           className="w-6 h-6 flex items-center justify-center hover:bg-black/[0.04] disabled:opacity-30 rounded-l-lg">−</button>
         <input
           type="number" min={0} inputMode="numeric" value={value}
           onChange={e => change(parseInt(e.target.value || "0", 10) || 0)}
-          aria-label="Пришли без записи"
+          aria-label="Пришли без записи, без имени"
           className="w-10 h-6 text-center tabular-nums bg-transparent text-[#1d1d1f] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
         <button type="button" onClick={() => change(value + 1)} aria-label="Больше"

@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { sendToTelegram } from "./tg-send";
 import { isPaying } from "./resident-state";
 import { answeredText, choicesOf, parseOptions, questionMessage, type InlineKeyboard, type QuestionView } from "./survey-core";
+import { notifyApp } from "./mobile/notify";
 
 /**
  * Опросы в клубном боте — всё, что работает с базой: кому отправить,
@@ -74,6 +75,13 @@ export async function sendSurvey(surveyId: string): Promise<{ sent: number; fail
     await new Promise(res => setTimeout(res, SEND_DELAY_MS));
   }
   await prisma.survey.update({ where: { id: surveyId }, data: { status: "active", sentAt: survey.sentAt ?? new Date() } });
+  await notifyApp(audience.map(u => u.id), {
+    kind: "news",
+    title: "Новый опрос клуба",
+    body: survey.title,
+    link: `survey:${survey.id}`,
+    dedupeKey: `survey:${survey.id}`,
+  });
   return { sent, failed };
 }
 

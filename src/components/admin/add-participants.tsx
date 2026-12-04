@@ -43,16 +43,22 @@ export function AddParticipants({
   guests: eventGuests,
   onClose,
   onDone,
+  walkIn = false,
 }: {
   /** null — окно закрыто */
   event: ParticipantsEvent | null;
   /** Кто уже записан на это мероприятие и с каким статусом */
-  registrations: Array<{ userId: string; status: string }>;
+  registrations: Array<{ userId: string; status: string; walkIn?: boolean; attended?: boolean | null }>;
   /** Гости этого мероприятия: места они занимают наравне с резидентами */
-  guests: Array<{ status: string }>;
+  guests: Array<{ status: string; walkIn?: boolean }>;
   onClose: () => void;
   /** Вызывается после записи — страница перечитывает список */
   onDone: () => void;
+  /**
+   * «Пришли без записи»: вносим после начала, у каждого сразу «был». Места
+   * не занимают, уведомлений нет. Кто записывался — просто отмечается «был»
+   */
+  walkIn?: boolean;
 }) {
   const [residents, setResidents] = useState<Resident[]>([]);
   const [loading, setLoading] = useState(false);
@@ -108,13 +114,17 @@ export function AddParticipants({
 
   if (!event) return null;
 
+  // Пришедшие без записи мест не занимают
   const alreadyPaid =
-    registrations.filter(r => r.status === "paid").length +
-    eventGuests.filter(g => g.status === "paid").length;
+    registrations.filter(r => r.status === "paid" && !r.walkIn).length +
+    eventGuests.filter(g => g.status === "paid" && !g.walkIn).length;
   const left = seatsLeft(event.maxParticipants, alreadyPaid);
   // Тех, кто уже подтверждён, второй раз не считаем — место за ними
   const adding = [...picked].filter(id => statusByUser.get(id) !== "paid").length;
-  const overLimit = source === "club" && status === "paid" && left !== null && adding > left;
+  const needed = source === "club" ? adding : 1;
+  // Мест не хватает — менеджер всё равно может записать: сверх лимита
+  const overLimit = !walkIn && status === "paid" && left !== null && needed > left;
+  const regByUser = new Map(registrations.map(r => [r.userId, r]));
 
   const toggle = (id: string) =>
     setPicked(prev => {
@@ -128,7 +138,7 @@ export function AddParticipants({
     const res = await fetch(`/api/events/${event.id}/guests`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...guest, status }),
+      body: JSON.stringify({ ...guest, status, walkIn, overLimit }),
     });
     setSaving(false);
 
@@ -138,8 +148,11 @@ export function AddParticipants({
       return;
     }
     const name = `${guest.firstName} ${guest.lastName}`.trim();
+    const saved = await res.json().catch(() => null);
     setGuest(emptyGuest);
-    setResult({ added: [`${name} (гость)`], updated: [], skipped: [], notified: 0, notifyErrors: [], guest: true });
+    setResult(saved?.registeredBefore
+      ? { added: [], updated: [`${name} (гость) — записывался, отмечен «был»`], skipped: [], notified: 0, notifyErrors: [], guest: true }
+      : { added: [`${name} (гость)`], updated: [], skipped: [], notified: 0, notifyErrors: [], guest: true });
     onDone();
   };
 
@@ -148,7 +161,7 @@ export function AddParticipants({
     const res = await fetch("/api/registrations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventId: event.id, userIds: [...picked], status, notify }),
+      body: JSON.stringify({ eventId: event.id, userIds: [...picked], status, notify: notify && !walkIn, walkIn, overLimit }),
     });
     setSaving(false);
 
@@ -164,16 +177,16 @@ export function AddParticipants({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={`Добавить участников · ${event.title}`} width="lg">
+    <Modal open={open} onClose={onClose} title={`${walkIn ? "Пришли без записи" : "Добавить участников"} · ${event.title}`} width="lg">
       {result ? (
         <div className="space-y-3">
           <div className="flex items-start gap-2 rounded-[12px] border border-emerald-100 bg-emerald-50 px-3 py-2.5">
             <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
             <div className="text-[13px] text-emerald-800 space-y-0.5">
-              {result.added.length > 0 && <p>Записано: {result.added.join(", ")}</p>}
+              {result.added.length > 0 && <p>{walkIn ? "Отмечены «был» без записи" : "Записано"}: {result.added.join(", ")}</p>}
               {result.updated.length > 0 && <p>Статус изменён: {result.updated.join(", ")}</p>}
               {result.added.length === 0 && result.updated.length === 0 && <p>Список участников не изменился.</p>}
-              {notify && !result.guest && (
+              {notify && !walkIn && !result.guest && (
                 <p className="text-emerald-700">Уведомлений отправлено: {result.notified}</p>
               )}
             </div>
@@ -214,6 +227,13 @@ export function AddParticipants({
             ))}
           </div>
 
+          {walkIn ? (
+            <p className="text-[12px] text-[#636366] leading-relaxed">
+              Кто пришёл, не записавшись: у каждого сразу отметка «был», места они не занимают и
+              в явку записавшихся не идут. Так видно поимённо, кто часто приходит без записи.
+              Если человек всё-таки записывался — он просто отметится «был» в основном списке.
+            </p>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             {([["paid", "Участвует"], ["pending", "Ждёт оплаты"]] as const).map(([key, label]) => (
               <button
@@ -232,13 +252,13 @@ export function AddParticipants({
                 : "Попадёт в «Ожидают подтверждения» — как заявка из бота"}
             </span>
           </div>
+          )}
 
-          {hasSeatLimit(event.maxParticipants) && (
-            <p className={`text-[12px] ${overLimit ? "text-red-600" : "text-[#636366]"}`}>
+          {!walkIn && hasSeatLimit(event.maxParticipants) && (
+            <p className={`text-[12px] ${overLimit ? "text-amber-700" : "text-[#636366]"}`}>
               Свободно мест: {left} из {event.maxParticipants}
               {source === "club" && adding > 0 ? ` · выбрано ${adding}` : ""}
-              {overLimit ? " — мест не хватит, увеличьте лимит в мероприятии" : ""}
-              {source === "guest" && status === "paid" && left !== null && left < 1 ? " — мест нет" : ""}
+              {overLimit ? " — мест не хватает: запишем сверх лимита, сам лимит не изменится" : ""}
             </p>
           )}
 
@@ -263,7 +283,7 @@ export function AddParticipants({
                 </div>
               </div>
               <p className="text-[11px] text-[#86868b] leading-relaxed">
-                Гость занимает место наравне с резидентами, но карточку резидента не получает:
+                {walkIn ? "Гость" : "Гость занимает место наравне с резидентами, но"} карточку резидента не получает:
                 клубные рассылки и подбор пар в Квантум Кофе его не касаются. Сообщение в боте ему
                 не уйдёт — его там нет. Если человек уже резидент, панель это заметит по телефону
                 и предложит записать его из списка.
@@ -273,9 +293,9 @@ export function AddParticipants({
                 <Button
                   size="sm"
                   onClick={addGuest}
-                  disabled={saving || !guest.firstName.trim() || (status === "paid" && left !== null && left < 1)}
+                  disabled={saving || !guest.firstName.trim()}
                 >
-                  {saving ? "Записываю…" : "Записать гостя"}
+                  {saving ? "Записываю…" : walkIn ? "Отметить «был»" : overLimit ? "Записать сверх лимита" : "Записать гостя"}
                 </Button>
               </div>
             </div>
@@ -324,7 +344,9 @@ export function AddParticipants({
                     {/* Резидент без Telegram ID уведомление не получит — пусть это
                         будет видно до отправки, а не в списке ошибок после */}
                     {!u.telegramId && <Badge variant="secondary">не в боте</Badge>}
-                    {already === "paid" && <Badge variant="success">уже участвует</Badge>}
+                    {already === "paid" && (walkIn
+                      ? <Badge variant="success">{regByUser.get(u.id)?.walkIn ? "уже без записи" : "записывался"}</Badge>
+                      : <Badge variant="success">уже участвует</Badge>)}
                     {already === "pending" && <Badge variant="warning">ждёт оплаты</Badge>}
                     {already === "rejected" && <Badge variant="destructive">отклонён</Badge>}
                   </button>
@@ -333,7 +355,7 @@ export function AddParticipants({
             )}
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer select-none">
+          {!walkIn && <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={notify}
@@ -344,12 +366,12 @@ export function AddParticipants({
               Сообщить резидентам в боте
               <span className="text-[#86868b]"> — снимите, если записываете задним числом</span>
             </span>
-          </label>
+          </label>}
 
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" size="sm" onClick={onClose}>Отмена</Button>
-            <Button size="sm" onClick={submit} disabled={saving || picked.size === 0 || overLimit}>
-              {saving ? "Записываю…" : `Записать${picked.size > 0 ? ` · ${picked.size}` : ""}`}
+            <Button size="sm" onClick={submit} disabled={saving || picked.size === 0}>
+              {saving ? "Записываю…" : `${walkIn ? "Отметить «был»" : overLimit ? "Записать сверх лимита" : "Записать"}${picked.size > 0 ? ` · ${picked.size}` : ""}`}
             </Button>
           </div>
           </>

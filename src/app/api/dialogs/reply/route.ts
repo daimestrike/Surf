@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { sendToTelegram, sendVideoToTelegram } from "@/lib/tg-send";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
 import { usesApp } from "@/lib/mobile/presence";
+import { notifyApp } from "@/lib/mobile/notify";
 
 export async function POST(req: NextRequest) {
   const sectionDenied = await denyUnlessSection("dialogs");
@@ -66,6 +67,9 @@ export async function POST(req: NextRequest) {
     where: { id: dialogId },
     data: { status: "manager", adminId: session.id, updatedAt: new Date() },
   });
+  if (inApp && !partial) {
+    await notifyApp(dialog.user.id, { kind: "chat", title: "Менеджер клуба", body: isEmptyHtml(clean) ? "Новое сообщение" : clean, link: "chat" });
+  }
   if (partial) return NextResponse.json({ error: "Кружок доставлен. Отправьте оставшийся текст отдельно.", videoSent: true }, { status: 502 });
   if (telegramError) console.warn(`[dialogs] ответ виден только в приложении: ${telegramError}`);
   return NextResponse.json({ ...message, deliveredTo: { app: inApp, telegram: !!telegramId && !telegramError } });

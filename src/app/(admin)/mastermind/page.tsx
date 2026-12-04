@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowRight, CalendarDays, Check, Edit2, History, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Undo2, UserX, UsersRound, Wallet, X } from "lucide-react";
+import { Archive, ArrowRight, CalendarDays, Check, Edit2, History, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Trash2, Undo2, UserPlus, UserX, UsersRound, Wallet, X } from "lucide-react";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { PageHelp } from "@/components/ui/page-help";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,10 @@ import { Modal } from "@/components/ui/modal";
 import { CardLink } from "@/components/admin/pipeline/card-provider";
 import { formatMsk, parseMskInput as parseMsk, toMskInputValue } from "@/lib/msk";
 import { mastermindMoney as rub, mastermindStats, formatPeriod, meetingEnd, isOngoing, type MastermindData, type MastermindGroupView,
-  type MastermindMeetingView, type MastermindRegistrationView } from "@/lib/mastermind-view";
+  type MastermindMeetingView, type MastermindRegistrationView, type MastermindResidentView } from "@/lib/mastermind-view";
 import { ask } from "@/components/ui/feedback";
 import { PageIcon } from "@/components/admin/page-icon";
+import { ResidentPicker, type PickableResident } from "@/components/admin/resident-picker";
 
 type Action = (url: string, method: string, body: unknown) => Promise<void>;
 const selectClass = "w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13px]";
@@ -109,6 +110,74 @@ function BillingForm({ meeting, registration, refund, action, onClose }: {
   </form>;
 }
 
+/**
+ * Добавить на встречу: резидента или человека не из клуба.
+ *
+ * Резидент из состава группы становится обычным участником, из другой группы —
+ * гостем этой встречи: счёт, оплата и посещение у него такие же, но в
+ * следующую встречу группы он не переносится. Человека не из клуба записываем
+ * без резидентской карточки — как гостя мероприятия
+ */
+function AddPeopleForm({ meeting, residents, memberIds, action, onClose }: {
+  meeting: MastermindMeetingView; residents: MastermindResidentView[]; memberIds: Set<string>; action: Action; onClose: () => void;
+}) {
+  const [mode, setMode] = useState<"resident" | "outsider">("resident");
+  const [picked, setPicked] = useState("");
+  const [guest, setGuest] = useState({ firstName: "", lastName: "", phone: "", note: "" });
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const taken = new Set(meeting.registrations.filter(r => !r.cancelled).map(r => r.userId));
+  const list: PickableResident[] = residents.filter(r => !taken.has(r.id))
+    .map(r => ({ ...r, hint: memberIds.has(r.id) ? "из группы" : "гость" }));
+  const pickedIsGuest = !!picked && !memberIds.has(picked);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      if (mode === "resident") await action(`/api/mastermind/${meeting.id}/participants`, "POST", { userId: picked });
+      else await action(`/api/mastermind/${meeting.id}/guests`, "POST", guest);
+      onClose();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  return <form onSubmit={submit} className="space-y-4">
+    <div className="flex gap-1 rounded-xl bg-black/[0.04] p-1" role="tablist">
+      {([["resident", "Резидент клуба"], ["outsider", "Не из клуба"]] as const).map(([key, label]) =>
+        <button key={key} type="button" role="tab" aria-selected={mode === key} onClick={() => { setMode(key); setError(""); }}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-[13px] transition-colors ${mode === key ? "bg-white font-medium text-[#111] shadow-sm" : "text-[#545458] hover:text-[#111]"}`}>{label}</button>)}
+    </div>
+    {mode === "resident" ? <>
+      <Field label="Кого добавить"><ResidentPicker residents={list} value={picked} onChange={id => setPicked(id)} autoFocus /></Field>
+      <p className="text-[12px] text-[#545458]">
+        {pickedIsGuest
+          ? "Не из этой группы — будет гостем встречи: счёт, оплата и посещение как у участников, в следующую встречу группы не переносится."
+          : "Участник группы — обычной записью. Резидент из другой группы — гостем этой встречи."}
+      </p>
+    </> : <>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Field label="Имя"><Input aria-label="Имя гостя" required maxLength={100} autoFocus value={guest.firstName} onChange={e => setGuest({ ...guest, firstName: e.target.value })} /></Field>
+        <Field label="Фамилия"><Input aria-label="Фамилия гостя" maxLength={100} value={guest.lastName} onChange={e => setGuest({ ...guest, lastName: e.target.value })} /></Field>
+      </div>
+      <Field label="Телефон"><Input aria-label="Телефон гостя" type="tel" maxLength={40} value={guest.phone} onChange={e => setGuest({ ...guest, phone: e.target.value })} placeholder="+7…" /></Field>
+      <Field label="Кто пригласил, заметка"><Textarea rows={2} maxLength={2000} value={guest.note} onChange={e => setGuest({ ...guest, note: e.target.value })} placeholder="Например: партнёр Анны, думает о вступлении" /></Field>
+      <p className="text-[12px] text-[#545458]">Карточку резидента не заводим: гость не попадёт в рассылки и подбор пар. Если телефон уже есть у резидента — пригласите его во вкладке «Резидент клуба».</p>
+    </>}
+    <ErrorMessage message={error} />
+    <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Отмена</Button>
+      <Button disabled={busy || (mode === "resident" ? !picked : !guest.firstName.trim())}>{busy ? "Сохраняем…" : mode === "outsider" || pickedIsGuest ? "Добавить гостя" : "Добавить участника"}</Button></div>
+  </form>;
+}
+
+/** «Пришёл / не пришёл» — два нажатия; повторное снимает отметку */
+function AttendanceToggle({ value, name, busy, onChange }: { value: boolean | null; name: string; busy: boolean; onChange: (v: boolean | null) => void }) {
+  return <div className="flex shrink-0 rounded-lg border border-black/10 overflow-hidden" role="group" aria-label={`Посещение: ${name}`}>
+    {([[true, "Пришёл", Check], [false, "Не пришёл", X]] as const).map(([val, label, Icon]) => {
+      const on = value === val;
+      return <button key={label} disabled={busy} title={on ? "Снять отметку" : label} onClick={() => onChange(on ? null : val)}
+        className={`h-7 px-2 flex items-center gap-1 text-[12px] transition-colors ${on ? (val ? "bg-emerald-600 text-white" : "bg-red-500 text-white") : "bg-white text-[#545458] hover:bg-black/[0.04]"}`}>
+        <Icon className="h-3 w-3" /><span className="hidden md:inline">{label}</span>
+      </button>;
+    })}
+  </div>;
+}
+
 function Statistics({ meetings }: { meetings: MastermindMeetingView[] }) {
   const [from, setFrom] = useState(""), [until, setUntil] = useState("");
   const invalidPeriod = !!(from && until && from > until);
@@ -180,7 +249,7 @@ export default function MastermindPage() {
   const [form, setForm] = useState<{ meeting?: MastermindMeetingView; next?: boolean } | null>(null);
   const [billing, setBilling] = useState<{ registration: MastermindRegistrationView; refund?: boolean } | null>(null);
   const [historyOf, setHistoryOf] = useState<MastermindRegistrationView | null>(null);
-  const [addUser, setAddUser] = useState("");
+  const [adding, setAdding] = useState(false);
   const load = useCallback(() => fetch("/api/mastermind", { cache: "no-store" }).then(readResponse<MastermindData>).then(result => {
     setData(result);
     const now = new Date();
@@ -207,7 +276,8 @@ export default function MastermindPage() {
   const meeting = listed.find(m => m.id === selectedId) ?? listed[0];
   const registrations = meeting?.registrations || [];
   const groupMembers = data?.groups.find(g => g.id === meeting?.group.id)?.memberships || [];
-  const additions = [...new Map(groupMembers.map(m => [m.user.id, m.user])).values()].filter(u => !registrations.some(r => r.userId === u.id && !r.cancelled));
+  const memberIds = new Set(groupMembers.map(m => m.user.id));
+  const guests = meeting?.guests || [];
   const stats = meeting ? mastermindStats([meeting]) : null;
   const canPay = !!data?.canManagePayments;
 
@@ -218,7 +288,8 @@ export default function MastermindPage() {
         <h1 className="page-title">Мастермайнд</h1>
         <PageHelp title="Мастермайнд" description="Платные встречи групп: участники, счета, оплаты и посещаемость." sections={[
           { icon: "📅", title: "Встреча и её период", body: "У встречи есть начало и, по желанию, окончание — например, выезд с 01.10 06:00 до 03.10 18:00. Пока период идёт, встреча помечена «Идёт сейчас» и остаётся среди предстоящих." },
-          { icon: "👥", title: "Участники", body: "При создании во встречу попадает текущий состав группы. Добавить ещё кого-то из группы — внизу списка участников. История прошлых встреч сохраняется." },
+          { icon: "👥", title: "Участники", body: "При создании во встречу попадает текущий состав группы. Кнопка «Добавить» у списка участников: участник группы, резидент из другой группы или гость не из клуба. История прошлых встреч сохраняется." },
+          { icon: "🙋", title: "Гости", body: "Резидент из другой группы приходит гостем на одну встречу: счёт, оплата и посещение — как у участников, в следующую встречу группы он не переносится. Гость не из клуба записывается по имени и телефону, без карточки резидента — рассылки и подбор пар его не касаются." },
           { icon: "💳", title: "Счета и оплаты", body: "Главная кнопка у участника подсказывает следующий шаг: выставить счёт или записать оплату. Возврат, печать счёта, история оплат и отмена участия — в меню «⋯». Счета записывает супер-администратор." },
           { icon: "➡️", title: "Следующая встреча", body: "В меню «⋯» у встречи: создаёт новую встречу той же группы с текущим составом и отдельными счетами." },
         ]} />
@@ -256,7 +327,7 @@ export default function MastermindPage() {
         <div className="space-y-2 min-w-0">{listed.map(m => {
           const s = mastermindStats([m]);
           const on = m.id === meeting?.id;
-          return <button key={m.id} onClick={() => { setSelectedId(m.id); setAddUser(""); }}
+          return <button key={m.id} onClick={() => setSelectedId(m.id)}
             className={`w-full text-left rounded-2xl border p-3 transition-colors flex gap-3 ${on ? "border-[#111] bg-white" : "border-black/[0.07] bg-white/70 hover:bg-white"}`}>
             <DateChip m={m} />
             <div className="min-w-0 flex-1 space-y-1">
@@ -300,7 +371,7 @@ export default function MastermindPage() {
             {/* Три числа, ради которых открывают встречу */}
             <div className="grid grid-cols-3 gap-2 pt-1">
               {[
-                { label: "Участников", value: String(stats.participants), hint: stats.withoutInvoice ? `${stats.withoutInvoice} без счёта` : "у всех есть счёт" },
+                { label: "Участников", value: String(stats.participants + guests.length), hint: [stats.guests ? `гостей ${stats.guests}` : "", stats.withoutInvoice ? `${stats.withoutInvoice} без счёта` : "у всех есть счёт"].filter(Boolean).join(" · ") },
                 { label: "Получено", value: rub(stats.paidMinor), hint: `выставлено ${rub(stats.invoicedMinor)}` },
                 { label: "Осталось собрать", value: rub(stats.debtMinor), hint: stats.attended + stats.absent ? `пришли ${stats.attended} из ${stats.attended + stats.absent}` : "посещение не отмечено" },
               ].map(t => <div key={t.label} className="rounded-xl bg-black/[0.03] px-3 py-2.5 min-w-0">
@@ -314,7 +385,10 @@ export default function MastermindPage() {
 
           {/* Участники: имя, статус оплаты, посещение, один главный шаг и «⋯» */}
           <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-1">
-            <h3 className="text-[13px] font-semibold">Участники</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-[13px] font-semibold">Участники</h3>
+              {meeting.isActive && <Button size="sm" variant="ghost" disabled={busy || !data} onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" />Добавить</Button>}
+            </div>
             {/* Счёт каждому по очереди — это десяток одинаковых нажатий. Одной кнопкой
                 выставляем всем, у кого счёта ещё нет, по цене встречи */}
             {canPay && meeting.isActive && meeting.priceMinor > 0 && stats.withoutInvoice > 1 && (
@@ -329,18 +403,19 @@ export default function MastermindPage() {
             )}
           </div>
           <div className="divide-y divide-black/[0.05]">
-            {!registrations.length && <p className="p-5 text-[13px] text-[#545458]">В группе пока нет действующих резидентов. Добавьте их в разделе <Link className="underline" href="/club-groups">«Группы»</Link>.</p>}
+            {!registrations.length && <p className="p-5 text-[13px] text-[#545458]">В группе пока нет действующих резидентов. Добавьте их в разделе <Link className="underline" href="/club-groups">«Группы»</Link> или пригласите гостей кнопкой «Добавить».</p>}
             {registrations.map(r => {
               const st = payState(r);
               const due = r.invoice ? r.invoice.amountMinor - r.invoice.paidMinor : 0;
               const primary = !canPay || r.cancelled ? null
                 : !r.invoice ? (meeting.isActive ? { label: "Выставить счёт", icon: Receipt, go: () => setBilling({ registration: r }) } : null)
                 : due > 0 ? { label: "Записать оплату", icon: Wallet, go: () => setBilling({ registration: r }) } : null;
-              const canToggleCancel = !r.cancelled || (meeting.isActive && groupMembers.some(m => m.user.id === r.userId));
+              const canToggleCancel = !r.cancelled || (meeting.isActive && (r.isGuest || memberIds.has(r.userId)));
               const paidSome = (r.invoice?.paidMinor || 0) > 0;
               return <div key={r.id} className={`px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 ${r.cancelled ? "opacity-60" : ""}`}>
                 <div className="min-w-0 flex-1">
                   <CardLink kind="user" id={r.userId} title="Открыть карточку" className="text-left text-[14px] font-medium break-words hover:underline">{personName(r.user)}</CardLink>
+                  {r.isGuest && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 align-middle" title="Резидент из другой группы — гость этой встречи">гость</span>}
                   <p className="text-[12px] text-[#6e6e73] truncate">
                     {r.invoice ? `${r.invoice.number} · ${rub(r.invoice.amountMinor)}${due > 0 && r.invoice.paidMinor > 0 ? ` · осталось ${rub(due)}` : ""}${r.invoice.dueAt && due > 0 ? ` · до ${formatMsk(r.invoice.dueAt, { hour: undefined, minute: undefined })}` : ""}` : r.user.bizField || ""}
                   </p>
@@ -348,16 +423,8 @@ export default function MastermindPage() {
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium shrink-0 ${st.tone}`}>{st.text}</span>
 
                 {/* Посещение — два нажатия вместо выпадающего списка */}
-                {!r.cancelled && <div className="flex shrink-0 rounded-lg border border-black/10 overflow-hidden" role="group" aria-label={`Посещение: ${personName(r.user)}`}>
-                  {([[true, "Пришёл", Check], [false, "Не пришёл", X]] as const).map(([val, label, Icon]) => {
-                    const on = r.attended === val;
-                    return <button key={label} disabled={busy} title={on ? "Снять отметку" : label}
-                      onClick={() => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { attended: on ? null : val })}
-                      className={`h-7 px-2 flex items-center gap-1 text-[12px] transition-colors ${on ? (val ? "bg-emerald-600 text-white" : "bg-red-500 text-white") : "bg-white text-[#545458] hover:bg-black/[0.04]"}`}>
-                      <Icon className="h-3 w-3" /><span className="hidden md:inline">{label}</span>
-                    </button>;
-                  })}
-                </div>}
+                {!r.cancelled && <AttendanceToggle value={r.attended} name={personName(r.user)} busy={busy}
+                  onChange={v => run(`/api/mastermind/${meeting.id}/participants/${r.id}`, "PATCH", { attended: v })} />}
 
                 <div className="flex items-center gap-1 shrink-0 ml-auto sm:ml-0">
                   {primary && <Button size="sm" variant="outline" onClick={primary.go}><primary.icon className="h-3.5 w-3.5" />{primary.label}</Button>}
@@ -380,19 +447,31 @@ export default function MastermindPage() {
             })}
           </div>
 
-          {meeting.isActive && additions.length > 0 && <form className="flex gap-2 px-5 py-3 border-t border-black/[0.06] bg-black/[0.015]" onSubmit={async e => {
-            e.preventDefault(); if (!addUser) return;
-            try { await action(`/api/mastermind/${meeting.id}/participants`, "POST", { userId: addUser }); setAddUser(""); } catch (e) { setError(errorText(e)); }
-          }}>
-            <select aria-label="Добавить участника группы" className="h-8 flex-1 min-w-0 rounded-lg border border-black/10 bg-white px-2 text-[13px]" required value={addUser} onChange={e => setAddUser(e.target.value)}>
-              <option value="">+ Добавить из состава группы</option>{additions.map(u => <option key={u.id} value={u.id}>{personName(u)}</option>)}
-            </select>
-            <Button size="sm" disabled={busy || !addUser}>Добавить</Button>
-          </form>}
+          {/* Гости не из клуба: без счёта и карточки, только посещение и заметка */}
+          {guests.length > 0 && <>
+            <h3 className="px-5 pt-4 pb-1 text-[13px] font-semibold border-t border-black/[0.06]">Гости не из клуба · {guests.length}</h3>
+            <div className="divide-y divide-black/[0.05]">{guests.map(g => <div key={g.id} className="px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-medium break-words">{personName(g)}</p>
+                <p className="text-[12px] text-[#6e6e73] break-words">{[g.phone, g.note, g.addedBy && `добавил(а) ${g.addedBy}`].filter(Boolean).join(" · ") || "без контактов"}</p>
+              </div>
+              <AttendanceToggle value={g.attended} name={personName(g)} busy={busy}
+                onChange={v => run(`/api/mastermind/${meeting.id}/guests/${g.id}`, "PATCH", { attended: v })} />
+              <Menu trigger={<Button size="sm" variant="ghost" aria-label={`Действия: ${personName(g)}`}><MoreHorizontal className="h-4 w-4" /></Button>}>
+                <MenuItem icon={Trash2} danger onSelect={async () => {
+                  if (!await ask(`Убрать гостя ${personName(g)} из встречи?`)) return;
+                  run(`/api/mastermind/${meeting.id}/guests/${g.id}`, "DELETE", {});
+                }}>Убрать гостя</MenuItem>
+              </Menu>
+            </div>)}</div>
+          </>}
           {!canPay && <p className="px-5 py-3 border-t border-black/[0.06] text-[12px] text-[#6e6e73]">Счета, оплаты и возвраты записывает супер-администратор.</p>}
         </div>}
       </div>}
 
+    {data && meeting && adding && <Modal open onClose={() => setAdding(false)} title={`Добавить на встречу · ${meeting.title}`}>
+      <AddPeopleForm meeting={meeting} residents={data.residents} memberIds={memberIds} action={action} onClose={() => setAdding(false)} />
+    </Modal>}
     {data && form && <Modal open onClose={() => setForm(null)} title={form.next ? "Следующая встреча группы" : form.meeting ? "Изменить встречу" : "Новая встреча"}><MeetingForm groups={data.groups} meeting={form.meeting} next={form.next} action={action} onClose={() => setForm(null)} /></Modal>}
     {meeting && billing && <Modal open onClose={() => setBilling(null)} title={billing.refund ? "Оформить возврат" : billing.registration.invoice ? "Записать оплату" : "Выставить счёт"}><BillingForm meeting={meeting} registration={billing.registration} refund={billing.refund} action={action} onClose={() => setBilling(null)} /></Modal>}
     {historyOf?.invoice && <Modal open onClose={() => setHistoryOf(null)} title={`История оплат · ${personName(historyOf.user)}`}>

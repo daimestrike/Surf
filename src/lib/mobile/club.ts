@@ -10,7 +10,7 @@ import { processUserMessage } from "@/lib/ai";
 import { loadBotAISettings } from "@/lib/bot-ai-settings";
 import { wantsHuman } from "@/lib/escalation";
 import { fireTrigger } from "@/lib/broadcast-engine";
-import { getManagerChatId, recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
+import { deliverToManagers } from "@/lib/notify-manager";
 import { sendToTelegram, sendPhotoToTelegram, sendDocumentToTelegram } from "@/lib/tg-send";
 import { uploadPath, type UploadKind } from "@/lib/uploads";
 import { getMenu } from "@/lib/bot-menu";
@@ -66,18 +66,11 @@ export async function notifyManager(text: string, file?: { path: string; kind: "
   }
   const bot = await clubBot();
   if (!bot) return;
-  const chatId = await getManagerChatId(bot.id);
-  if (!chatId) return;
-  const result = file?.kind === "photo"
-    ? await sendPhotoToTelegram(chatId, { path: file.path }, text, bot.id)
+  await deliverToManagers(bot.id, chatId => file?.kind === "photo"
+    ? sendPhotoToTelegram(chatId, { path: file.path }, text, bot.id)
     : file
-      ? await sendDocumentToTelegram(chatId, { path: file.path }, text, bot.id)
-      : await sendToTelegram(chatId, text, bot.id);
-  await recordNotifyResult(bot.id, {
-    ok: result.ok,
-    error: result.ok ? undefined : explainTelegramError(result.error ?? ""),
-    chatId,
-  });
+      ? sendDocumentToTelegram(chatId, { path: file.path }, text, bot.id)
+      : sendToTelegram(chatId, text, bot.id));
 }
 
 const who = (u: Resident) =>

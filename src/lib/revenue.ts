@@ -75,11 +75,13 @@ export async function buildRevenue(from: Date, to: Date): Promise<{ entries: Rev
       include: { user: { select: { id: true, firstName: true, lastName: true } }, tariff: { select: { title: true } } },
     }),
     prisma.eventRegistration.findMany({
-      where: { status: "paid", event: { date: inRange, isFree: false } },
+      // Люди из таблицы 2025 года — без денег (сумма 0): в списке поступлений им не место
+      where: { status: "paid", event: { date: inRange, isFree: false }, NOT: { paidAmount: 0, event: { archiveKey: { not: null } } } },
       include: { user: { select: { id: true, firstName: true, lastName: true } }, event: { select: { id: true, title: true, date: true, price: true } } },
     }),
     prisma.eventGuest.findMany({
-      where: { status: "paid", event: { date: inRange, isFree: false } },
+      // Люди из таблицы 2025 года — без денег (сумма 0): в списке поступлений им не место
+      where: { status: "paid", event: { date: inRange, isFree: false }, NOT: { paidAmount: 0, event: { archiveKey: { not: null } } } },
       include: { event: { select: { id: true, title: true, date: true, price: true } } },
     }),
     prisma.mastermindPayment.findMany({

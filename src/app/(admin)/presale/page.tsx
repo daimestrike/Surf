@@ -11,12 +11,12 @@ import { RichText } from "@/components/ui/rich-text";
 import { Tip } from "@/components/ui/tip";
 import { NativeSelect } from "@/components/ui/native-select";
 import { VideoNotePicker } from "@/components/admin/video-notes";
-import { SCREEN_KINDS, kindInfo, isUniqueKind, BUTTON_ACTIONS, OPTION_ACTIONS, MAX_BUTTONS, MAX_OPTIONS, parseButtons, optionsFor, type ScreenButton, type AnswerOption } from "@/lib/presale-shared";
+import { SCREEN_KINDS, kindInfo, isUniqueKind, BUTTON_ACTIONS, OPTION_ACTIONS, MAX_BUTTONS, MAX_OPTIONS, parseButtons, optionsFor, BRANCH_KINDS, parseShowIf, branchLabel, type ScreenButton, type AnswerOption, type ShowIf } from "@/lib/presale-shared";
 import { htmlToPlain } from "@/lib/tg-html";
 import { PERSON_FIELDS, FIELD_LABELS, type PersonAssist, type PersonField, type ScreenAssist } from "@/lib/presale-assist";
 import {
   Plus, Trash2, Edit2, Eye, EyeOff, Loader2, ArrowUp, ArrowDown,
-  Image as ImageIcon, Video, MessageSquare, X, Link2,
+  Image as ImageIcon, Video, MessageSquare, X, Link2, GitBranch,
 } from "lucide-react";
 import { notify, ask, undoable } from "@/components/ui/feedback";
 import { PageIcon } from "@/components/admin/page-icon";
@@ -30,7 +30,7 @@ interface Screen {
   id: string; key: string; title: string; kind: string;
   text: string; buttonLabel: string; buttons: string;
   imageUrl: string | null; videoNoteId: string | null;
-  answers: string; options: string; order: number; isActive: boolean;
+  answers: string; options: string; showIf: string; order: number; isActive: boolean;
 }
 
 const emptyPerson = { name: "", field: "", role: "", scale: "", competence: "", useful: "", photoUrl: "" };
@@ -207,6 +207,7 @@ export default function PresalePage() {
               sections={[
                 { icon: "🧱", title: "Блоки", body: "Воронка собирается из блоков. Нажмите на блок — откроется редактор: текст, картинка, видеокружок и подпись кнопки. Стрелками меняется порядок." },
                 { icon: "➕", title: "Сколько угодно рассказов", body: "Блоков «Рассказ» можно добавить любое количество. Логические блоки — вопросы, «Люди», телефон и прощание — существуют в воронке в одном экземпляре." },
+                { icon: "🌿", title: "Ветки сценария", body: "У блока есть «Кому показывать»: всем или только тем, кто ответил определённым образом на вопрос выше — например, только собственникам. Кнопка «дальше» пропускает блоки чужой ветки, поэтому собственник и топ-менеджер идут одним сценарием, но каждый видит свои блоки. Ветка видна в списке фиолетовой плашкой." },
                 { icon: "👥", title: "Люди клуба", body: "Самый продающий блок: не «у нас много резидентов», а конкретные люди. Концепция рекомендует 6–8 человек разного масштаба и сфер." },
                 { icon: "🔗", title: "Метки источника", body: "Ссылка вида t.me/бот?start=instagram_okt запишет метку в заявку — видно, откуда пришёл человек. Ссылка ?start=tariffs ведёт сразу к тарифам, минуя знакомство." },
                 { icon: "📋", title: "Что собирает", body: "Роль, город, запрос, источник и то, до какого блока человек дошёл. Всё видно в разделе «Продажи» — менеджер начинает разговор не вслепую." },
@@ -265,6 +266,7 @@ export default function PresalePage() {
                 <ScreenCard
                   key={s.id}
                   screen={s}
+                  screens={screens}
                   index={i}
                   total={screens.length}
                   onOpen={() => setOpenScreen(s)}
@@ -631,12 +633,13 @@ function Field({ label, value, onChange, placeholder }: {
 }
 
 /** Карточка блока в сценарии: что человек увидит и чем блок оснащён */
-function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }: {
-  screen: Screen; index: number; total: number;
+function ScreenCard({ screen, screens, index, total, onOpen, onMove, onToggle, onRemove }: {
+  screen: Screen; screens: Screen[]; index: number; total: number;
   onOpen: () => void; onMove: (dir: -1 | 1) => void; onToggle: () => void; onRemove: () => void;
 }) {
   const preview = htmlToPlain(screen.text).trim();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const branch = branchLabel(screen.showIf, screens);
 
   return (
     <div
@@ -652,6 +655,12 @@ function ScreenCard({ screen, index, total, onOpen, onMove, onToggle, onRemove }
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-medium text-[#1d1d1f] truncate">{screen.title}</p>
           <p className="text-[11px] text-[#6e6e73]">{kindInfo(screen.kind).label}</p>
+          {/* Ветка — видно прямо в списке, кому достанется блок */}
+          {branch && (
+            <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 text-[11px] max-w-full">
+              <GitBranch className="h-3 w-3 shrink-0" /><span className="truncate">{branch}</span>
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-1 shrink-0 text-[#a1a1a6]">
           {screen.imageUrl && <Tip text="С картинкой"><ImageIcon className="h-3.5 w-3.5" /></Tip>}
@@ -722,7 +731,10 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
   const [imageUrl, setImageUrl] = useState(screen.imageUrl ?? "");
   const [videoNoteId, setVideoNoteId] = useState(screen.videoNoteId ?? "");
   const [options, setOptions] = useState<AnswerOption[]>(() => optionsFor(screen));
+  const [showIf, setShowIf] = useState<ShowIf | null>(() => parseShowIf(screen.showIf));
   const [busy, setBusy] = useState(false);
+  // Телефон и «готово» видят все: без них заявка не дойдёт до менеджера
+  const canBranch = screen.kind !== "phone" && screen.kind !== "done";
 
   const info = kindInfo(screen.kind);
   const isQuestion = screen.kind === "role" || screen.kind === "city" || screen.kind === "request";
@@ -734,6 +746,7 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
     await onSave({
       title, text, buttonLabel, buttons, imageUrl, videoNoteId,
       ...(isQuestion ? { options } : {}),
+      ...(canBranch ? { showIf } : {}),
     });
     setBusy(false);
   };
@@ -803,6 +816,8 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
           />
         )}
 
+        {canBranch && <BranchEditor screen={screen} screens={screens} value={showIf} onChange={setShowIf} />}
+
         {screen.kind === "people" && (
           <div className="rounded-xl border border-dashed border-black/[0.12] px-3 py-2.5 text-[12px] text-[#6e6e73]">
             Карточки резидентов бот возьмёт из блока «Люди клуба» ниже на этой странице.
@@ -818,6 +833,69 @@ function ScreenEditor({ botId, screen, screens, onClose, onSave }: {
   );
 }
 
+
+/**
+ * Ветка блока: кому его показывать.
+ *
+ * Выбирается вопрос, стоящий раньше блока, и варианты ответа. Собственник и
+ * топ-менеджер идут одним сценарием, но «дальше» показывает каждому свои блоки.
+ */
+function BranchEditor({ screen, screens, value, onChange }: {
+  screen: Screen; screens: Screen[]; value: ShowIf | null; onChange: (v: ShowIf | null) => void;
+}) {
+  // Ветвиться можно только по вопросу, который человек уже прошёл
+  const questions = screens.filter(s => BRANCH_KINDS.some(b => b.kind === s.kind) && s.id !== screen.id && s.order < screen.order);
+  const question = value ? screens.find(s => s.kind === value.kind) : undefined;
+  const options = question ? optionsFor(question) : [];
+  const late = !!question && question.order >= screen.order;
+
+  const toggle = (key: string) => {
+    if (!value) return;
+    const keys = value.keys.includes(key) ? value.keys.filter(k => k !== key) : [...value.keys, key];
+    onChange({ ...value, keys });
+  };
+
+  return (
+    <EditorSection title="Кому показывать" hint="Свои блоки для собственников и для топ-менеджеров: «дальше» пропускает блоки чужой ветки">
+      <NativeSelect className="w-full" value={value?.kind ?? ""}
+        onChange={e => {
+          const kind = e.target.value as ShowIf["kind"] | "";
+          onChange(kind ? { kind, keys: [] } : null);
+        }}>
+        <option value="">Всем</option>
+        {questions.map(q => {
+          const b = BRANCH_KINDS.find(x => x.kind === q.kind)!;
+          return <option key={q.id} value={q.kind}>Только ответившим на «{q.title}» ({b.label.toLowerCase()})…</option>;
+        })}
+        {/* Вопрос переставили ниже блока — условие показываем, чтобы его можно было снять */}
+        {value && !questions.some(q => q.kind === value.kind) && <option value={value.kind}>По вопросу ниже этого блока — уберите условие</option>}
+      </NativeSelect>
+
+      {questions.length === 0 && !value && (
+        <p className="text-[11px] text-[#86868b]">Ветвиться можно по вопросу о роли, городе или запросе, который стоит раньше этого блока.</p>
+      )}
+
+      {value && question && (
+        <div className="space-y-1.5">
+          <p className="text-[12px] text-[#545458]">Блок увидят те, кто выбрал:</p>
+          <div className="flex flex-wrap gap-1.5">
+            {options.map(o => {
+              const on = value.keys.includes(o.key);
+              return (
+                <button key={o.key} type="button" onClick={() => toggle(o.key)}
+                  className={`h-8 px-3 rounded-lg text-[12px] border transition-colors ${on ? "bg-[#1d1d1f] text-white border-[#1d1d1f]" : "bg-white border-black/10 text-[#333] hover:border-black/25"}`}>
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+          {value.keys.length === 0 && <p className="text-[11px] text-amber-700">Отметьте хотя бы один вариант — иначе условие не сохранится и блок увидят все.</p>}
+          {late && <p className="text-[11px] text-amber-700">Вопрос стоит ниже этого блока — переставьте его выше, иначе блок никто не увидит.</p>}
+        </div>
+      )}
+    </EditorSection>
+  );
+}
 
 /**
  * Оболочка строки в редакторах кнопок и вариантов: номер и стрелки слева,

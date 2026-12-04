@@ -18,6 +18,8 @@ import { RichText, TgHtml } from "@/components/ui/rich-text";
 import { htmlToPlain } from "@/lib/tg-html";
 import { BroadcastImages, useBroadcastImages, imageFiles } from "@/components/admin/broadcast-images";
 import { parseImages } from "@/lib/broadcast-images";
+import { parseBroadcastButtons, type BroadcastButton } from "@/lib/broadcast-buttons";
+import { BroadcastButtonsEditor, BroadcastButtonsPreview } from "@/components/admin/broadcast-buttons";
 import { notify, ask } from "@/components/ui/feedback";
 import { PageIcon } from "@/components/admin/page-icon";
 
@@ -31,7 +33,7 @@ interface Recipient {
 }
 
 interface Broadcast {
-  botId: string; videoNoteId?: string | null; images?: string;
+  botId: string; videoNoteId?: string | null; images?: string; buttons?: string;
   id: string;
   name: string;
   message: string;
@@ -158,7 +160,7 @@ function UserPicker({ users, selected, onChange }: {
 interface EventOption { id: string; title: string; date: string; location: string | null; registrations: unknown[] }
 
 interface FormState {
-  botId: string; videoNoteId: string; images: string[];
+  botId: string; videoNoteId: string; images: string[]; buttons: BroadcastButton[];
   name: string; message: string;
   eventId: string;
   aiBrief: string;
@@ -177,7 +179,7 @@ interface FormState {
 }
 
 const defaultForm: FormState = {
-  botId: "", videoNoteId: "", images: [],
+  botId: "", videoNoteId: "", images: [], buttons: [],
   name: "", message: "",
   eventId: "",
   aiBrief: "",
@@ -243,7 +245,7 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
       body: JSON.stringify({
         name: form.name,
         message: form.message,
-        botId: form.botId, videoNoteId: form.videoNoteId, images: form.images,
+        botId: form.botId, videoNoteId: form.videoNoteId, images: form.images, buttons: form.buttons,
         recipientType: form.recipientType,
         groupChatId: form.recipientType === "group" ? form.groupChatId : "",
         eventId: form.eventId || null,
@@ -340,6 +342,8 @@ function CreateForm({ users, groups, events, onClose, onCreated }: {
           disabled={saving}
           blockedReason={form.videoNoteId ? "С кружком картинки не отправить — уберите кружок, чтобы добавить их." : undefined}
         />
+
+        <BroadcastButtonsEditor buttons={form.buttons} onChange={buttons => f({ buttons })} events={events} disabled={saving} />
 
         {/* Recipients */}
         <div>
@@ -700,6 +704,9 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
             )}
             <TgHtml html={data.message} />
+            {parseBroadcastButtons(data.buttons ?? "[]").length > 0 && (
+              <div className="mt-2.5"><BroadcastButtonsPreview buttons={parseBroadcastButtons(data.buttons ?? "[]")} /></div>
+            )}
           </div>
         </div>
 

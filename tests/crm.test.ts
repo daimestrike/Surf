@@ -127,7 +127,15 @@ test("amoCRM rejected token is reported and stored as the connection error", asy
 test("a lead becomes one amoCRM deal with contact, phone and a note; repeating returns the same deal", async t => {
   const target = await lead({ role: "owner", city: "krd", request: "people", source: "ads-1", notes: "Перезвонить вечером", inn: "7712345678", legalName: "ООО Ромашка" });
   const calls: Array<{ path: string; body: unknown }> = [];
+  const reads: string[] = [];
   interceptHttps(t, (url, method, body) => {
+    // Чтения: есть ли контакт с этим телефоном (нет — 204) и номер поля «Telegram»
+    if (method === "GET") {
+      reads.push(url.pathname);
+      return url.pathname === "/api/v4/contacts/custom_fields"
+        ? json({ _embedded: { custom_fields: [{ id: 42, name: "Telegram", type: "url", code: null }] } })
+        : { status: 204, body: "" };
+    }
     assert.equal(method, "POST");
     calls.push({ path: url.pathname, body: JSON.parse(body!) });
     return url.pathname === "/api/v4/leads/complex" ? json([{ id: 555, contact_id: 777 }]) : json({ _embedded: { notes: [{ id: 1 }] } });
@@ -135,8 +143,16 @@ test("a lead becomes one amoCRM deal with contact, phone and a note; repeating r
   const first = await service.exportLeadToCrm(target.id, "amocrm", "manager@example.invalid");
   assert.equal(first.created, true);
   assert.equal(first.link.url, `${amoBase}/leads/detail/555`);
+  assert.equal(first.link.contactId, "777");
+  assert.equal(first.link.noteId, "1");
+  // Поиск контакта: по телефону, затем по Telegram (поле «Telegram» читаем один раз)
+  assert.deepEqual(reads, ["/api/v4/contacts", "/api/v4/contacts/custom_fields", "/api/v4/contacts"]);
   assert.deepEqual(calls[0], { path: "/api/v4/leads/complex", body: [{ name: "Заявка: Иван Петров", _embedded: { contacts: [{ first_name: "Иван", last_name: "Петров",
-    custom_fields_values: [{ field_code: "PHONE", values: [{ enum_code: "WORK", value: "+79990000000" }] }] }] } }] });
+    custom_fields_values: [
+      { field_code: "PHONE", values: [{ enum_code: "WORK", value: "+79990000000" }] },
+      { field_code: "POSITION", values: [{ value: "Собственник" }] },
+      { field_id: 42, values: [{ value: "https://t.me/ivan" }] },
+    ] }], tags: [{ name: "surf" }, { name: "бот" }] } }] });
   const note = (calls[1].body as Array<{ entity_id: number; params: { text: string } }>)[0];
   assert.equal(note.entity_id, 555);
   for (const part of ["@ivan", "Собственник", "Краснодар", "Не хватает нужных людей", "ads-1", "ООО Ромашка, ИНН 7712345678", "Перезвонить вечером"]) assert.ok(note.params.text.includes(part), part);

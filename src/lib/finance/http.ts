@@ -8,7 +8,7 @@ export class RemoteError extends FinanceError {
 
 /** No redirects: credentials and client certificates never follow a Location. */
 export async function remoteRequest(url: URL, options: {
-  method?: "GET" | "POST"; headers?: Record<string, string>; body?: string; tls?: SecureContextOptions;
+  method?: "GET" | "POST" | "PATCH"; headers?: Record<string, string>; body?: string; tls?: SecureContextOptions;
 } = {}): Promise<string> {
   const method = options.method ?? "GET";
   for (let attempt = 0; ; attempt++) {

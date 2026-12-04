@@ -2,7 +2,9 @@ import { sendVideoToTelegram } from "./tg-send";
 import { prisma } from "./prisma";
 import { photoSource } from "./uploads";
 import { parseImages } from "./broadcast-images";
+import { broadcastKeyboard, parseBroadcastButtons } from "./broadcast-buttons";
 import { mskParts, mskToUtc, num } from "./msk";
+import { notifyApp, plainText } from "./mobile/notify";
 
 export { parseMskInput } from "./msk";
 
@@ -42,8 +44,10 @@ type SendOutcome = {
  * Мост отвечает только после реальной отправки в Telegram, поэтому ok здесь
  * означает доставку, а не постановку в очередь.
  */
-async function sendTelegramMessage(telegramId: string, text: string, botId = "", videoNoteId?: string | null, images: string[] = []): Promise<SendOutcome> {
-  if (videoNoteId) return sendVideoToTelegram(telegramId, videoNoteId, text, botId);
+type Markup = ReturnType<typeof broadcastKeyboard>;
+
+async function sendTelegramMessage(telegramId: string, text: string, botId = "", videoNoteId?: string | null, images: string[] = [], replyMarkup?: Markup): Promise<SendOutcome> {
+  if (videoNoteId) return sendVideoToTelegram(telegramId, videoNoteId, text, botId, replyMarkup);
   // Картинки мост берёт с диска или по ссылке. Пропавший файл не повод
   // молча слать один текст: такую рассылку честно считаем неотправленной
   const sources = images.map(photoSource);
@@ -55,6 +59,7 @@ async function sendTelegramMessage(telegramId: string, text: string, botId = "",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         botId, chatId: telegramId, text, parseMode: "HTML",
+        ...(replyMarkup ? { replyMarkup } : {}),
         ...(photos.length === 1 ? { photo: photos[0] } : photos.length > 1 ? { photos } : {}),
       }),
       signal: AbortSignal.timeout(60_000),
@@ -71,6 +76,22 @@ async function sendTelegramMessage(telegramId: string, text: string, botId = "",
     const timedOut = err.name === "TimeoutError" || err.name === "AbortError";
     return { ok: false, error: err.message, bridgeDown: !timedOut };
   }
+}
+
+/**
+ * Кнопки рассылки: в личку — нажатием в боте, в группу — ссылкой в личку
+ * с ботом (в группе бот не отвечает). Для ссылки нужен username бота
+ */
+async function keyboardsFor(b: { buttons: string; botId: string }): Promise<{ direct: Markup; group: Markup }> {
+  const buttons = parseBroadcastButtons(b.buttons);
+  if (!buttons.length) return { direct: undefined, group: undefined };
+  const bot = b.botId
+    ? await prisma.bot.findUnique({ where: { id: b.botId }, select: { username: true } })
+    : await prisma.bot.findFirst({ where: { isPrimary: true }, select: { username: true } });
+  return {
+    direct: broadcastKeyboard(buttons, { group: false }),
+    group: broadcastKeyboard(buttons, { group: true, botUsername: bot?.username }),
+  };
 }
 
 /** Проверяет, что процесс бота поднят и готов отправлять */
@@ -146,6 +167,36 @@ async function resolveRecipients(broadcastId: string, recipientType: string, eve
   });
 }
 
+/**
+ * Рассылка в приложение — тем же людям, что и в Telegram, плюс тем, у кого
+ * Telegram нет. Ключ по дню: перезапуск после сбоя бота не пришлёт её дважды,
+ * а повторяющаяся рассылка придёт в свой следующий день
+ */
+async function notifyBroadcastInApp(b: { id: string; name: string; message: string; recipientType: string; eventId: string | null }) {
+  let userIds: string[] = [];
+  if (b.recipientType === "event") {
+    if (!b.eventId) return;
+    const regs = await prisma.eventRegistration.findMany({ where: { eventId: b.eventId, status: { in: ["paid", "pending"] }, user: { status: "active" } }, select: { userId: true } });
+    userIds = regs.map(r => r.userId);
+  } else if (b.recipientType === "all") {
+    const users = await prisma.user.findMany({ where: { status: "active" }, select: { id: true } });
+    userIds = users.map(u => u.id);
+  } else {
+    const recs = await prisma.broadcastRecipient.findMany({ where: { broadcastId: b.id, userId: { not: null } }, select: { userId: true } });
+    userIds = recs.map(r => r.userId!);
+  }
+  const lines = plainText(b.message, 600).split("\n").map(l => l.trim()).filter(Boolean);
+  // Первая строка рассылки обычно заголовок — её в заголовок уведомления
+  const title = lines.length > 1 && lines[0].length <= 80 ? lines.shift()! : "Новости клуба";
+  await notifyApp(userIds, {
+    kind: "news",
+    title,
+    body: lines.join(" ") || title,
+    link: b.eventId ? `event:${b.eventId}` : "feed",
+    dedupeKey: `broadcast:${b.id}:${new Date().toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}`,
+  });
+}
+
 // ─── Выполнение рассылки ──────────────────────────────────────────────────────
 
 /**
@@ -186,6 +237,7 @@ export async function executeBroadcast(
     });
 
   const images = parseImages(broadcast.images);
+  const { direct, group } = await keyboardsFor(broadcast);
 
   try {
     if (broadcast.recipientType === "group" && !broadcast.groupChatId) {
@@ -199,11 +251,12 @@ export async function executeBroadcast(
       errors.push("Процесс бота недоступен — рассылка отложена");
       await log("—", null, "Процесс бота недоступен, отправка отложена");
     } else if (broadcast.recipientType === "group") {
-      const result = await sendTelegramMessage(broadcast.groupChatId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
+      const result = await sendTelegramMessage(broadcast.groupChatId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images, group);
       await log(broadcast.groupChatId, "Группа", result.ok ? undefined : result.error);
       if (result.ok) sent = 1;
       else { failed = 1; errors.push(result.error || "Ошибка отправки в группу"); }
     } else {
+      await notifyBroadcastInApp(broadcast);
       const recipients = await resolveRecipients(broadcastId, broadcast.recipientType, broadcast.eventId);
       let processed = 0;
 
@@ -215,11 +268,11 @@ export async function executeBroadcast(
           await prisma.broadcast.update({ where: { id: broadcastId }, data: { lastRunAt: new Date() } });
         }
 
-        let result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
+        let result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images, direct);
 
         // Бот отвалился посреди рассылки — ждём и пробуем этого же получателя ещё раз
         if (!result.ok && result.bridgeDown && await waitForBridge()) {
-          result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images);
+          result = await sendTelegramMessage(rec.telegramId, broadcast.message, broadcast.botId, broadcast.videoNoteId, images, direct);
         }
 
         if (!result.ok && result.bridgeDown) {
@@ -312,7 +365,8 @@ export async function fireTrigger(
       const chatId = toGroup ? b.groupChatId : target.telegramId;
       if (!chatId) continue;
 
-      const result = await sendTelegramMessage(chatId, b.message, b.botId, b.videoNoteId, parseImages(b.images));
+      const keyboards = await keyboardsFor(b);
+      const result = await sendTelegramMessage(chatId, b.message, b.botId, b.videoNoteId, parseImages(b.images), toGroup ? keyboards.group : keyboards.direct);
 
       await prisma.broadcastLog.create({
         data: {

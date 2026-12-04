@@ -12,6 +12,7 @@ import { daysLeft, formatUntil, days as daysWord } from "./membership";
 import { mskParts } from "./msk";
 import { notifyAdmin, columnForStage } from "./pipeline";
 import { fetchCalendarEvents } from "./calendar";
+import { notifyApp } from "./mobile/notify";
 
 const esc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const fullName = (u: { firstName: string; lastName: string | null }) => `${u.firstName} ${u.lastName ?? ""}`.trim();
@@ -287,8 +288,17 @@ export async function sendEventReminders(mode: "tomorrow" | "soon", now = new Da
       : `⏰ <b>Через два часа — ${esc(e.title)}</b>\n\nСегодня в ${time}${e.location ? `\n📍 ${esc(e.location)}` : ""}\n\nДо встречи!`;
 
     for (const { user: u } of e.registrations) {
-      if (!u.telegramId || u.status !== "active" || u.stage === "left" || u.eventRemindersOff) continue;
+      if (u.status !== "active" || u.stage === "left" || u.eventRemindersOff) continue;
       const key = `event:${e.id}:${mode}`;
+      // В приложение — независимо от Telegram; повтор отсекает ключ уведомления
+      const inApp = await notifyApp(u.id, {
+        kind: "event",
+        title: mode === "tomorrow" ? `Завтра — ${e.title}` : `Через два часа — ${e.title}`,
+        body: mode === "tomorrow" ? `${when}${e.location ? ` · ${e.location}` : ""}` : `Сегодня в ${time}${e.location ? ` · ${e.location}` : ""}`,
+        link: `event:${e.id}`,
+        dedupeKey: key,
+      });
+      if (!u.telegramId) { if (inApp) sent++; continue; }
       const dup = await prisma.task.findFirst({ where: { userId: u.id, kind: "event_reminder", message: key } });
       if (dup) continue;
       const r = await sendToTelegram(u.telegramId, text);

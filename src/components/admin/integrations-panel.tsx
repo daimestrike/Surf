@@ -17,7 +17,7 @@ const money = (minor: number) => new Intl.NumberFormat("ru-RU", { style: "curren
 const date = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "—";
 
 const HELP: Record<Crm["id"], React.ReactNode> = {
-  amocrm: <><p>В amoCRM: Настройки → Интеграции → Создать интеграцию (внешняя), на вкладке «Ключи и доступы» выпустите долгосрочный токен с доступом к сделкам, контактам и задачам.</p><p>На сервере задайте <code>AMOCRM_BASE_URL</code> — адрес аккаунта, например https://company.amocrm.ru, и <code>AMOCRM_TOKEN</code>. Необязательно: <code>AMOCRM_PIPELINE_ID</code> — воронка для новых заявок.</p></>,
+  amocrm: <><p>В amoCRM: Настройки → Интеграции → Создать интеграцию (приватная), на вкладке «Ключи» выпустите долгосрочный токен с доступом к сделкам, контактам и задачам.</p><p>На сервере задайте <code>AMOCRM_BASE_URL</code> — адрес аккаунта, например https://company.amocrm.ru, и <code>AMOCRM_TOKEN</code>. Необязательно: <code>AMOCRM_PIPELINE_ID</code> — воронка для новых заявок.</p><p>Заявки этапа «Новые» уходят в amoCRM сами через пару минут после появления: сделка с контактом, тегами «surf» и источником, анкета — примечанием. Когда анкета меняется (пришёл телефон, сменился этап), примечание обновляется. Выключить — <code>AMOCRM_AUTO_EXPORT=0</code>.</p></>,
   bitrix24: <><p>В Битрикс24: Разработчикам → Другое → Входящий вебхук. Отметьте права CRM и, для просроченных задач, Задачи.</p><p>На сервере задайте <code>BITRIX24_WEBHOOK_URL</code> — адрес вида https://портал.bitrix24.ru/rest/1/код/. Необязательно: <code>BITRIX24_CATEGORY_ID</code> — воронка сделок для новых заявок.</p></>,
 };
 

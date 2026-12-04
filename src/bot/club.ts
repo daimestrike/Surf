@@ -16,14 +16,16 @@ import { registerForEvent, RegistrationError, type EventRegistrationResult } fro
 import { loadBotAISettings } from "../lib/bot-ai-settings";
 import { photoSource } from "../lib/uploads";
 import { downloadTelegramFile } from "../lib/tg-download";
-import { getManagerChatId, recordNotifyResult, explainTelegramError } from "../lib/notify-manager";
+import { isBotManager } from "../lib/notify-manager";
 import { handleStartCode, handleSharedPhone, handleKnownUsername, upsertJoinRequest, phoneKeyboard, saveKnownPhone, type BindResult, type DuplicateCard } from "./onboarding";
-import { approveJoinRequest, rejectJoinRequest, START_BUTTON_DATA } from "../lib/join-requests";
+import { approveJoinRequest, rejectJoinRequest, admitGuest, START_BUTTON_DATA } from "../lib/join-requests";
 import { proposeMatches } from "../lib/coffee";
 import { searchResidents } from "../lib/resident-search";
+import { startAction, type MenuAction } from "../lib/broadcast-buttons";
 import { formatUntil } from "../lib/membership";
 import type { BotRuntime } from "./types";
 import { registerSurveys } from "./surveys";
+import { createGuestMode } from "./guest-events";
 
 /**
  * Всё, что бот умеет для резидентов клуба: мероприятия, база знаний,
@@ -68,6 +70,8 @@ export function registerClub(rt: BotRuntime) {
       id: string; firstName: string; lastName: string | null;
       // В боте ID всегда есть: без него человек до обработчиков не доходит
       telegramId: string; status: string; source: string;
+      /** Стадия воронки: «left» — вышел из клуба */
+      stage: string;
       // Сотрудник клуба: бот у него тот же, но резидентские механики (кофе) — нет
       isStaff: boolean;
       awaitingProofEventId: string | null;
@@ -160,6 +164,9 @@ export function registerClub(rt: BotRuntime) {
     );
   }
 
+  /** Гостевой режим: незнакомец видит открытые мероприятия и записывается гостем */
+  const guest = createGuestMode(rt);
+
   async function welcomeStranger(ctx: Context) {
     const from = ctx.from!;
 
@@ -222,6 +229,8 @@ export function registerClub(rt: BotRuntime) {
       "Если вас в нём нет, заявку посмотрит менеджер.",
       phoneKeyboard
     );
+    // Не резидент — всё равно может прийти гостем на открытые мероприятия
+    await guest.offer(ctx);
 
     const request = await upsertJoinRequest(from);
     if (request.status === "new") await notifyJoinRequest(from);
@@ -286,6 +295,8 @@ export function registerClub(rt: BotRuntime) {
       await ctx.reply("⛔ Ваш доступ заблокирован. Обратитесь к администратору.");
       return;
     }
+    // Незнакомец записывается гостем на открытое мероприятие и делится номером для записи
+    if (!existing && await guest.contact(ctx, contact.phone_number)) return;
     if (existing) {
       const { duplicate } = await saveKnownPhone(existing.id, contact.phone_number);
       await ctx.reply("Спасибо, номер сохранён 👌", await mainMenu());
@@ -385,8 +396,7 @@ export function registerClub(rt: BotRuntime) {
 
     // Кнопка живёт в личной переписке менеджера, но проверяем всё равно:
     // callback_data легко подделать, а ценой ошибки будет чужой доступ в клуб
-    const managerId = await getManagerChatId(cfg.id);
-    if (!managerId || String(ctx.from?.id ?? "") !== managerId) {
+    if (!await isBotManager(cfg.id, ctx.from?.id)) {
       try { await ctx.answerCbQuery("Это решение принимает менеджер"); } catch { /* не беда */ }
       return;
     }
@@ -433,6 +443,23 @@ export function registerClub(rt: BotRuntime) {
     await finish(ctx, note + (res.notified === false ? `\n⚠️ Сообщение человеку не дошло: ${esc(res.notifyError ?? "")}` : ""));
   });
 
+  // «Впустить в клуб» под сообщением гостя открытого мероприятия
+  bot.action(/^jg:(\d+)$/, async (ctx) => {
+    if (!await isBotManager(cfg.id, ctx.from?.id)) {
+      try { await ctx.answerCbQuery("Это решение принимает менеджер"); } catch { /* не беда */ }
+      return;
+    }
+    const res = await admitGuest(ctx.match[1], { botId: cfg.id });
+    try { await ctx.answerCbQuery(res.ok ? "Впустили" : res.error ?? "Не вышло"); } catch { /* не беда */ }
+    if (!res.ok) return;
+    const note = res.alreadyExisted
+      ? "✅ Уже резидент"
+      : res.matchedCard
+        ? "✅ Впустили в клуб — заполнили заведённую карточку"
+        : "✅ Впустили в клуб — карточка резидента создана";
+    await finish(ctx, note + (res.notified === false ? `\n⚠️ Сообщение человеку не дошло: ${esc(res.notifyError ?? "")}` : ""));
+  });
+
   /**
    * Дописывает итог к уведомлению и убирает кнопки: иначе менеджер видит
    * заявку нерешённой и жмёт второй раз.
@@ -476,6 +503,8 @@ export function registerClub(rt: BotRuntime) {
       const user = await findOrNull(telegramId);
 
       if (!user) {
+        // Гость: открытые мероприятия, запись, вопросы менеджеру
+        if (await guest.handle(ctx)) return;
         await welcomeStranger(ctx);
         return;
       }
@@ -1054,6 +1083,17 @@ export function registerClub(rt: BotRuntime) {
 
   bot.start(async (ctx) => {
     if (!isPrivate(ctx)) return;
+    // Пришёл по кнопке рассылки из группы: t.me/бот?start=bm_events или ev_<id>.
+    // Приветствие с меню не повторяем — человек уже знаком с ботом, ему нужно действие
+    const fromButton = startAction(startPayload(ctx));
+    if (fromButton) {
+      const user = (ctx as unknown as BotCtx).dbUser;
+      // Клавиатура меню могла не прийти, если человек ни разу не нажимал /start
+      if (user.source !== "bot_start") await welcomeMember(ctx);
+      if ("eventId" in fromButton) await showEvent(ctx, fromButton.eventId, true);
+      else await menuActions[fromButton.action](ctx);
+      return;
+    }
     await welcomeMember(ctx);
   });
 
@@ -1121,7 +1161,8 @@ export function registerClub(rt: BotRuntime) {
     });
   }
 
-  bot.hears(menuTrigger("events"), async (ctx) => {
+  /** Кнопка меню «events» — и то же действие из кнопки рассылки (bm:events) */
+  const onEvents = async (ctx: Context) => {
     await sendActionVideo(ctx, cfg.id, "events");
     if (!isPrivate(ctx)) return;
 
@@ -1135,7 +1176,8 @@ export function registerClub(rt: BotRuntime) {
       parse_mode: "HTML",
       reply_markup: Markup.inlineKeyboard(buttons).reply_markup,
     });
-  });
+  };
+  bot.hears(menuTrigger("events"), onEvents);
 
   bot.action("events:root", async (ctx) => {
     const buttons = await eventListButtons();
@@ -1144,16 +1186,40 @@ export function registerClub(rt: BotRuntime) {
       : "Нет запланированных мероприятий. Следите за обновлениями! 🔔", buttons);
   });
 
-  bot.action(/^ev:(.+)$/, async (ctx) => {
-    const eventId = ctx.match[1];
+  bot.action(/^ev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], false));
+  // Кнопка под рассылкой: карточку шлём новым сообщением — правка заменила бы текст рассылки
+  bot.action(/^bev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], true));
+  // Кнопки гостевого режима, если человек тем временем стал резидентом
+  bot.action(/^gev:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], false));
+  bot.action(/^greg:(.+)$/, (ctx) => showEvent(ctx, ctx.match[1], true));
+
+  /** Ответ на нажатие кнопки; при переходе по ссылке t.me/бот?start=… нажатия нет */
+  async function answerTap(ctx: Context, text?: string, alert = false) {
+    if (!ctx.callbackQuery) {
+      if (text) await ctx.reply(text).catch(() => {});
+      return;
+    }
+    await ctx.answerCbQuery(text, alert ? { show_alert: true } : undefined).catch(() => {});
+  }
+
+  /**
+   * Карточка мероприятия с кнопкой записи. `fresh` — показать новым сообщением:
+   * из рассылки и из ссылки ?start=ev_<id>, где править нечего.
+   */
+  async function showEvent(ctx: Context, eventId: string, fresh: boolean) {
     const user = (ctx as unknown as BotCtx).dbUser;
+    const show = async (text: string, buttons: InlineKeyboardButton[][]) => {
+      if (!fresh) return safeEdit(ctx, text, buttons);
+      await answerTap(ctx);
+      await ctx.reply(text, { parse_mode: "HTML", reply_markup: Markup.inlineKeyboard(buttons).reply_markup });
+    };
 
     const event = await prisma.event.findUnique({
       where: { id: eventId },
       include: { category: true, ...seatsInclude },
     });
 
-    if (!event) { await ctx.answerCbQuery("Не найдено"); return; }
+    if (!event || !event.isActive || !event.showInBot) { await answerTap(ctx, "Мероприятие не найдено — возможно, его уже убрали."); return; }
 
     const left = seatsLeft(event.maxParticipants, takenSeats(event));
     const noSeats = left !== null && left <= 0;
@@ -1203,13 +1269,13 @@ export function registerClub(rt: BotRuntime) {
         result = await registerForEvent(user.id, event.id);
       } catch (error) {
         if (!(error instanceof RegistrationError)) throw error;
-        await ctx.answerCbQuery(error.message, { show_alert: true });
+        await answerTap(ctx, error.message, true);
         return;
       }
       await notifyRegistration(user, result);
       if (result.registration.status === "paid") {
         const reply = registrationReply(result);
-        await safeEdit(ctx, reply.text, reply.buttons);
+        await show(reply.text, reply.buttons);
         return;
       }
       if (isHttpUrl(event.paymentLink)) {
@@ -1235,7 +1301,7 @@ export function registerClub(rt: BotRuntime) {
     const cover = photoSource(event.imageUrl);
     if (cover) {
       const keyboard = Markup.inlineKeyboard(buttons).reply_markup;
-      await ctx.answerCbQuery().catch(() => {});
+      await answerTap(ctx);
       try {
         if (text.length <= 1024) {
           await ctx.replyWithPhoto(cover, { caption: text, parse_mode: "HTML", reply_markup: keyboard });
@@ -1251,8 +1317,8 @@ export function registerClub(rt: BotRuntime) {
       }
     }
 
-    await safeEdit(ctx, text, buttons);
-  });
+    await show(text, buttons);
+  }
 
   /** Показать картинку с QR-кодом или реквизитами отдельным сообщением */
   bot.action(/^pay:(.+)$/, async (ctx) => {
@@ -1481,7 +1547,8 @@ export function registerClub(rt: BotRuntime) {
 
   // ─── Квантум Кофе ────────────────────────────────────────────────────────────
 
-  bot.hears(menuTrigger("coffee"), async (ctx) => {
+  /** Кнопка меню «coffee» — и то же действие из кнопки рассылки (bm:coffee) */
+  const onCoffee = async (ctx: Context) => {
     await sendActionVideo(ctx, cfg.id, "coffee");
     if (!isPrivate(ctx)) return;
     const user = (ctx as unknown as BotCtx).dbUser;
@@ -1527,7 +1594,8 @@ export function registerClub(rt: BotRuntime) {
       parse_mode: "HTML",
       reply_markup: Markup.inlineKeyboard(buttons).reply_markup,
     });
-  });
+  };
+  bot.hears(menuTrigger("coffee"), onCoffee);
 
   const pendingNetworking = new Map<string, true>();
 
@@ -1633,15 +1701,58 @@ export function registerClub(rt: BotRuntime) {
   const pendingSearch = new Map<string, true>();
 
   /**
-   * /find <запрос> — служебная команда сотрудников. В меню её нет намеренно:
-   * анкеты резидентов друг другу не показываем, а менеджеру нужен быстрый
-   * ответ «к кому направить». Без аргумента — спрашивает запрос следующим сообщением.
+   * Счётчики на сутки: поиск зовёт ИИ, а знакомство — это работа менеджера.
+   * В памяти процесса: после перезапуска бота лимит начинается заново — не страшно
+   */
+  const dailyHits = new Map<string, number[]>();
+  function overLimit(key: string, limit: number): boolean {
+    const now = Date.now();
+    const hits = (dailyHits.get(key) ?? []).filter(t => now - t < 86_400_000);
+    if (hits.length >= limit) { dailyHits.set(key, hits); return true; }
+    hits.push(now);
+    dailyHits.set(key, hits);
+    return false;
+  }
+  const SEARCHES_PER_DAY = 20;
+  const INTROS_PER_DAY = 10;
+
+  /** Искать могут сотрудники и действующие резиденты — не вышедшие из клуба */
+  const canSearch = (user: { isStaff: boolean; stage: string }) => user.isStaff || user.stage !== "left";
+
+  const SEARCH_PROMPT =
+    `🔎 <b>Найти резидента</b>\n\n` +
+    `Напишите, кто вам нужен — сферой, задачей или опытом:\n` +
+    `• <i>кто занимается логистикой</i>\n` +
+    `• <i>опыт выхода на маркетплейсы</i>\n` +
+    `• <i>нужен юрист по налогам</i>\n\n` +
+    `Я подберу резидентов по анкетам и объясню, чем каждый может помочь.`;
+
+  async function askSearchQuery(ctx: Context) {
+    pendingSearch.set(String(ctx.from!.id), true);
+    await ctx.reply(SEARCH_PROMPT, { parse_mode: "HTML", ...Markup.inlineKeyboard([[Markup.button.callback("Отмена", "find:cancel")]]) });
+  }
+
+  /** Кнопка меню «find» — и то же действие из кнопки рассылки (bm:find) */
+  const onFind = async (ctx: Context) => {
+    if (!isPrivate(ctx) || !ctx.from) return;
+    const user = (ctx as unknown as BotCtx).dbUser;
+    if (!canSearch(user)) {
+      await ctx.reply("Поиск по резидентам доступен участникам клуба. Если хотите вернуться — напишите менеджеру.", await mainMenu());
+      return;
+    }
+    await askSearchQuery(ctx);
+  };
+  bot.hears(menuTrigger("find"), onFind);
+
+  /**
+   * /find <запрос> — то же самое одной строкой. Сотрудникам в карточках
+   * видны контакты, резидентам — кнопка «Познакомиться» через менеджера.
    */
   bot.command("find", async (ctx) => {
     if (!isPrivate(ctx)) return;
     const user = (ctx as unknown as BotCtx).dbUser;
-    if (!user.isStaff) {
-      await ctx.reply("Эта команда доступна сотрудникам клуба.", await mainMenu());
+    if (!canSearch(user)) {
+      await ctx.reply("Поиск по резидентам доступен участникам клуба.", await mainMenu());
       return;
     }
     const query = ctx.message.text.split(" ").slice(1).join(" ").trim();
@@ -1649,14 +1760,7 @@ export function registerClub(rt: BotRuntime) {
       await runResidentSearch(ctx, user, query);
       return;
     }
-    pendingSearch.set(String(ctx.from.id), true);
-    await ctx.reply(
-      `🔍 <b>Поиск по резидентам</b>\n\n` +
-      `Напишите, кто нужен — сферой, задачей или опытом: <i>«кто занимается логистикой»</i>, ` +
-      `<i>«опыт выхода на маркетплейсы»</i>, <i>«у кого производство»</i>.\n\n` +
-      `Или сразу: <code>/find бухгалтер</code>`,
-      { parse_mode: "HTML", ...Markup.inlineKeyboard([[Markup.button.callback("Отмена", "find:cancel")]]) }
-    );
+    await askSearchQuery(ctx);
   });
 
   bot.action("find:cancel", async (ctx) => {
@@ -1665,51 +1769,112 @@ export function registerClub(rt: BotRuntime) {
     await ctx.editMessageText("Хорошо, поиск отменён.").catch(() => {});
   });
 
+  /** Карточка найденного резидента: сфера, бизнес, о себе и чем полезен */
+  function residentCard(r: Awaited<ReturnType<typeof searchResidents>>["found"][number], n: number): string {
+    const cut = (t: string, max: number) => (t.length > max ? t.slice(0, max).trimEnd() + "…" : t);
+    const lines = [`<b>${n}. ${esc(r.name)}</b>`];
+    if (r.bizField) lines.push(`💼 ${esc(cut(r.bizField, 120))}`);
+    if (r.bizDescription) lines.push(`🏢 ${esc(cut(r.bizDescription, 400))}`);
+    if (r.about) lines.push(`🙂 <i>${esc(cut(r.about, 400))}</i>`);
+    if (r.why) lines.push(``, `💡 <b>Чем поможет:</b> ${esc(cut(r.why, 300))}`);
+    return lines.join("\n");
+  }
+
   async function runResidentSearch(ctx: Context, user: BotCtx["dbUser"], query: string) {
+    if (!user.isStaff && overLimit(`find:${user.id}`, SEARCHES_PER_DAY)) {
+      await ctx.reply("Сегодня поисков уже много — продолжим завтра. Если нужно срочно, напишите менеджеру.", await mainMenu());
+      return;
+    }
     await ctx.sendChatAction("typing");
     let result: Awaited<ReturnType<typeof searchResidents>>;
     try {
-      result = await searchResidents(query, user.id);
+      result = await searchResidents(query.slice(0, 500), user.id);
     } catch (e) {
       console.error(`[find] поиск для ${user.firstName} не удался:`, (e as Error).message);
       await ctx.reply("Не получилось выполнить поиск — попробуйте ещё раз чуть позже.", await mainMenu());
       return;
     }
 
+    const again = Markup.inlineKeyboard([[Markup.button.callback("🔎 Искать ещё", "find:again")]]);
     if (result.found.length === 0) {
       await ctx.reply(
         result.scanned === 0
-          ? "Ни у кого из резидентов не заполнена анкета — искать не по чему."
-          : `По запросу <i>«${esc(query)}»</i> подходящих не нашёл. Попробуйте сформулировать иначе.`,
-        { parse_mode: "HTML", ...Markup.inlineKeyboard([[Markup.button.callback("🔍 Искать ещё", "find:again")]]) }
+          ? "Анкеты резидентов пока не заполнены — искать не по чему."
+          : `По запросу <i>«${esc(query)}»</i> подходящих не нашёл. Попробуйте сформулировать иначе — например, сферой или задачей.`,
+        { parse_mode: "HTML", ...again }
       );
       return;
     }
 
-    await ctx.reply(`По запросу <i>«${esc(query)}»</i> подходят ${result.found.length === 1 ? "один человек" : `${result.found.length} человек`}:`, { parse_mode: "HTML" });
+    const count = result.found.length;
+    await ctx.reply(
+      `🔎 <b>${esc(query.length > 80 ? query.slice(0, 80) + "…" : query)}</b>\n` +
+      `Нашёл ${count === 1 ? "одного резидента" : `${count} ${count < 5 ? "резидента" : "резидентов"}`}:`,
+      { parse_mode: "HTML" }
+    );
+    let n = 0;
     for (const r of result.found) {
-      const lines = [`👤 <b>${esc(r.name)}</b>`];
-      if (r.bizField) lines.push(esc(r.bizField));
-      if (r.bizDescription) lines.push(esc(r.bizDescription));
-      if (r.about) lines.push(`<i>${esc(r.about)}</i>`);
-      if (r.why) lines.push(`\n💡 ${esc(r.why)}`);
-      await ctx.reply(lines.join("\n"), {
+      n++;
+      await ctx.reply(residentCard(r, n), {
         parse_mode: "HTML",
-        ...Markup.inlineKeyboard([[Markup.button.callback("📇 Контакты", `find:card:${r.id}`)]]),
+        ...Markup.inlineKeyboard([[user.isStaff
+          ? Markup.button.callback("📇 Контакты", `find:card:${r.id}`)
+          : Markup.button.callback("🤝 Познакомиться", `find:intro:${r.id}`)]]),
       });
     }
-    await ctx.reply("«Контакты» — открыть карточку. Или ищите ещё.", {
-      ...Markup.inlineKeyboard([[Markup.button.callback("🔍 Искать ещё", "find:again")]]),
-    });
+    await ctx.reply(
+      user.isStaff
+        ? "«Контакты» — открыть карточку. Или ищите ещё."
+        : "Нажмите «Познакомиться» — менеджер свяжется и представит вас друг другу.",
+      again
+    );
   }
 
   bot.action("find:again", async (ctx) => {
     if (!ctx.from) return;
     const user = await findOrNull(String(ctx.from.id));
-    if (!user?.isStaff) { await ctx.answerCbQuery("Только для сотрудников").catch(() => {}); return; }
-    pendingSearch.set(String(ctx.from.id), true);
-    await ctx.answerCbQuery();
-    await ctx.reply("🔍 Напишите, кого ищете:");
+    if (!user || !canSearch(user)) { await ctx.answerCbQuery("Поиск доступен участникам клуба").catch(() => {}); return; }
+    await ctx.answerCbQuery().catch(() => {});
+    await askSearchQuery(ctx);
+  });
+
+  /**
+   * Резидент просит познакомить. Контакты из поиска не раздаём — менеджер
+   * спросит второго, удобно ли, и представит. В панели диалог ждёт ответа
+   */
+  bot.action(/^find:intro:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const user = await findOrNull(String(ctx.from.id));
+    if (!user || !canSearch(user)) { await ctx.answerCbQuery("Доступно участникам клуба").catch(() => {}); return; }
+    const targetId = ctx.match[1];
+    if (targetId === user.id) { await ctx.answerCbQuery("Это вы 🙂").catch(() => {}); return; }
+    const t = await prisma.user.findUnique({
+      where: { id: targetId },
+      select: { firstName: true, lastName: true, username: true, bizField: true, status: true, isDuplicate: true },
+    });
+    if (!t || t.status === "blocked" || t.isDuplicate) { await ctx.answerCbQuery("Резидент не найден").catch(() => {}); return; }
+    if (overLimit(`intro:${user.id}:${targetId}`, 1)) {
+      await ctx.answerCbQuery("Запрос уже у менеджера — он скоро свяжется", { show_alert: true }).catch(() => {});
+      return;
+    }
+    if (overLimit(`intro:${user.id}`, INTROS_PER_DAY)) {
+      await ctx.answerCbQuery("Сегодня запросов на знакомство уже много — продолжим завтра", { show_alert: true }).catch(() => {});
+      return;
+    }
+    await ctx.answerCbQuery("Передал менеджеру").catch(() => {});
+
+    const name = `${t.firstName}${t.lastName ? " " + t.lastName : ""}`;
+    const { dialogId } = await loadDialogHistory(user.id);
+    await saveMessage({ userId: user.id, dialogId, text: `🤝 Хочу познакомиться: ${name}`, fromBot: false, needsManager: true });
+    await notifyManager(
+      `🤝 <b>Резидент просит познакомить</b>\n\n` +
+      `Кто: <b>${esc(`${user.firstName}${user.lastName ? " " + user.lastName : ""}`)}</b>${user.username ? ` @${esc(user.username)}` : ""}\n` +
+      `С кем: <b>${esc(name)}</b>${t.username ? ` @${esc(t.username)}` : ""}${t.bizField ? ` — ${esc(t.bizField)}` : ""}\n\n` +
+      `Нашёл через поиск в боте. Ответить можно в панели, в разделе «Диалоги».`
+    );
+    // Кнопку на карточке меняем, чтобы было видно: запрос ушёл
+    await ctx.editMessageReplyMarkup(Markup.inlineKeyboard([[Markup.button.callback("✅ Запрос у менеджера", "noop")]]).reply_markup).catch(() => {});
+    await ctx.reply(`✅ Передал менеджеру — он свяжется и познакомит вас с ${esc(t.firstName)}.`, { parse_mode: "HTML" });
   });
 
   /** Сотрудник открывает карточку: контакты видны — это служебный поиск */
@@ -1733,7 +1898,8 @@ export function registerClub(rt: BotRuntime) {
     await ctx.reply(lines.join("\n"), { parse_mode: "HTML" });
   });
 
-  bot.hears(menuTrigger("photos"), async (ctx) => {
+  /** Кнопка меню «photos» — и то же действие из кнопки рассылки (bm:photos) */
+  const onPhotos = async (ctx: Context) => {
     await sendActionVideo(ctx, cfg.id, "photos");
     if (!isPrivate(ctx)) return;
     const buttons = await photoListButtons();
@@ -1747,7 +1913,8 @@ export function registerClub(rt: BotRuntime) {
       parse_mode: "HTML",
       reply_markup: Markup.inlineKeyboard(buttons).reply_markup,
     });
-  });
+  };
+  bot.hears(menuTrigger("photos"), onPhotos);
 
   bot.action("photos:root", async (ctx) => {
     await safeEdit(ctx, "📷 <b>Фотоотчёты:</b>", await photoListButtons());
@@ -1803,11 +1970,13 @@ export function registerClub(rt: BotRuntime) {
 
   // ─── База знаний ──────────────────────────────────────────────────────────────
 
-  bot.hears(menuTrigger("knowledge"), async (ctx) => {
+  /** Кнопка меню «knowledge» — и то же действие из кнопки рассылки (bm:knowledge) */
+  const onKnowledge = async (ctx: Context) => {
     await sendActionVideo(ctx, cfg.id, "knowledge");
     if (!isPrivate(ctx)) return;
     await showKnowledgeRoot(ctx);
-  });
+  };
+  bot.hears(menuTrigger("knowledge"), onKnowledge);
 
   /** Экранируем текст админа: непарная * или _ раньше ломала сообщение целиком */
   function esc(s: string): string {
@@ -1896,7 +2065,8 @@ export function registerClub(rt: BotRuntime) {
 
   // ─── Связаться с менеджером ───────────────────────────────────────────────────
 
-  bot.hears(menuTrigger("manager"), async (ctx) => {
+  /** Кнопка меню «manager» — и то же действие из кнопки рассылки (bm:manager) */
+  const onManager = async (ctx: Context) => {
     await sendActionVideo(ctx, cfg.id, "manager");
     if (!isPrivate(ctx)) return;
     const user = (ctx as unknown as BotCtx).dbUser;
@@ -1914,6 +2084,20 @@ export function registerClub(rt: BotRuntime) {
     );
 
     await ctx.reply("✅ Запрос отправлен! Менеджер свяжется с вами в ближайшее время.", await mainMenu());
+  };
+  bot.hears(menuTrigger("manager"), onManager);
+
+  // ─── Кнопки под рассылками ───────────────────────────────────────────────────
+
+  /** Действия, которые рассылка может повесить на кнопку, — те же, что в меню */
+  const menuActions: Record<MenuAction, (ctx: Context) => Promise<void>> = {
+    events: onEvents, coffee: onCoffee, find: onFind, photos: onPhotos, knowledge: onKnowledge, manager: onManager,
+  };
+
+  bot.action(/^bm:([a-z]+)$/, async (ctx) => {
+    await ctx.answerCbQuery().catch(() => {});
+    const run = menuActions[ctx.match[1] as MenuAction];
+    if (run) await run(ctx);
   });
 
   // ─── AI — обработка текста (только приватный чат) ────────────────────────────
@@ -1930,7 +2114,8 @@ export function registerClub(rt: BotRuntime) {
     // Ждём поисковый запрос «найти резидента»
     if (pendingSearch.has(telegramId)) {
       pendingSearch.delete(telegramId);
-      if (user.isStaff) { await runResidentSearch(ctx, user, text); return; }
+      // Неизвестная команда — не запрос
+      if (!text.startsWith("/") && canSearch(user)) await runResidentSearch(ctx, user, text);
       return;
     }
 

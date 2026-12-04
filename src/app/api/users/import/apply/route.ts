@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
         const last = fill(p.lastName, current.lastName); if (last) data.lastName = last.value;
         const user = fill(p.username, current.username); if (user) data.username = user.value;
         const field = fill(p.bizField, current.bizField); if (field) data.bizField = field.value;
+        const bizDesc = fill(p.bizDescription, current.bizDescription); if (bizDesc) data.bizDescription = bizDesc.value;
         const about = fill(p.about, current.about); if (about) data.about = about.value;
         const note = fill(p.internalNote, current.internalNote); if (note) data.internalNote = note.value;
         const mm = fill(p.mmGroup, current.mmGroup); if (mm) data.mmGroup = mm.value;
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
           username: p.username,
           telegramId: p.telegramId,
           bizField: p.bizField,
+          bizDescription: p.bizDescription,
           about: p.about,
           internalNote: p.internalNote,
           mmGroup: p.mmGroup,

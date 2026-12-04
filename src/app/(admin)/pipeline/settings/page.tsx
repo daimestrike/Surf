@@ -12,7 +12,7 @@ import { notify, undoable } from "@/components/ui/feedback";
 
 interface Reason { id: string; scope: string; label: string; isActive: boolean }
 interface Step { id: string; title: string; dayOffset: number; forWhom: string; message: string; isActive: boolean }
-interface Settings { remindResidentsAboutPayment: boolean; paymentReminderDays: string; remindGroupMeetings: boolean; remindEventParticipants: boolean; onboardingDays: number; clubRequisites: string }
+interface Settings { remindResidentsAboutPayment: boolean; paymentReminderDays: string; remindGroupMeetings: boolean; remindEventParticipants: boolean; membershipDigest: boolean; onboardingDays: number; clubRequisites: string }
 interface Column {
   key: string; label: string; defaultLabel: string; hint: string; side: "lead" | "user";
   notifyResident: boolean; notifyStaff: boolean; canNotify: boolean;
@@ -101,13 +101,19 @@ export default function PipelineSettingsPage() {
             checked={settings.remindResidentsAboutPayment}
             onChange={v => saveSettings({ remindResidentsAboutPayment: v })}
             label="Напоминать резидентам об окончании членства в клубном боте"
-            hint="Выключено по умолчанию: бот начнёт писать людям о деньгах. Менеджеру сводка приходит в любом случае."
+            hint="Выключено по умолчанию: бот начнёт писать людям о деньгах."
           />
           <div className="flex items-center gap-3 pl-8">
             <span className="text-[12px] text-[#4a4a4f]">За сколько дней:</span>
             <Input defaultValue={days} onBlur={e => e.target.value !== days && saveSettings({ paymentReminderDays: e.target.value })} className="h-8 w-[120px] text-[13px]" placeholder="7, 3, 1" />
             <span className="text-[11px] text-[#86868b]">0 — в последний день</span>
           </div>
+          <Toggle
+            checked={settings.membershipDigest}
+            onChange={v => saveSettings({ membershipDigest: v })}
+            label="Утренняя сводка о продлениях менеджеру в бот"
+            hint="В 10:00 — у кого заканчивается или уже закончилось членство, с кнопками «напомнить» и «продлено». Выключено: сроки и продления видно в панели."
+          />
           <Toggle
             checked={settings.remindGroupMeetings}
             onChange={v => saveSettings({ remindGroupMeetings: v })}

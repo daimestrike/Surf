@@ -4,6 +4,8 @@ import http from "http";
 import { runScheduledBroadcasts, recoverStuckBroadcasts } from "@/lib/broadcast-engine";
 import { buildMembershipDigestWithActions } from "@/lib/membership-digest";
 import { renewalKeyboard } from "./renewals";
+import { attendanceKeyboard } from "./attendance";
+import { buildAttendanceAsks } from "@/lib/attendance-reminder";
 import {
   finishOnboarding, sendResidentTasks, sendTaskDigest, sendPaymentReminders,
   sendGroupMeetingReminders, sendMeetingReminders, sendEventReminders,
@@ -13,10 +15,11 @@ import { primeMenuCache } from "@/lib/bot-menu";
 import { sendPresaleFollowups, sendPresaleWaiting, type FollowupSender, type WaitingSender } from "@/lib/presale-followup";
 import { photoSource } from "@/lib/uploads";
 import { verifyBotToken } from "@/lib/bot-token";
-import { getManagerChatId, recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
+import { getManagerChatIds, recordNotifyResult, explainTelegramError } from "@/lib/notify-manager";
 import { prisma } from "@/lib/prisma";
 import { ensureSchema } from "@/lib/schema-guard";
 import { syncCatcherSheet } from "@/lib/catcher-sheet";
+import { syncLeadsToCrm } from "@/lib/crm/service";
 import { makeInviteCode } from "@/lib/invite";
 import { loadBotConfigs, register, all, get, primary, settingsFingerprint, type RunningBot } from "./registry";
 
@@ -135,8 +138,12 @@ interface QueueItem {
   document?: { path: string; filename?: string };
   /** Кнопки под текстовым сообщением: например, «Запустить бота» после допуска */
   replyMarkup?: { inline_keyboard: unknown[][] };
+  /** Закрепить в чате — правила, опубликованные из панели */
+  pin?: boolean;
+  /** Отправилось, но закрепить не вышло — сообщаем панели, повторно не шлём */
+  warning?: string;
   tries: number;
-  done: (result: { ok: boolean; error?: string; videoSent?: boolean }) => void;
+  done: (result: { ok: boolean; error?: string; videoSent?: boolean; warning?: string }) => void;
 }
 
 const sendQueue: QueueItem[] = [];
@@ -163,47 +170,59 @@ async function drainQueue() {
         : msg.photo?.path ? { source: msg.photo.path }
         : null;
 
+      // Кнопки (рассылка, «Запустить бота») — под последним сообщением с текстом:
+      // у альбома и кружка своих кнопок Telegram не бывает
+      const markup = msg.replyMarkup ? { reply_markup: msg.replyMarkup as never } : {};
+      const html = { parse_mode: msg.parseMode as never };
+      // Если текста нет, а кнопки есть — нужен хоть какой-то текст: без него Telegram не примет сообщение
+      const tail = async () => {
+        if (msg.text || msg.replyMarkup) await entry.bot.telegram.sendMessage(msg.chatId, msg.text || "👇", { ...html, ...markup });
+      };
+
       if (msg.document) {
+        const short = msg.text.length <= 1024;
         await entry.bot.telegram.sendDocument(
           msg.chatId,
           { source: msg.document.path, filename: msg.document.filename },
-          { caption: msg.text.length <= 1024 ? msg.text : undefined, parse_mode: msg.parseMode as never }
+          { caption: short ? msg.text || undefined : undefined, ...html, ...(short ? markup : {}) }
         );
-        if (msg.text.length > 1024) await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+        if (!short) await tail();
       } else if (msg.videoNoteId) {
         await sendVideoNote(entry.bot.telegram, entry.cfg.id, msg.chatId, msg.videoNoteId);
         msg.videoSent = true;
-        if (msg.text) await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+        await tail();
       } else if (msg.photos && msg.photos.length > 1) {
-        const shortCaption = msg.text.length <= 1024;
+        // Подпись к альбому ограничена 1024 символами, а кнопок у альбома не бывает —
+        // в обоих случаях текст уходит следом отдельным сообщением
+        const captioned = msg.text.length <= 1024 && !msg.replyMarkup;
         if (!msg.albumSent) {
           await entry.bot.telegram.sendMediaGroup(msg.chatId, msg.photos.map((p, i) => ({
             type: "photo" as const,
             media: p.url ? p.url : { source: p.path! },
-            ...(i === 0 && shortCaption && msg.text ? { caption: msg.text, parse_mode: msg.parseMode as never } : {}),
+            ...(i === 0 && captioned && msg.text ? { caption: msg.text, ...html } : {}),
           })));
           msg.albumSent = true;
         }
-        // Подпись к альбому тоже ограничена 1024 символами — длинный текст следом
-        if (!shortCaption) await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+        if (!captioned) await tail();
       } else if (source) {
         // Подпись под фото Telegram ограничивает 1024 символами — длинный
         // анонс отправляем отдельным сообщением, чтобы он не обрезался
         if (msg.text.length <= 1024) {
-          await entry.bot.telegram.sendPhoto(msg.chatId, source, msg.text ? { caption: msg.text, parse_mode: msg.parseMode as never } : {});
+          await entry.bot.telegram.sendPhoto(msg.chatId, source, { ...(msg.text ? { caption: msg.text, ...html } : {}), ...markup });
         } else {
           await entry.bot.telegram.sendPhoto(msg.chatId, source);
-          await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { parse_mode: msg.parseMode as never });
+          await tail();
         }
       } else {
-        await entry.bot.telegram.sendMessage(msg.chatId, msg.text, {
-          parse_mode: msg.parseMode as never,
-          ...(msg.replyMarkup ? { reply_markup: msg.replyMarkup as never } : {}),
-        });
+        const sent = await entry.bot.telegram.sendMessage(msg.chatId, msg.text, { ...html, ...markup });
+        if (msg.pin) {
+          await entry.bot.telegram.pinChatMessage(msg.chatId, sent.message_id, { disable_notification: true })
+            .catch(e => { msg.warning = `Отправлено, но не закреплено: ${(e as Error).message}`; });
+        }
       }
       sendQueue.shift();
       console.log(`[bridge] «${entry.cfg.displayName}» → ${msg.chatId}`);
-      msg.done({ ok: true, videoSent: msg.videoSent });
+      msg.done({ ok: true, videoSent: msg.videoSent, ...(msg.warning ? { warning: msg.warning } : {}) });
     } catch (e) {
       const error = (e as Error).message;
       msg.tries += 1;
@@ -229,8 +248,8 @@ async function drainQueue() {
  */
 async function checkManagerReachable({ cfg }: RunningBot) {
   try {
-    const chatId = await getManagerChatId(cfg.id);
-    if (!chatId) {
+    const ids = await getManagerChatIds(cfg.id);
+    if (!ids.length) {
       await recordNotifyResult(cfg.id, {
         ok: false,
         error: "Telegram ID менеджера не указан в настройках — уведомления отправлять некому.",
@@ -238,18 +257,22 @@ async function checkManagerReachable({ cfg }: RunningBot) {
       return;
     }
 
-    const res = await fetch(
-      `https://api.telegram.org/bot${cfg.token}/getChat?chat_id=${encodeURIComponent(chatId)}`
-    );
-    const data = await res.json();
-    if (data.ok) {
-      console.log(`[notify][${cfg.displayName}] получатель уведомлений на связи: ${chatId}`);
-      return;
+    // Каждого получателя: новый в списке мог ещё ни разу не написать боту
+    const problems: string[] = [];
+    for (const chatId of ids) {
+      const res = await fetch(
+        `https://api.telegram.org/bot${cfg.token}/getChat?chat_id=${encodeURIComponent(chatId)}`
+      );
+      const data = await res.json();
+      if (data.ok) {
+        console.log(`[notify][${cfg.displayName}] получатель уведомлений на связи: ${chatId}`);
+        continue;
+      }
+      const error = explainTelegramError(data.description ?? "не удалось проверить получателя");
+      console.error(`[notify][${cfg.displayName}] ${chatId}: ${error}`);
+      problems.push(ids.length > 1 ? `${chatId}: ${error}` : error);
     }
-
-    const error = explainTelegramError(data.description ?? "не удалось проверить получателя");
-    console.error(`[notify][${cfg.displayName}] ${error}`);
-    await recordNotifyResult(cfg.id, { ok: false, error, chatId });
+    if (problems.length) await recordNotifyResult(cfg.id, { ok: false, error: problems.join("\n"), chatId: ids[0] });
   } catch (e) {
     // Сеть могла моргнуть — это не повод пугать менеджера в панели
     console.error(`[notify][${cfg.displayName}] проверка получателя не удалась:`, (e as Error).message);
@@ -304,7 +327,7 @@ function startBridge() {
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       try {
-        const { botId, chatId, text, parseMode, photo, photos, videoNoteId, document, replyMarkup } = JSON.parse(body);
+        const { botId, chatId, text, parseMode, photo, photos, videoNoteId, document, replyMarkup, pin } = JSON.parse(body);
         sendQueue.push({
           botId: String(botId ?? ""),
           chatId: String(chatId),
@@ -315,6 +338,7 @@ function startBridge() {
           document: document && typeof document.path === "string" ? document : undefined,
           videoNoteId: typeof videoNoteId === "string" ? videoNoteId : undefined,
           replyMarkup: replyMarkup && Array.isArray(replyMarkup.inline_keyboard) ? replyMarkup : undefined,
+          pin: pin === true,
           tries: 0,
           done: (result) => json(200, result),
         });
@@ -349,12 +373,33 @@ function startScheduler() {
       try {
         const club = primary();
         if (!club) return;
+        // Сводку можно выключить в «Воронка → Настройки»; по умолчанию не шлём
+        const settings = await prisma.botSettings.findUnique({ where: { id: "singleton" }, select: { membershipDigest: true } });
+        if (!settings?.membershipDigest) return;
         const digest = await buildMembershipDigestWithActions();
         if (!digest) return; // продлевать некого — не будим менеджера пустой сводкой
         // Под сводкой — «🔔 напомнить» и «✅ продлено» по каждому, кого реально продлевают
         await notifyManager(club.bot, club.cfg, digest.text, undefined, renewalKeyboard(digest.actions));
       } catch (e) {
         console.error("Membership digest error:", (e as Error).message);
+      }
+    },
+    { timezone: "Europe/Moscow" }
+  );
+
+  // «Кто пришёл?» — утром после мероприятия менеджеру клубного бота: участники
+  // без отметки с кнопками «был / не пришёл». Участникам ничего не уходит
+  cron.schedule(
+    "30 10 * * *",
+    async () => {
+      try {
+        const club = primary();
+        if (!club) return;
+        for (const ask of await buildAttendanceAsks()) {
+          await notifyManager(club.bot, club.cfg, ask.text, undefined, attendanceKeyboard(ask));
+        }
+      } catch (e) {
+        console.error("Attendance reminder error:", (e as Error).message);
       }
     },
     { timezone: "Europe/Moscow" }
@@ -376,6 +421,8 @@ function startScheduler() {
   cron.schedule("0 9 * * *", job("внедрение завершено", finishOnboarding), { timezone: "Europe/Moscow" });
   // Google Таблица ловца: этап и ответственный меняются в воронке — подтягиваем.
   // Без подключённого Google ничего не делает
+  // Новые заявки — сделками в amoCRM; изменилась анкета — обновляем сделку. Без amoCRM ничего не делает
+  cron.schedule("* * * * *", job("заявки в amoCRM", async () => { const r = await syncLeadsToCrm(); return r.created + r.updated; }), { timezone: "Europe/Moscow" });
   cron.schedule("*/5 * * * *", job("таблица ловца", async () => { const r = await syncCatcherSheet(); return r.added + r.updated; }), { timezone: "Europe/Moscow" });
   cron.schedule("5 9 * * *", job("дайджест задач", sendTaskDigest), { timezone: "Europe/Moscow" });
   // Напоминания резидентам об оплате — вместе со сводкой менеджеру, если включены

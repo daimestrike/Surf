@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getNextRun, parseMskInput } from "@/lib/broadcast-engine";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
+import { checkBroadcastButtons } from "@/lib/broadcast-buttons-check";
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const sectionDenied = await denyUnlessSection("broadcasts");
@@ -44,6 +45,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const safe = sanitizeTelegramHtml(String(body.message));
     if (isEmptyHtml(safe) && !current.videoNoteId && current.images === "[]") return NextResponse.json({ error: "Текст рассылки пустой" }, { status: 400 });
     data.message = safe;
+  }
+
+  if (body.buttons !== undefined) {
+    const checked = await checkBroadcastButtons(body.buttons, current.botId);
+    if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
+    data.buttons = JSON.stringify(checked.buttons);
   }
 
   // Пауза / возобновление

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { parseMskInput } from "@/lib/msk";
 import { parseSeats, parsePrice } from "@/lib/event-input";
 import { emptyToNull } from "@/lib/user-input";
+import { notifyApp } from "@/lib/mobile/notify";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const sectionDenied = await denyUnlessSection("events");
@@ -116,12 +117,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       isThisWeek: body.isThisWeek,
       isThisMonth: body.isThisMonth,
       showInBot: body.showInBot,
+      isOpen: typeof body.isOpen === "boolean" ? body.isOpen : undefined,
       isActive: body.isActive,
       walkIns,
       ...statusData,
     },
     include: { category: true },
   });
+
+  // Записавшимся — в приложение, если встречу перенесли или отменили
+  const becameCancelled = statusData.status === "cancelled" && current.status !== "cancelled";
+  const moved = statusData.status === "postponed" && event.date.getTime() !== current.date.getTime();
+  if (becameCancelled || moved) {
+    const regs = await prisma.eventRegistration.findMany({ where: { eventId: id, status: { in: ["paid", "pending"] } }, select: { userId: true } });
+    const when = event.date.toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
+    await notifyApp(regs.map(r => r.userId), {
+      kind: "event",
+      title: becameCancelled ? `Отменено: ${event.title}` : `Перенесено: ${event.title}`,
+      body: (becameCancelled ? "Мероприятие не состоится" : `Новая дата — ${when}`) + (event.statusNote ? `. ${event.statusNote}` : ""),
+      link: `event:${id}`,
+      dedupeKey: becameCancelled ? `cancel:${id}` : `move:${id}:${event.date.toISOString()}`,
+    });
+  }
 
   return NextResponse.json(event);
 }

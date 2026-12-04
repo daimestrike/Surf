@@ -34,14 +34,14 @@ async function eventsFor(p: Period) {
     select: {
       id: true, title: true, date: true, status: true, postponedFrom: true, statusNote: true, walkIns: true,
       category: { select: { name: true } },
-      registrations: { select: { userId: true, status: true, attended: true, user: { select: { firstName: true, lastName: true, isStaff: true, isDuplicate: true } } } },
-      guests: { select: { status: true, attended: true } },
+      registrations: { select: { userId: true, status: true, attended: true, walkIn: true, user: { select: { firstName: true, lastName: true, isStaff: true, isDuplicate: true } } } },
+      guests: { select: { status: true, attended: true, walkIn: true } },
     },
   });
   return events.map(e => ({
     ...e,
     registrations: e.registrations.map(r => ({
-      userId: r.userId, status: r.status, attended: r.attended,
+      userId: r.userId, status: r.status, attended: r.attended, walkIn: r.walkIn,
       counts: !r.user.isStaff && !r.user.isDuplicate,
       name: `${r.user.firstName} ${r.user.lastName ?? ""}`.trim(),
     })),

@@ -18,6 +18,7 @@ const SECTIONS: Array<[prefix: string, label: string]> = [
   ["/integrations", "Интеграции"],
   ["/club-groups", "Группы"],
   ["/events", "Мероприятия"],
+  ["/tournaments", "Турниры"],
   ["/mastermind", "Мастермайнд"],
   ["/coffee", "Квантум Кофе"],
   ["/broadcasts", "Рассылки"],

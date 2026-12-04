@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Check } from "lucide-react";
+import { Floating } from "./floating";
 
 /**
  * Выбор даты и времени в духе календаря: месяц сеткой и время списком.
@@ -66,6 +67,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
   // null — режим не выбирали руками, тогда решает само значение
   const [exactChoice, setExactChoice] = useState<boolean | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const timesRef = useRef<HTMLDivElement>(null);
 
   // Точное время показываем, если в значении уже стоят некруглые минуты
@@ -81,7 +83,8 @@ export function DateTimePicker({ value, onChange, required }: Props) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!boxRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", onDown);
@@ -114,9 +117,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
     : "Выберите дату и время";
 
   return (
-    // z-50 на контейнере, а не только на панели: иначе поля формы, идущие ниже
-    // по разметке, перекрывают открытый календарь
-    <div className={`relative ${open ? "z-50" : ""}`} ref={boxRef}>
+    <div className="relative" ref={boxRef}>
       <button
         type="button"
         onClick={toggleOpen}
@@ -139,8 +140,13 @@ export function DateTimePicker({ value, onChange, required }: Props) {
       />
 
       {open && (
-        <div
-          className="absolute z-40 mt-1.5 w-[320px] rounded-2xl border border-black/[0.08] bg-white p-3 shadow-[0_12px_40px_rgba(0,0,0,0.16)]"
+        // Окно выносится поверх формы: в модалке оно больше не обрезается
+        // её прокруткой и у низа экрана открывается вверх
+        <Floating
+          anchor={boxRef}
+          floatRef={popRef}
+          width={320}
+          className="rounded-2xl border border-black/[0.08] bg-white p-3 shadow-[0_12px_40px_rgba(0,0,0,0.16)]"
           style={{ animation: "pickerIn .14s ease-out both" }}
         >
           {/* Месяц */}
@@ -247,7 +253,7 @@ export function DateTimePicker({ value, onChange, required }: Props) {
           >
             <Check className="h-3.5 w-3.5" />Готово
           </button>
-        </div>
+        </Floating>
       )}
 
       <style>{`

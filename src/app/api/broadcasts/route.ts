@@ -7,6 +7,7 @@ import { isHttpUrl } from "@/lib/user-input";
 import { prisma } from "@/lib/prisma";
 import { getNextRun, parseMskInput, executeBroadcast } from "@/lib/broadcast-engine";
 import { sanitizeTelegramHtml, isEmptyHtml } from "@/lib/tg-html";
+import { checkBroadcastButtons } from "@/lib/broadcast-buttons-check";
 
 export async function GET() {
   const sectionDenied = await denyUnlessSection("broadcasts");
@@ -57,6 +58,10 @@ export async function POST(req: NextRequest) {
   if (!bot?.enabled) return NextResponse.json({ error: "Выберите включённого бота" }, { status: 400 });
   if (body.videoNoteId && (typeof body.videoNoteId !== "string" || !await ownedVideo(bot.id, body.videoNoteId))) return NextResponse.json({ error: "Кружок не найден у выбранного бота" }, { status: 400 });
 
+  // Кнопки под рассылкой: ссылка или действие бота клуба
+  const buttons = await checkBroadcastButtons(body.buttons, bot.id);
+  if ("error" in buttons) return NextResponse.json({ error: buttons.error }, { status: 400 });
+
   const eventId = body.eventId ? String(body.eventId) : null;
   if (eventId && !await prisma.event.findUnique({ where: { id: eventId }, select: { id: true } })) {
     return NextResponse.json({ error: "Мероприятие не найдено" }, { status: 400 });
@@ -85,6 +90,7 @@ export async function POST(req: NextRequest) {
       botId: bot.id,
       videoNoteId: body.videoNoteId || null,
       images: JSON.stringify(checked.images),
+      buttons: JSON.stringify(buttons.buttons),
       recipientType,
       groupChatId,
       eventId,

@@ -21,8 +21,19 @@ export type CrmSummary = {
 };
 
 /** Заявка из воронки клуба, переданная в CRM как сделка с контактом */
-export type CrmLeadInput = { title: string; firstName: string; lastName: string | null; phone: string | null; comment: string };
-export type CrmCreated = { externalId: string; url: string };
+export type CrmLeadInput = {
+  title: string; firstName: string; lastName: string | null; phone: string | null; comment: string;
+  /** Ник в Telegram без @ — в карточку контакта ссылкой */
+  telegram?: string | null;
+  /** «Собственник», «Топ-менеджер» — в должность контакта */
+  position?: string | null;
+  /** Цена тарифа, рубли */
+  price?: number | null;
+  tags?: string[];
+};
+/** contactId и noteId — чтобы потом обновить контакт и анкету в сделке (amoCRM) */
+export type CrmCreated = { externalId: string; url: string; contactId?: string | null; noteId?: string | null };
+export type CrmDealRef = { externalId: string; contactId: string | null; noteId: string | null };
 
 export type CrmConnector = {
   title: string;
@@ -30,6 +41,8 @@ export type CrmConnector = {
   config: () => unknown;
   summary: () => Promise<CrmSummary>;
   createDeal: (input: CrmLeadInput) => Promise<CrmCreated>;
+  /** Обновить уже созданную сделку: название, контакт, анкету. Возвращает новые id контакта и примечания */
+  updateDeal?: (ref: CrmDealRef, input: CrmLeadInput) => Promise<{ contactId: string | null; noteId: string | null }>;
 };
 
 /** Сумма CRM (рубли, число или строка) в копейки. Для сводки, не для сверки оплат */

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatManagerIds, parseManagerIds } from "@/lib/notify-manager";
 import { prisma } from "@/lib/prisma";
 import { getSession, denyUnlessSuperAdmin } from "@/lib/auth";
 import { verifyBotToken, maskToken } from "@/lib/bot-token";
@@ -106,7 +107,7 @@ export async function POST(req: NextRequest) {
       // Клубный бот назначается один раз — первым; новые им не становятся
       isPrimary: count === 0,
       order: count,
-      managerTelegramId: String(body.managerTelegramId ?? "").trim(),
+      managerTelegramId: formatManagerIds(parseManagerIds(String(body.managerTelegramId ?? ""))),
       joinCode: makeInviteCode(10),
     },
   });

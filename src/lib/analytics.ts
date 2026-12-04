@@ -43,7 +43,7 @@ export async function buildAnalytics(period: AnalyticsPeriod, now = new Date()) 
         id: true, firstName: true, lastName: true, status: true, stage: true, source: true, createdAt: true, joinedAt: true, paidUntil: true,
         leftAt: true, leftReason: true, bizField: true, tariff: { select: { id: true, title: true } },
         memberships: { where: { to: null }, select: { groupId: true } },
-        registrations: { select: { status: true, attended: true, createdAt: true, event: { select: { id: true, date: true, price: true, isFree: true } } } },
+        registrations: { select: { status: true, attended: true, createdAt: true, event: { select: { id: true, date: true, price: true, isFree: true, archiveKey: true } } } },
         coffeeAsA: { select: { status: true } }, coffeeAsB: { select: { status: true } },
         dialogs: { select: { messages: { where: { fromBot: false, fromAdmin: false }, select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } } },
       },
@@ -193,7 +193,8 @@ export async function buildAnalytics(period: AnalyticsPeriod, now = new Date()) 
   const groupsBlock = groups.map(g => {
     const members = g.memberships.map(m => userById.get(m.userId)).filter((u): u is NonNullable<typeof u> => !!u);
     const regs = members.flatMap(u => u.registrations.filter(r => r.status === "paid" && r.event.date >= since && r.event.date < end));
-    const marked = regs.filter(r => r.attended !== null);
+    // Мероприятия из таблицы 2025 года в явку не идут: отметок о приходе там не было
+    const marked = regs.filter(r => r.attended !== null && !r.event.archiveKey);
     return {
       id: g.id, name: g.name, kind: g.kind,
       members: members.length,
